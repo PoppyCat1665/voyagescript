@@ -78,6 +78,7 @@ import { PARTICLE_PRESETS, ParticleSystem } from '../engine/particleEngine';
 import { computeWorldChecksum } from '../engine/worldChecksum';
 import type { ActiveParticleHazard, SkillParticleRef } from '../types/scenario';
 import {
+  computeSpBarPct,
   createEncounterFromProximity,
   DEFAULT_TILE_CONTACT_RADIUS,
   drainPendingJoinersPostAction,
@@ -255,7 +256,8 @@ function buildHeroCombatants(
       maxHp: ch.maxHp,
       currentHp: ch.maxHp,
       maxSp: ch.maxSp ?? 100,
-      currentSp: ch.maxSp ?? 100,
+      minSp: ch.minSp,
+      currentSp: ch.startSp ?? ch.maxSp ?? 100,
       spRegen: ch.spRegen ?? 15,
       maxMana: ch.maxMana ?? 50,
       currentMana: ch.maxMana ?? 50,
@@ -7073,7 +7075,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   const hpPct = h.maxHp > 0 ? Math.max(0, Math.min(100, (h.currentHp / h.maxHp) * 100)) : 0;
                   const spMax = h.maxSp ?? 100;
                   const spCur = h.currentSp ?? spMax;
-                  const spPct = spMax > 0 ? Math.max(0, Math.min(100, (spCur / spMax) * 100)) : 0;
+                  const spPct = computeSpBarPct(spCur, spMax, h.minSp ?? 0);
                   const manaMax = h.maxMana ?? 50;
                   const manaCur = h.currentMana ?? manaMax;
                   const manaPct = manaMax > 0 ? Math.max(0, Math.min(100, (manaCur / manaMax) * 100)) : 0;
@@ -7541,7 +7543,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 const hpPct = h.maxHp > 0 ? Math.max(0, Math.min(100, (h.currentHp / h.maxHp) * 100)) : 0;
                 const spMax = h.maxSp ?? 100;
                 const spCur = h.currentSp ?? spMax;
-                const spPct = spMax > 0 ? Math.max(0, Math.min(100, (spCur / spMax) * 100)) : 0;
+                const spPct = computeSpBarPct(spCur, spMax, h.minSp ?? 0);
                 const manaMax = h.maxMana ?? 50;
                 const manaCur = h.currentMana ?? manaMax;
                 const manaPct = manaMax > 0 ? Math.max(0, Math.min(100, (manaCur / manaMax) * 100)) : 0;
@@ -7726,7 +7728,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 const hpPct = c.maxHp > 0 ? Math.max(0, Math.min(100, (c.currentHp / c.maxHp) * 100)) : 0;
                 const spMax = c.maxSp ?? 100;
                 const spCur = c.currentSp ?? spMax;
-                const spPct = spMax > 0 ? Math.max(0, Math.min(100, (spCur / spMax) * 100)) : 0;
+                const spPct = computeSpBarPct(spCur, spMax, c.minSp ?? 0);
                 const isLunging =
                   battleAnim?.attackerId === c.instanceId &&
                   battleAnim.kind === 'melee' &&

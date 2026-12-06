@@ -1,0 +1,106 @@
+/**
+ * Assembles the complete "Threshold Containment Services: Field Trainee" Scenario,
+ * preserving any existing audio/customTerrains from a base `.vss` (e.g. `untitled-scenario(1).vss`).
+ */
+import type { DialogueTree, Scenario } from '../../types/scenario';
+import {
+  buildTcsHooks,
+  buildTcsParticles,
+  buildTcsRules,
+  TCS_VARIABLES,
+} from './core';
+import { HERO_TRAINEE } from './hero';
+import { buildHubMap, HUB_CHESTS, HUB_DIALOGUES, HUB_NPCS } from './hub';
+import { buildPortal1 } from './portal1';
+import { buildPortal2 } from './portal2';
+import { buildPortal3 } from './portal3';
+import { buildPortal4 } from './portal4';
+import { buildPortal5 } from './portal5';
+import { buildTcsTextureAssets, TCS_TERRAINS } from './tiles';
+
+const WORLD_MARKDOWN = `# Threshold Containment Services (TCS)
+
+You are a newly hired **Field Trainee** fresh out of TCS basic training. Five pocket-dimension breaches have opened in the Containment Hall of your facility:
+
+1. **The Basement** (*Sub-Level Zero*)
+2. **The Empty Parking Lot** (*Lot B-4*)
+3. **The Abandoned Mall** (*Starlight Galleria*)
+4. **The Deep Forest** (*Whispering Timber*)
+5. **The Graveyard** (*Ashen Hollow* — Final Breach)
+
+## Field Rules
+- **Normal World (TCS Hub)** is 100% threat-free. Visit **Medic Ortiz** in the Infirmary for full triage and SP reset, **Quartermaster Mags** for supplies and upgraded batons, and **Save Terminals** to download \`.vsp\` backups.
+- **Sanity / Poise (SP)** ranges from **-45 to +45** (starts at 0). Coin Heads% = \`50 + SP\`.
+- **Ambush** patrols to start at **+10 SP**; getting caught in **Danger** starts you at **-10 SP**.
+- **Guard** mitigates damage and restores Mana, but does **not** recover SP.
+- Build **Resonance** with Baton Strikes and Salt-Line Guard, then spend it on **Containment Net**, **Cascade Baton**, or **Resonance Haymaker**.
+`;
+
+export function buildTcsScenario(base?: Partial<Scenario>): Scenario {
+  const portals = [
+    buildPortal1(),
+    buildPortal2(),
+    buildPortal3(),
+    buildPortal4(),
+    buildPortal5(),
+  ];
+
+  const hubMap = buildHubMap();
+  const maps = [hubMap, ...portals.map((p) => p.map)];
+
+  const allDialogues: DialogueTree[] = [
+    ...HUB_DIALOGUES,
+    ...portals.flatMap((p) => p.dialogues),
+  ];
+  const dialogues: Record<string, DialogueTree> = {};
+  for (const d of allDialogues) {
+    dialogues[d.id] = d;
+  }
+
+  // Preserve base custom terrains (e.g. author's "Ground 1") and append TCS terrains without duplicates
+  const seenTerrains = new Set<string>();
+  const customTerrains = [...(base?.customTerrains ?? []), ...TCS_TERRAINS].filter((t) => {
+    if (seenTerrains.has(t.id)) return false;
+    seenTerrains.add(t.id);
+    return true;
+  });
+
+  // Preserve base mediaPool (11 music tracks) and append generated 16x16 terrain textures
+  const seenMedia = new Set<string>();
+  const mediaPool = [...(base?.mediaPool ?? []), ...buildTcsTextureAssets()].filter((m) => {
+    if (seenMedia.has(m.id)) return false;
+    seenMedia.add(m.id);
+    return true;
+  });
+
+  const hooks = buildTcsHooks();
+
+  return {
+    meta: {
+      id: base?.meta?.id || 'scn_tcs_field_trainee',
+      name: 'Threshold Containment Services: Field Trainee',
+      author: base?.meta?.author || 'TCS Operations',
+      version: '1.0.0',
+      summary:
+        'A 1–1.5 hour solo pocket-dimension dungeon campaign. Clear 5 progressive breaches from Sub-Level Zero to Ashen Hollow.',
+    },
+    worldMarkdown: WORLD_MARKDOWN,
+    characters: [HERO_TRAINEE],
+    enemies: portals.flatMap((p) => p.enemies),
+    chests: [...HUB_CHESTS, ...portals.flatMap((p) => p.chests)],
+    maps,
+    customTerrains,
+    mediaPool,
+    particles: { ...(base?.particles ?? {}), ...buildTcsParticles() },
+    variables: TCS_VARIABLES,
+    rules: buildTcsRules(),
+    npcs: [...HUB_NPCS, ...portals.flatMap((p) => p.npcs)],
+    dialogues,
+    globalTurnStart: hooks.globalTurnStart,
+    globalTurnEnd: hooks.globalTurnEnd,
+    globalCombatStart: hooks.globalCombatStart,
+    globalCombatEnd: hooks.globalCombatEnd,
+    globalHeroAmbush: hooks.globalHeroAmbush,
+    globalEnemyDanger: hooks.globalEnemyDanger,
+  };
+}

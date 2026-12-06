@@ -392,14 +392,21 @@ export function executeEffectBlocks(
         case 'heal_sp': {
           const targets = resolveTargets(block.scope, actor, target, allList, rng, savedTargets);
           for (const t of targets) {
+            // Signed amount: positive restores SP, negative drains SP (e.g. Danger / Unnerve effects).
             const amount = block.formula
-              ? Math.max(0, evaluateDiceFormula(block.formula, { actor, target: t, globalVars, dmgDealt: totalDmgDealt, lastDmg: lastDmgDealt }, rng).value)
+              ? evaluateDiceFormula(block.formula, { actor, target: t, globalVars, dmgDealt: totalDmgDealt, lastDmg: lastDmgDealt }, rng).value
               : randomInt(block.min, block.max, rng);
             const maxSp = t.maxSp ?? 100;
-            const before = t.currentSp ?? maxSp;
-            const after = Math.min(maxSp, before + amount);
+            const minSp = t.minSp ?? 0;
+            const before = Math.max(minSp, t.currentSp ?? maxSp);
+            const after = Math.max(minSp, Math.min(maxSp, before + amount));
             t.currentSp = after;
-            logs.push(`${t.name} restores ${after - before} SP (Sanity) -> ${after}/${maxSp} SP`);
+            const delta = after - before;
+            logs.push(
+              delta >= 0
+                ? `${t.name} restores ${delta} SP (Sanity) -> ${after}/${maxSp} SP`
+                : `${t.name} loses ${-delta} SP (Sanity) -> ${after}/${maxSp} SP`
+            );
           }
           break;
         }

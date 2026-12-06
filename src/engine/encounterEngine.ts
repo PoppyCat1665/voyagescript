@@ -34,6 +34,15 @@ export function computeSpHeadsChancePct(spCur: number, spMax: number): number {
   return Math.max(15, Math.min(90, Math.round(25 + (spCur / spMax) * 60)));
 }
 
+/**
+ * Maps SP onto a 0–100 bar fill. Supports signed ranges (e.g. -45..+45) via minSp.
+ */
+export function computeSpBarPct(spCur: number, spMax: number, spMin = 0): number {
+  const span = spMax - spMin;
+  if (!Number.isFinite(span) || span <= 0 || !Number.isFinite(spCur)) return 0;
+  return Math.max(0, Math.min(100, ((spCur - spMin) / span) * 100));
+}
+
 export interface CreateHeroWorldStateOptions {
   heroId: string;
   sourceId: string;
@@ -184,7 +193,8 @@ function spawnEnemyCombatantsFromInstance(
       maxHp: tmpl.maxHp,
       currentHp: startHp,
       maxSp: tmpl.maxSp ?? 100,
-      currentSp: tmpl.maxSp ?? 100,
+      minSp: tmpl.minSp,
+      currentSp: tmpl.startSp ?? tmpl.maxSp ?? 100,
       spRegen: tmpl.spRegen ?? 15,
       maxMana: tmpl.maxMana ?? 50,
       currentMana: tmpl.maxMana ?? 50,

@@ -408,6 +408,10 @@ export interface Character {
   xp?: number;
   maxHp: number;
   maxSp?: number;
+  /** Lower bound for SP (default 0). Set negative (e.g. -45) for signed SP ranges. */
+  minSp?: number;
+  /** Starting SP when combat/world state is created (default: maxSp). */
+  startSp?: number;
   spRegen?: number;
   maxMana?: number;
   ac: number;
@@ -434,6 +438,10 @@ export interface Enemy {
   encounterBehavior?: 'ambushable' | 'direct_fight';
   maxHp: number;
   maxSp?: number;
+  /** Lower bound for SP (default 0). Set negative (e.g. -45) for signed SP ranges. */
+  minSp?: number;
+  /** Starting SP when combat begins (default: maxSp). */
+  startSp?: number;
   spRegen?: number;
   maxMana?: number;
   ac: number;
@@ -709,6 +717,8 @@ export interface CombatantState {
   maxHp: number;
   currentHp: number;
   maxSp?: number;
+  /** Lower bound for SP (default 0). */
+  minSp?: number;
   currentSp?: number;
   spRegen?: number;
   maxMana?: number;
