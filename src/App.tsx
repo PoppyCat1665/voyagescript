@@ -8,6 +8,7 @@ import {
   FolderOpen,
   History,
   Map as MapIcon,
+  MessageSquare,
   MoreHorizontal,
   Music,
   Package,
@@ -36,6 +37,7 @@ import { FileManager } from './components/FileManager';
 import { PlayAdventure } from './components/PlayAdventure';
 import { PlayerWindow } from './components/PlayerWindow';
 import { MapEditor } from './components/MapEditor';
+import { NpcEditor } from './components/NpcEditor';
 import { VariablesEditor } from './components/VariablesEditor';
 import { WorldEditor } from './components/WorldEditor';
 import { EntityCreator } from './components/EntityCreator';
@@ -49,7 +51,7 @@ const UPDATED_AT_KEY = 'voyagescript_autosave_ts_v1';
 const LEGACY_LIBRARY_KEY = 'dnd_scenario_studio_library_v1';
 const LEGACY_ACTIVE_KEY = 'dnd_scenario_studio_active_v1';
 
-type ActiveTab = 'play' | 'map' | 'media' | 'variables' | 'encounter' | 'creator' | 'chests' | 'world';
+type ActiveTab = 'play' | 'map' | 'npcs' | 'media' | 'variables' | 'encounter' | 'creator' | 'chests' | 'world';
 
 function createBlankScenario(): Scenario {
   const id = `scn_${Date.now().toString(36)}`;
@@ -834,6 +836,13 @@ export function App() {
             >
               <MapIcon size={15} /> Map Editor
             </button>
+            <button
+              type="button"
+              className={`tab-btn ${tab === 'npcs' ? 'active' : ''}`}
+              onClick={() => setTab('npcs')}
+            >
+              <MessageSquare size={15} /> NPCs ({(scenario.npcs ?? []).length})
+            </button>
             {advancedMode && (
               <button
                 type="button"
@@ -930,13 +939,21 @@ export function App() {
               customTerrains={scenario.customTerrains ?? []}
               mediaPool={scenario.mediaPool ?? []}
               particles={scenario.particles ?? {}}
+              npcs={scenario.npcs ?? []}
+              dialogues={scenario.dialogues ?? {}}
               onChangeMaps={(maps) => setScenario((s) => ({ ...s, maps }))}
               onChangeCustomTerrains={(customTerrains) => setScenario((s) => ({ ...s, customTerrains }))}
+              onChangeNpcs={(npcs) => setScenario((s) => ({ ...s, npcs }))}
+              onChangeDialogues={(dialogues) => setScenario((s) => ({ ...s, dialogues }))}
               onOpenParticleEditor={(emitterId) => {
                 setParticleEditorInitialId(emitterId);
                 setParticleEditorOpen(true);
               }}
             />
+          )}
+
+          {tab === 'npcs' && (
+            <NpcEditor scenario={scenario} onChangeScenario={setScenario} />
           )}
 
           {tab === 'media' && (

@@ -45,6 +45,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v2.10.0-dev17 (2026-12-06)
+- **World-Reactive NPCs & Branching Dialogue Node System**: Added `NpcDefinition` & `DialogueTree` schema (`.vss` & `.vsp` persisted), the `NPCs` Studio editor (`src/components/NpcEditor.tsx`) with ordered World-State Override Rules, NPC map token placement with floating `!`/`?`/💬 badges (`src/components/MapEditor.tsx`), scriptable NPC actions (`move_npc`, `set_npc_dialogue`, `set_npc_visibility` in `scriptCodec.ts`/`scriptRunner.ts`/`EffectBuilder.tsx`), mobile/tablet-friendly 4-node Visual Dialogue Graph (`src/components/DialogueNodeGraphModal.tsx`), responsive typewriter dialogue overlay (`src/components/NpcDialogueOverlay.tsx`), and proximity-based P2P dialogue sync with initiator-only locking.
+
 ### v2.10.0-dev16 (2026-12-06)
 - **Fading Bottom Loot Feed, Local Per-Player Bags, Combat Loot Split & Transfers**: Replaced intrusive chest/pickup notification banners with `src/components/LootToastFeed.tsx` fading "+Gold / +Items" pills at bottom-center (silently logged in Log history). Moved multiplayer rooms to per-player local bags & Gold wallets (`src/engine/multiplayerLootEngine.ts`, persisted in `.vsp` savepoints), added fair round-robin combat loot splitting (`splitCombatLoot`) with targeted `LootToast` P2P broadcasts, and added out-of-combat item & Gold Transfer controls in `src/components/PartyMenuModal.tsx` (`BagActionIntent`).
 

@@ -17,7 +17,11 @@ import type {
   CombatantState,
   CompareOp,
   ConditionExpr,
+  DialogueTree,
   EffectBlock,
+  NpcDefinition,
+  ParticleEmitterConfig,
+  ScenarioMap,
   StatKey,
   TargetScope,
   VariableDef,
@@ -41,6 +45,10 @@ interface EffectBuilderProps {
   varNames?: string[];
   variableDefs?: VariableDef[];
   itemNames?: string[];
+  npcs?: NpcDefinition[];
+  dialogues?: Record<string, DialogueTree>;
+  maps?: ScenarioMap[];
+  particles?: Record<string, ParticleEmitterConfig>;
 }
 
 interface AutocompleteItem {
@@ -218,6 +226,9 @@ const BASE_PY_SUGGESTIONS: AutocompleteItem[] = [
   { label: 'for _ in range(n):', insert: 'for _ in range():\n  ', detail: 'Repeat N times', cursorBack: 5 },
   { label: 'play_sound("sfx")', insert: 'play_sound("")', detail: 'Play starter SFX or Media Pool audio', cursorBack: 2 },
   { label: 'complete_campaign("title", "epilogue")', insert: 'complete_campaign("Campaign Complete!", "The party triumphed!", "sfx_victory")', detail: 'Trigger Campaign Finished & Results Screen' },
+  { label: 'move_npc("npcId", "mapId", x, y)', insert: 'move_npc("", "", 1, 1)', detail: 'Relocate an NPC to (x, y) on current or target map', cursorBack: 12 },
+  { label: 'set_npc_dialogue("npcId", "dlgId")', insert: 'set_npc_dialogue("", "")', detail: 'Swap active dialogue tree for an NPC', cursorBack: 6 },
+  { label: 'set_npc_visibility("npcId", true)', insert: 'set_npc_visibility("", true)', detail: 'Show or hide an NPC with optional particle burst', cursorBack: 8 },
   { label: 'log("...")', insert: 'log("")', detail: 'Log narrative message', cursorBack: 2 },
   ...SCOPE_SUGGESTIONS,
   { label: 'actor.hp', insert: 'actor.hp', detail: 'Actor current HP' },
@@ -330,6 +341,30 @@ function makeDefaultBlock(type: EffectBlock['type'], variableDefs: VariableDef[]
         epilogue: 'Victory belongs to the party!',
         victorySoundId: 'sfx_victory',
       };
+    case 'move_npc':
+      return {
+        id: nextBlockId('mnpc'),
+        type: 'move_npc',
+        npcId: '',
+        mapId: '',
+        x: 1,
+        y: 1,
+      };
+    case 'set_npc_dialogue':
+      return {
+        id: nextBlockId('snpc'),
+        type: 'set_npc_dialogue',
+        npcId: '',
+        dialogueId: '',
+      };
+    case 'set_npc_visibility':
+      return {
+        id: nextBlockId('vnpc'),
+        type: 'set_npc_visibility',
+        npcId: '',
+        visible: true,
+        particleEmitterId: '',
+      };
     case 'log':
       return { id: nextBlockId('log'), type: 'log', message: 'Special effect triggered!' };
     case 'dict_mod':
@@ -406,6 +441,10 @@ interface BlockListEditorProps {
   depth?: number;
   targetVars?: string[];
   variableDefs?: VariableDef[];
+  npcs?: NpcDefinition[];
+  dialogues?: Record<string, DialogueTree>;
+  maps?: ScenarioMap[];
+  particles?: Record<string, ParticleEmitterConfig>;
 }
 
 const AddBlockSelect: React.FC<{
@@ -439,6 +478,11 @@ const AddBlockSelect: React.FC<{
       <option value="gold_mod">Gold (give / take)</option>
       <option value="teach_skill">Teach Skill (Hero)</option>
     </optgroup>
+    <optgroup label="NPC &amp; Dialogue">
+      <option value="move_npc">Move / Relocate NPC</option>
+      <option value="set_npc_dialogue">Set NPC Dialogue</option>
+      <option value="set_npc_visibility">Show / Hide NPC</option>
+    </optgroup>
     <optgroup label="Control Flow &amp; Luck">
       <option value="if">If / Elif / Else</option>
       <option value="repeat">Repeat (Loop)</option>
@@ -456,7 +500,17 @@ const AddBlockSelect: React.FC<{
   </select>
 );
 
-const BlockListEditor: React.FC<BlockListEditorProps> = ({ blocks, onChange, depth = 0, targetVars = [], variableDefs = [] }) => {
+const BlockListEditor: React.FC<BlockListEditorProps> = ({
+  blocks,
+  onChange,
+  depth = 0,
+  targetVars = [],
+  variableDefs = [],
+  npcs = [],
+  dialogues = {},
+  maps = [],
+  particles = {},
+}) => {
   const [dragArmedIdx, setDragArmedIdx] = useState<number | null>(null);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
@@ -760,6 +814,178 @@ const BlockListEditor: React.FC<BlockListEditorProps> = ({ blocks, onChange, dep
                     onChange={(e) => updateAt(idx, { ...block, epilogue: e.target.value })}
                     placeholder="Epilogue summary shown on the Campaign Results Screen..."
                   />
+                </div>
+              )}
+
+              {block.type === 'move_npc' && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', width: '100%' }}>
+                  <span className="badge badge-cyan" style={{ fontSize: '0.72rem' }}>Move NPC</span>
+                  {npcs.length > 0 ? (
+                    <select
+                      value={block.npcId}
+                      onChange={(e) => updateAt(idx, { ...block, npcId: e.target.value })}
+                    >
+                      <option value="">Select NPC...</option>
+                      {npcs.map((n) => (
+                        <option key={n.id} value={n.id}>
+                          {n.name} ({n.id})
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                  <input
+                    type="text"
+                    style={{ width: 120 }}
+                    value={block.npcId}
+                    onChange={(e) => updateAt(idx, { ...block, npcId: e.target.value })}
+                    placeholder="NPC ID"
+                  />
+                  {maps.length > 0 ? (
+                    <select
+                      value={block.mapId ?? ''}
+                      onChange={(e) => updateAt(idx, { ...block, mapId: e.target.value || undefined })}
+                    >
+                      <option value="">(Current Map)</option>
+                      {maps.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name} ({m.id})
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      style={{ width: 110 }}
+                      value={block.mapId ?? ''}
+                      onChange={(e) => updateAt(idx, { ...block, mapId: e.target.value || undefined })}
+                      placeholder="Map ID (opt)"
+                    />
+                  )}
+                  <label style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
+                    X:
+                    <input
+                      type="number"
+                      style={{ width: 54, marginLeft: 4 }}
+                      value={block.x}
+                      onChange={(e) => updateAt(idx, { ...block, x: Number(e.target.value) })}
+                    />
+                  </label>
+                  <label style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
+                    Y:
+                    <input
+                      type="number"
+                      style={{ width: 54, marginLeft: 4 }}
+                      value={block.y}
+                      onChange={(e) => updateAt(idx, { ...block, y: Number(e.target.value) })}
+                    />
+                  </label>
+                </div>
+              )}
+
+              {block.type === 'set_npc_dialogue' && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', width: '100%' }}>
+                  <span className="badge badge-purple" style={{ fontSize: '0.72rem' }}>Set NPC Dialogue</span>
+                  {npcs.length > 0 ? (
+                    <select
+                      value={block.npcId}
+                      onChange={(e) => updateAt(idx, { ...block, npcId: e.target.value })}
+                    >
+                      <option value="">Select NPC...</option>
+                      {npcs.map((n) => (
+                        <option key={n.id} value={n.id}>
+                          {n.name} ({n.id})
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                  <input
+                    type="text"
+                    style={{ width: 115 }}
+                    value={block.npcId}
+                    onChange={(e) => updateAt(idx, { ...block, npcId: e.target.value })}
+                    placeholder="NPC ID"
+                  />
+                  {Object.keys(dialogues).length > 0 ? (
+                    <select
+                      value={block.dialogueId}
+                      onChange={(e) => updateAt(idx, { ...block, dialogueId: e.target.value })}
+                    >
+                      <option value="">Select Dialogue...</option>
+                      {Object.values(dialogues).map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name} ({d.id})
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                  <input
+                    type="text"
+                    style={{ width: 120 }}
+                    value={block.dialogueId}
+                    onChange={(e) => updateAt(idx, { ...block, dialogueId: e.target.value })}
+                    placeholder="Dialogue ID"
+                  />
+                  <input
+                    type="text"
+                    style={{ width: 115 }}
+                    value={block.entryNodeId ?? ''}
+                    onChange={(e) => updateAt(idx, { ...block, entryNodeId: e.target.value || undefined })}
+                    placeholder="Entry node (opt)"
+                  />
+                </div>
+              )}
+
+              {block.type === 'set_npc_visibility' && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', width: '100%' }}>
+                  <span className="badge badge-emerald" style={{ fontSize: '0.72rem' }}>NPC Visibility</span>
+                  {npcs.length > 0 ? (
+                    <select
+                      value={block.npcId}
+                      onChange={(e) => updateAt(idx, { ...block, npcId: e.target.value })}
+                    >
+                      <option value="">Select NPC...</option>
+                      {npcs.map((n) => (
+                        <option key={n.id} value={n.id}>
+                          {n.name} ({n.id})
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                  <input
+                    type="text"
+                    style={{ width: 115 }}
+                    value={block.npcId}
+                    onChange={(e) => updateAt(idx, { ...block, npcId: e.target.value })}
+                    placeholder="NPC ID"
+                  />
+                  <select
+                    value={block.visible ? 'show' : 'hide'}
+                    onChange={(e) => updateAt(idx, { ...block, visible: e.target.value === 'show' })}
+                  >
+                    <option value="show">Show NPC</option>
+                    <option value="hide">Hide NPC</option>
+                  </select>
+                  {Object.keys(particles).length > 0 ? (
+                    <select
+                      value={block.particleEmitterId ?? ''}
+                      onChange={(e) => updateAt(idx, { ...block, particleEmitterId: e.target.value || undefined })}
+                    >
+                      <option value="">No Particle FX</option>
+                      {Object.keys(particles).map((pid) => (
+                        <option key={pid} value={pid}>
+                          FX: {particles[pid].name || pid}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      style={{ width: 120 }}
+                      value={block.particleEmitterId ?? ''}
+                      onChange={(e) => updateAt(idx, { ...block, particleEmitterId: e.target.value || undefined })}
+                      placeholder="Particle FX ID (opt)"
+                    />
+                  )}
                 </div>
               )}
 
@@ -1236,6 +1462,10 @@ const BlockListEditor: React.FC<BlockListEditorProps> = ({ blocks, onChange, dep
                 depth={depth + 1}
                 targetVars={targetVars}
                 variableDefs={variableDefs}
+                npcs={npcs}
+                dialogues={dialogues}
+                maps={maps}
+                particles={particles}
               />
               <AddBlockSelect
                 label="+ Add Nested Effect..."
@@ -1254,6 +1484,10 @@ const BlockListEditor: React.FC<BlockListEditorProps> = ({ blocks, onChange, dep
                 depth={depth + 1}
                 targetVars={targetVars}
                 variableDefs={variableDefs}
+                npcs={npcs}
+                dialogues={dialogues}
+                maps={maps}
+                particles={particles}
               />
               <AddBlockSelect
                 label="+ Add Heads Effect..."
@@ -1267,6 +1501,10 @@ const BlockListEditor: React.FC<BlockListEditorProps> = ({ blocks, onChange, dep
                 depth={depth + 1}
                 targetVars={targetVars}
                 variableDefs={variableDefs}
+                npcs={npcs}
+                dialogues={dialogues}
+                maps={maps}
+                particles={particles}
               />
               <AddBlockSelect
                 label="+ Add Tails Effect..."
@@ -1285,6 +1523,10 @@ const BlockListEditor: React.FC<BlockListEditorProps> = ({ blocks, onChange, dep
                 depth={depth + 1}
                 targetVars={targetVars}
                 variableDefs={variableDefs}
+                npcs={npcs}
+                dialogues={dialogues}
+                maps={maps}
+                particles={particles}
               />
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginLeft: 10, marginBottom: 6 }}>
                 <button
@@ -1362,6 +1604,11 @@ const BlockListEditor: React.FC<BlockListEditorProps> = ({ blocks, onChange, dep
                     }}
                     depth={depth + 1}
                     targetVars={targetVars}
+                    variableDefs={variableDefs}
+                    npcs={npcs}
+                    dialogues={dialogues}
+                    maps={maps}
+                    particles={particles}
                   />
                 </div>
               ))}
@@ -1375,6 +1622,10 @@ const BlockListEditor: React.FC<BlockListEditorProps> = ({ blocks, onChange, dep
                     depth={depth + 1}
                     targetVars={targetVars}
                     variableDefs={variableDefs}
+                    npcs={npcs}
+                    dialogues={dialogues}
+                    maps={maps}
+                    particles={particles}
                   />
                 </div>
               )}
@@ -1568,6 +1819,10 @@ export const EffectBuilder: React.FC<EffectBuilderProps> = ({
   varNames = [],
   variableDefs = [],
   itemNames = [],
+  npcs = [],
+  dialogues = {},
+  maps = [],
+  particles = {},
 }) => {
   const [mode, setMode] = useState<'blocks' | 'script'>('blocks');
   const [graphOpen, setGraphOpen] = useState(false);
@@ -1961,7 +2216,16 @@ export const EffectBuilder: React.FC<EffectBuilderProps> = ({
 
       {mode === 'blocks' ? (
         <>
-          <BlockListEditor blocks={blocks} onChange={onChange} targetVars={targetVars} variableDefs={variableDefs} />
+          <BlockListEditor
+            blocks={blocks}
+            onChange={onChange}
+            targetVars={targetVars}
+            variableDefs={variableDefs}
+            npcs={npcs}
+            dialogues={dialogues}
+            maps={maps}
+            particles={particles}
+          />
           {blockErrors.length > 0 && (
             <div style={{ marginTop: 6, color: 'var(--crimson)', fontSize: '0.8rem' }}>
               {blockErrors.map((err, i) => (

@@ -377,6 +377,33 @@ export function blocksToScript(blocks: EffectBlock[], indent = 0): string {
         lines.push(`${pad}complete_campaign(${args.join(', ')})`);
         break;
       }
+      case 'move_npc': {
+        const esc = (v: string) => v.replace(/"/g, '\\"');
+        if (b.mapId) {
+          lines.push(`${pad}move_npc("${esc(b.npcId)}", "${esc(b.mapId)}", ${b.x}, ${b.y})`);
+        } else {
+          lines.push(`${pad}move_npc("${esc(b.npcId)}", ${b.x}, ${b.y})`);
+        }
+        break;
+      }
+      case 'set_npc_dialogue': {
+        const esc = (v: string) => v.replace(/"/g, '\\"');
+        if (b.entryNodeId) {
+          lines.push(`${pad}set_npc_dialogue("${esc(b.npcId)}", "${esc(b.dialogueId)}", "${esc(b.entryNodeId)}")`);
+        } else {
+          lines.push(`${pad}set_npc_dialogue("${esc(b.npcId)}", "${esc(b.dialogueId)}")`);
+        }
+        break;
+      }
+      case 'set_npc_visibility': {
+        const esc = (v: string) => v.replace(/"/g, '\\"');
+        if (b.particleEmitterId) {
+          lines.push(`${pad}set_npc_visibility("${esc(b.npcId)}", ${b.visible ? 'true' : 'false'}, "${esc(b.particleEmitterId)}")`);
+        } else {
+          lines.push(`${pad}set_npc_visibility("${esc(b.npcId)}", ${b.visible ? 'true' : 'false'})`);
+        }
+        break;
+      }
       case 'log':
         lines.push(`${pad}log("${b.message.replace(/"/g, '\\"')}")`);
         break;
@@ -911,6 +938,46 @@ export function scriptToBlocks(script: string): { blocks: EffectBlock[]; errors:
       continue;
     }
 
+    // move_npc("npcId", "mapId", x, y) or move_npc("npcId", x, y)
+    m = trimmed.match(/^move_npc\(\s*["'](.*?)["']\s*(?:,\s*["'](.*?)["'])?\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\)$/i);
+    if (m) {
+      top.blocks.push({
+        id: nextBlockId('mnpc'),
+        type: 'move_npc',
+        npcId: m[1].replace(/\\"/g, '"'),
+        ...(m[2] ? { mapId: m[2].replace(/\\"/g, '"') } : {}),
+        x: Math.round(Number(m[3])),
+        y: Math.round(Number(m[4])),
+      });
+      continue;
+    }
+
+    // set_npc_dialogue("npcId", "dialogueId", "entryNodeId"?)
+    m = trimmed.match(/^set_npc_dialogue\(\s*["'](.*?)["']\s*,\s*["'](.*?)["'](?:\s*,\s*["'](.*?)["'])?\s*\)$/i);
+    if (m) {
+      top.blocks.push({
+        id: nextBlockId('snpc'),
+        type: 'set_npc_dialogue',
+        npcId: m[1].replace(/\\"/g, '"'),
+        dialogueId: m[2].replace(/\\"/g, '"'),
+        ...(m[3] ? { entryNodeId: m[3].replace(/\\"/g, '"') } : {}),
+      });
+      continue;
+    }
+
+    // set_npc_visibility("npcId", true|false, "particleEmitterId"?)
+    m = trimmed.match(/^set_npc_visibility\(\s*["'](.*?)["']\s*,\s*(true|false)(?:\s*,\s*["'](.*?)["'])?\s*\)$/i);
+    if (m) {
+      top.blocks.push({
+        id: nextBlockId('vnpc'),
+        type: 'set_npc_visibility',
+        npcId: m[1].replace(/\\"/g, '"'),
+        visible: m[2].toLowerCase() === 'true',
+        ...(m[3] ? { particleEmitterId: m[3].replace(/\\"/g, '"') } : {}),
+      });
+      continue;
+    }
+
     // log("...")
     m = trimmed.match(/^log\(\s*["'](.*)["']\s*\)$/i);
     if (m) {
@@ -938,6 +1005,7 @@ export function summarizeOutcomeRange(blocks: EffectBlock[]): string {
   let hasConditional = false;
   let hasStacks = false;
   let hasCampaignVictory = false;
+  let hasNpcActions = false;
 
   const walk = (list: EffectBlock[], mult: number) => {
     for (const b of list) {
@@ -979,6 +1047,8 @@ export function summarizeOutcomeRange(blocks: EffectBlock[]): string {
         hasConditional = true;
       } else if (b.type === 'complete_campaign') {
         hasCampaignVictory = true;
+      } else if (b.type === 'move_npc' || b.type === 'set_npc_dialogue' || b.type === 'set_npc_visibility') {
+        hasNpcActions = true;
       }
     }
   };
@@ -990,6 +1060,7 @@ export function summarizeOutcomeRange(blocks: EffectBlock[]): string {
   if (healMax > 0) parts.push(`${healMin}–${healMax} HEAL`);
   if (shieldMax > 0) parts.push(`${shieldMin}–${shieldMax} SHIELD`);
   if (hasStacks) parts.push('Formula / Vars');
+  if (hasNpcActions) parts.push('NPC Script');
   if (hasCampaignVictory) parts.push('Campaign Victory');
   if (parts.length === 0) parts.push('Utility / Buff');
   if (hasConditional) parts.push('+ conditional');

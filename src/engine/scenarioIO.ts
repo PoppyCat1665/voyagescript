@@ -61,6 +61,14 @@ export async function scenarioToZipBlob(scenario: Scenario): Promise<Blob> {
     root.file('rules.json', JSON.stringify(scenario.rules, null, 2));
   }
 
+  if (scenario.npcs && scenario.npcs.length > 0) {
+    root.file('npcs.json', JSON.stringify(scenario.npcs, null, 2));
+  }
+
+  if (scenario.dialogues && Object.keys(scenario.dialogues).length > 0) {
+    root.file('dialogues.json', JSON.stringify(scenario.dialogues, null, 2));
+  }
+
   if (
     (scenario.globalTurnStart && scenario.globalTurnStart.length > 0) ||
     (scenario.globalTurnEnd && scenario.globalTurnEnd.length > 0) ||
@@ -128,6 +136,8 @@ function parseScenarioEntries(entries: RawFileEntry[], fallbackName = 'Imported 
   let particles: Scenario['particles'] = undefined;
   let variables: Scenario['variables'] = undefined;
   let rules: Scenario['rules'] = undefined;
+  let npcs: Scenario['npcs'] = undefined;
+  let dialogues: Scenario['dialogues'] = undefined;
   let globalTurnStart: Scenario['globalTurnStart'] = undefined;
   let globalTurnEnd: Scenario['globalTurnEnd'] = undefined;
   let globalCombatStart: Scenario['globalCombatStart'] = undefined;
@@ -150,6 +160,8 @@ function parseScenarioEntries(entries: RawFileEntry[], fallbackName = 'Imported 
       parts[0] === 'particles.json' ||
       parts[0] === 'variables.json' ||
       parts[0] === 'rules.json' ||
+      parts[0] === 'npcs.json' ||
+      parts[0] === 'dialogues.json' ||
       parts[0] === 'hooks.json' ||
       parts[0] === 'characters' ||
       parts[0] === 'enemies' ||
@@ -178,6 +190,10 @@ function parseScenarioEntries(entries: RawFileEntry[], fallbackName = 'Imported 
       variables = JSON.parse(entry.text);
     } else if (joined === 'rules.json') {
       rules = JSON.parse(entry.text);
+    } else if (joined === 'npcs.json') {
+      npcs = JSON.parse(entry.text);
+    } else if (joined === 'dialogues.json') {
+      dialogues = JSON.parse(entry.text);
     } else if (joined === 'hooks.json') {
       const parsed = JSON.parse(entry.text);
       globalTurnStart = parsed.globalTurnStart;
@@ -209,6 +225,8 @@ function parseScenarioEntries(entries: RawFileEntry[], fallbackName = 'Imported 
     particles,
     variables,
     rules,
+    npcs,
+    dialogues,
     globalTurnStart,
     globalTurnEnd,
     globalCombatStart,

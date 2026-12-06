@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { BookmarkCheck, Compass, DoorOpen, Eraser, GitBranch, GripVertical, Lock, Map as MapIcon, MessageSquareWarning, Music, Package, Plus, Shield, ShoppingBag, Skull, Swords, Trash2 } from 'lucide-react';
+import { BookmarkCheck, Compass, DoorOpen, Eraser, GitBranch, GripVertical, Lock, Map as MapIcon, MessageSquare, MessageSquareWarning, Music, Package, Plus, Shield, ShoppingBag, Skull, Swords, Trash2 } from 'lucide-react';
 import type {
   Character,
   Chest,
   CompareOp,
   CustomTerrainDef,
+  DialogueTree,
   DoorCondition,
   Enemy,
   EnemySkillStep,
@@ -13,6 +14,7 @@ import type {
   ItemType,
   MapPlacement,
   MediaAsset,
+  NpcDefinition,
   ParticleEmitterConfig,
   ScenarioMap,
   SceneChoice,
@@ -21,6 +23,8 @@ import type {
 } from '../types/scenario';
 import { EffectBuilder } from './EffectBuilder';
 import { WorldPortalGraphModal } from './WorldPortalGraphModal';
+import { DialogueNodeGraphModal } from './DialogueNodeGraphModal';
+import { createStarterDialogueTree } from '../engine/npcDialogueEngine';
 import { STARTER_SOUNDS } from '../engine/audioEngine';
 import {
   DECORATIONS,
@@ -37,8 +41,12 @@ interface MapEditorProps {
   customTerrains?: CustomTerrainDef[];
   mediaPool?: MediaAsset[];
   particles?: Record<string, ParticleEmitterConfig>;
+  npcs?: NpcDefinition[];
+  dialogues?: Record<string, DialogueTree>;
   onChangeMaps: (maps: ScenarioMap[]) => void;
   onChangeCustomTerrains?: (terrains: CustomTerrainDef[]) => void;
+  onChangeNpcs?: (npcs: NpcDefinition[]) => void;
+  onChangeDialogues?: (dialogues: Record<string, DialogueTree>) => void;
   onOpenParticleEditor?: (emitterId?: string) => void;
 }
 
@@ -60,8 +68,9 @@ type BrushMode =
   | { kind: 'terrain'; terrain: TerrainType }
   | {
       kind: 'place';
-      placementKind: 'hero' | 'enemy' | 'chest' | 'portal' | 'event' | 'door' | 'shop' | 'spawn_zone' | 'savepoint' | 'decoration';
+      placementKind: 'hero' | 'enemy' | 'chest' | 'portal' | 'event' | 'door' | 'shop' | 'spawn_zone' | 'savepoint' | 'decoration' | 'npc';
       refId: string;
+      npcId?: string;
       label: string;
       targetX?: number;
       targetY?: number;
@@ -79,8 +88,12 @@ export const MapEditor: React.FC<MapEditorProps> = ({
   customTerrains = [],
   mediaPool = [],
   particles = {},
+  npcs = [],
+  dialogues = {},
   onChangeMaps,
   onChangeCustomTerrains,
+  onChangeNpcs,
+  onChangeDialogues,
   onOpenParticleEditor,
 }) => {
   const [selectedMapId, setSelectedMapId] = useState<string>(maps[0]?.id ?? '');
@@ -96,6 +109,9 @@ export const MapEditor: React.FC<MapEditorProps> = ({
   const [selectedSpawnId, setSelectedSpawnId] = useState<string | null>(null);
   const [selectedSavepointId, setSelectedSavepointId] = useState<string | null>(null);
   const [selectedDecorationId, setSelectedDecorationId] = useState<string | null>(null);
+  const [selectedNpcPlacementId, setSelectedNpcPlacementId] = useState<string | null>(null);
+  const [activeNpcBrushId, setActiveNpcBrushId] = useState<string>(npcs[0]?.id ?? '');
+  const [npcDialogueGraphTarget, setNpcDialogueGraphTarget] = useState<{ tree: DialogueTree; npc?: NpcDefinition } | null>(null);
   const [dragArmedSeq, setDragArmedSeq] = useState<{ slotIdx: number; stepIdx: number } | null>(null);
   const [dragSeqStep, setDragSeqStep] = useState<{ slotIdx: number; stepIdx: number } | null>(null);
   const [dragOverSeqStep, setDragOverSeqStep] = useState<{ slotIdx: number; stepIdx: number } | null>(null);
@@ -152,7 +168,12 @@ export const MapEditor: React.FC<MapEditorProps> = ({
       return;
     }
 
-    const withoutCell = map.placements.filter((p) => !(p.x === x && p.y === y));
+    const targetNpcId = brush.placementKind === 'npc' ? (brush.npcId || brush.refId || activeNpcBrushId) : undefined;
+    const withoutCell = map.placements.filter(
+      (p) =>
+        !(p.x === x && p.y === y) &&
+        !(brush.placementKind === 'npc' && targetNpcId && p.kind === 'npc' && (p.npcId === targetNpcId || p.refId === targetNpcId))
+    );
     let finalLabel = brush.label;
     if (brush.placementKind === 'portal') {
       const existingNames = new Set(
@@ -161,12 +182,16 @@ export const MapEditor: React.FC<MapEditorProps> = ({
       let num = 1;
       while (existingNames.has(`portal ${num}`)) num++;
       finalLabel = `Portal ${num}`;
+    } else if (brush.placementKind === 'npc' && targetNpcId) {
+      const npcObj = npcs.find((n) => n.id === targetNpcId);
+      if (npcObj) finalLabel = npcObj.name;
     }
 
     const nextPlacement: MapPlacement = {
       id: `plc_${Date.now().toString(36)}_${x}_${y}`,
       kind: brush.placementKind,
-      refId: brush.refId,
+      refId: targetNpcId || brush.refId,
+      ...(brush.placementKind === 'npc' && targetNpcId ? { npcId: targetNpcId } : {}),
       x,
       y,
       targetX: brush.targetX,
@@ -237,6 +262,13 @@ export const MapEditor: React.FC<MapEditorProps> = ({
         : {}),
     };
     updateCurrentMap({ ...map, placements: [...withoutCell, nextPlacement] });
+    if (brush.placementKind === 'npc' && targetNpcId && onChangeNpcs) {
+      onChangeNpcs(
+        npcs.map((n) =>
+          n.id === targetNpcId ? { ...n, defaultMapId: map.id, defaultX: x, defaultY: y } : n
+        )
+      );
+    }
     setSelectedEventId(nextPlacement.kind === 'event' ? nextPlacement.id : null);
     setSelectedPortalId(nextPlacement.kind === 'portal' ? nextPlacement.id : null);
     setSelectedEnemyId(nextPlacement.kind === 'enemy' ? nextPlacement.id : null);
@@ -245,6 +277,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
     setSelectedSpawnId(nextPlacement.kind === 'spawn_zone' ? nextPlacement.id : null);
     setSelectedSavepointId(nextPlacement.kind === 'savepoint' ? nextPlacement.id : null);
     setSelectedDecorationId(nextPlacement.kind === 'decoration' ? nextPlacement.id : null);
+    setSelectedNpcPlacementId(nextPlacement.kind === 'npc' ? nextPlacement.id : null);
   };
 
   const resizeMap = (newW: number, newH: number) => {
@@ -736,6 +769,82 @@ export const MapEditor: React.FC<MapEditorProps> = ({
               <BookmarkCheck size={12} color="#34d399" /> Savepoint (.vsp)
             </button>
 
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${brush.kind === 'place' && brush.placementKind === 'npc' ? 'btn-primary' : ''}`}
+                onClick={() => {
+                  const chosen = npcs.find((n) => n.id === activeNpcBrushId) ?? npcs[0];
+                  if (chosen) {
+                    setBrush({
+                      kind: 'place',
+                      placementKind: 'npc',
+                      refId: chosen.id,
+                      npcId: chosen.id,
+                      label: chosen.name,
+                    });
+                  } else if (onChangeNpcs) {
+                    const id = `npc_${Date.now().toString(36)}`;
+                    const dlgId = `dlg_${Date.now().toString(36)}`;
+                    const created: NpcDefinition = {
+                      id,
+                      name: 'Town Guide',
+                      tokenIcon: '🗣️',
+                      tokenColor: '#0284c7',
+                      voiceSfxId: 'sfx_blip',
+                      proximityRadius: 2.5,
+                      defaultMapId: map.id,
+                      defaultDialogueId: dlgId,
+                      indicator: 'auto',
+                    };
+                    onChangeNpcs([created]);
+                    if (onChangeDialogues) {
+                      onChangeDialogues({
+                        ...dialogues,
+                        [dlgId]: createStarterDialogueTree(dlgId, 'Town Guide Dialogue', created.name),
+                      });
+                    }
+                    setActiveNpcBrushId(id);
+                    setBrush({
+                      kind: 'place',
+                      placementKind: 'npc',
+                      refId: id,
+                      npcId: id,
+                      label: created.name,
+                    });
+                  }
+                }}
+              >
+                <MessageSquare size={12} color="#38bdf8" /> NPC Token
+              </button>
+              {npcs.length > 0 && (
+                <select
+                  value={activeNpcBrushId || npcs[0]?.id || ''}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    setActiveNpcBrushId(id);
+                    const picked = npcs.find((n) => n.id === id);
+                    if (picked) {
+                      setBrush({
+                        kind: 'place',
+                        placementKind: 'npc',
+                        refId: picked.id,
+                        npcId: picked.id,
+                        label: picked.name,
+                      });
+                    }
+                  }}
+                  style={{ fontSize: '0.78rem', padding: '4px 6px', maxWidth: 150 }}
+                >
+                  {npcs.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.tokenIcon || '🗣️'} {n.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
             <button
               type="button"
               className={`btn btn-sm ${brush.kind === 'erase_token' ? 'btn-danger' : ''}`}
@@ -765,6 +874,10 @@ export const MapEditor: React.FC<MapEditorProps> = ({
               const x = idx % map.width;
               const y = Math.floor(idx / map.width);
               const token = byCoord.get(`${x}_${y}`);
+              const npcDef =
+                token?.kind === 'npc'
+                  ? npcs.find((n) => n.id === (token.npcId || token.refId))
+                  : undefined;
 
               return (
                 <div
@@ -784,11 +897,25 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                     if (selectedSpawnId === token.id) setSelectedSpawnId(null);
                     if (selectedSavepointId === token.id) setSelectedSavepointId(null);
                     if (selectedDecorationId === token.id) setSelectedDecorationId(null);
+                    if (selectedNpcPlacementId === token.id) setSelectedNpcPlacementId(null);
                   }}
                   onMouseDown={(e) => {
                     if (e.button !== 0) return;
+                    if (token && token.kind === 'npc' && brush.kind !== 'erase_token') {
+                      setSelectedNpcPlacementId(token.id);
+                      setSelectedDecorationId(null);
+                      setSelectedEventId(null);
+                      setSelectedPortalId(null);
+                      setSelectedEnemyId(null);
+                      setSelectedDoorId(null);
+                      setSelectedShopId(null);
+                      setSelectedSpawnId(null);
+                      setSelectedSavepointId(null);
+                      return;
+                    }
                     if (token && token.kind === 'decoration' && brush.kind !== 'erase_token') {
                       setSelectedDecorationId(token.id);
+                      setSelectedNpcPlacementId(null);
                       setSelectedEventId(null);
                       setSelectedPortalId(null);
                       setSelectedEnemyId(null);
@@ -849,7 +976,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                   onMouseEnter={() => {
                     if (painting && brush.kind === 'terrain') applyAt(x, y);
                   }}
-                  title={`(${x},${y}) ${tile}${token ? ` • ${token.label ?? token.kind}` : ''}`}
+                  title={`(${x},${y}) ${tile}${token ? ` • ${npcDef?.name ?? token.label ?? token.kind}` : ''}`}
                   style={{
                     width: tilePx,
                     height: tilePx,
@@ -890,7 +1017,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                     <span
                       style={{
                         padding: tilePx >= 26 ? '2px 4px' : '1px 2px',
-                        borderRadius: 4,
+                        borderRadius: token.kind === 'npc' ? 999 : 4,
                         background:
                           token.kind === 'hero'
                             ? '#059669'
@@ -906,12 +1033,18 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                             ? '#0d9488'
                             : token.kind === 'spawn_zone'
                             ? '#9333ea'
+                            : token.kind === 'npc'
+                            ? npcDef?.tokenColor ?? '#0284c7'
                             : '#ca8a04',
                         color: '#fff',
                         maxWidth: Math.max(12, tilePx - 4),
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                         whiteSpace: 'nowrap',
+                        outline:
+                          token.kind === 'npc' && selectedNpcPlacementId === token.id
+                            ? '2px solid var(--gold)'
+                            : undefined,
                       }}
                     >
                       {token.kind === 'door'
@@ -920,7 +1053,37 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                         ? '🛍'
                         : token.kind === 'spawn_zone'
                         ? '📍'
+                        : token.kind === 'npc'
+                        ? npcDef?.tokenIcon || '🗣️'
                         : (token.label ?? token.kind).slice(0, tilePx >= 28 ? 4 : 2)}
+                    </span>
+                  )}
+                  {token && token.kind === 'npc' && npcDef?.indicator !== 'none' && (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: -5,
+                        right: -4,
+                        fontSize: '0.6rem',
+                        fontWeight: 900,
+                        padding: '0 4px',
+                        borderRadius: 999,
+                        background:
+                          npcDef?.indicator === 'quest_available'
+                            ? '#f59e0b'
+                            : npcDef?.indicator === 'quest_turnin'
+                            ? '#10b981'
+                            : '#0284c7',
+                        color: '#fff',
+                        border: '1px solid rgba(0,0,0,0.65)',
+                        lineHeight: 1.25,
+                      }}
+                    >
+                      {npcDef?.indicator === 'quest_available'
+                        ? '!'
+                        : npcDef?.indicator === 'quest_turnin'
+                        ? '?'
+                        : '💬'}
                     </span>
                   )}
                 </div>
@@ -2539,11 +2702,127 @@ export const MapEditor: React.FC<MapEditorProps> = ({
         );
       })()}
 
+      {(() => {
+        const np = map.placements.find((p) => p.id === selectedNpcPlacementId && p.kind === 'npc');
+        if (!np) return null;
+        const npcId = np.npcId || np.refId;
+        const linkedNpc = npcs.find((n) => n.id === npcId);
+        return (
+          <div className="card" style={{ borderColor: '#38bdf8' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
+              <h4 style={{ margin: 0, color: '#7dd3fc', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <MessageSquare size={15} /> NPC Token: {linkedNpc?.name ?? np.label ?? npcId} at ({np.x}, {np.y})
+              </h4>
+              <div style={{ display: 'flex', gap: 6 }}>
+                {linkedNpc && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      let dlgId = linkedNpc.defaultDialogueId;
+                      let targetTree = dlgId ? dialogues[dlgId] : undefined;
+                      if (!targetTree) {
+                        dlgId = `dlg_${Date.now().toString(36)}`;
+                        targetTree = createStarterDialogueTree(
+                          dlgId,
+                          `${linkedNpc.name} Dialogue`,
+                          linkedNpc.name,
+                          linkedNpc.portraitId,
+                          linkedNpc.voiceSfxId ?? 'sfx_blip'
+                        );
+                        onChangeDialogues?.({ ...dialogues, [dlgId]: targetTree });
+                        onChangeNpcs?.(
+                          npcs.map((n) =>
+                            n.id === linkedNpc.id ? { ...n, defaultDialogueId: dlgId } : n
+                          )
+                        );
+                      }
+                      setNpcDialogueGraphTarget({ tree: targetTree, npc: linkedNpc });
+                    }}
+                  >
+                    <GitBranch size={13} /> Edit Dialogue Graph
+                  </button>
+                )}
+                <button type="button" className="btn btn-sm" onClick={() => setSelectedNpcPlacementId(null)}>
+                  Close
+                </button>
+              </div>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+              <label style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
+                Assigned NPC:
+                <select
+                  style={{ marginLeft: 6 }}
+                  value={npcId}
+                  onChange={(e) => {
+                    const nextNpc = npcs.find((n) => n.id === e.target.value);
+                    if (!nextNpc) return;
+                    updateCurrentMap({
+                      ...map,
+                      placements: map.placements.map((p) =>
+                        p.id === np.id
+                          ? { ...p, refId: nextNpc.id, npcId: nextNpc.id, label: nextNpc.name }
+                          : p
+                      ),
+                    });
+                    onChangeNpcs?.(
+                      npcs.map((n) =>
+                        n.id === nextNpc.id ? { ...n, defaultMapId: map.id, defaultX: np.x, defaultY: np.y } : n
+                      )
+                    );
+                  }}
+                >
+                  {npcs.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.name} ({n.id})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {linkedNpc && (
+                <>
+                  <span className="badge badge-cyan">
+                    Dialogue: {linkedNpc.defaultDialogueId ? (dialogues[linkedNpc.defaultDialogueId]?.name ?? linkedNpc.defaultDialogueId) : 'None'}
+                  </span>
+                  <span className="badge badge-gold">
+                    {(linkedNpc.overrideRules ?? []).length} Override Rule(s)
+                  </span>
+                  <span className="badge">Radius: {linkedNpc.proximityRadius ?? 2.5} tiles</span>
+                </>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
       {portalGraphOpen && (
         <WorldPortalGraphModal
           maps={maps}
           onSave={onChangeMaps}
           onClose={() => setPortalGraphOpen(false)}
+        />
+      )}
+
+      {npcDialogueGraphTarget && (
+        <DialogueNodeGraphModal
+          tree={npcDialogueGraphTarget.tree}
+          npc={npcDialogueGraphTarget.npc}
+          scenario={{
+            meta: { id: 'map_edit', name: 'Scenario', author: '', version: '', summary: '' },
+            worldMarkdown: '',
+            characters,
+            enemies,
+            chests,
+            maps,
+            mediaPool,
+            particles,
+            npcs,
+            dialogues,
+          }}
+          onSave={(updatedTree) => {
+            onChangeDialogues?.({ ...dialogues, [updatedTree.id]: updatedTree });
+          }}
+          onClose={() => setNpcDialogueGraphTarget(null)}
         />
       )}
     </div>

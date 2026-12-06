@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev16';
+export const APP_VERSION = 'v2.10.0-dev17';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,18 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev17',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'World-Reactive NPCs, Branching Dialogue Node Graph & Proximity P2P Sync',
+    highlights: [
+      'NPC Roster & World-State Override Engine (`NpcEditor.tsx`, `npcDialogueEngine.ts`): Create NPCs with portraits, text-blip voice SFX, proximity radii, map placements with floating `!` / `?` / 💬 badges, `.vss` & `.vsp` persistence, and ordered override rules that dynamically update dialogue, map location, visibility, and quest markers when world variables, boss defeats, items, or branch flags change.',
+      'Scriptable NPC Actions (`scriptCodec.ts`, `scriptRunner.ts`, `EffectBuilder.tsx`): Added `move_npc`, `set_npc_dialogue`, and `set_npc_visibility` (with optional particle burst FX) usable across world triggers, events, combat hooks, and dialogue nodes.',
+      'Visual Branching Dialogue Graph (`DialogueNodeGraphModal.tsx`): Added 4-node graph editor (`Dialogue Line`, `Player Choice` with stat/item/formula locks, `Condition Branch`, and `Script Action` with door/flag/encounter triggers), touch pan/pinch-zoom, tap-to-wire pins, and a collapsible mobile/tablet inspector drawer.',
+      'Responsive Dialogue Overlay & Proximity P2P Sync (`NpcDialogueOverlay.tsx`, `PlayAdventure.tsx`): Bottom-anchored typewriter dialogue box with built-in Web Audio blips (`sfx_blip*`), compact mobile portrait framing, `clamp()` typography, safe-area padding, and private-by-default multiplayer dialogue with dynamic proximity join/leave and initiator-only controls.',
+    ],
+  },
   {
     version: 'v2.10.0-dev16',
     date: '2026-12-06',

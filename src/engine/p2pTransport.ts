@@ -723,6 +723,19 @@ export function buildCampaignCompletedBroadcast(
   };
 }
 
+export function buildNpcDialogueIntent(
+  controllerId: string,
+  heroId: string,
+  action: Extract<PeerIntent, { type: 'NpcDialogueIntent' }>['action']
+): Extract<PeerIntent, { type: 'NpcDialogueIntent' }> {
+  return {
+    type: 'NpcDialogueIntent',
+    controllerId,
+    heroId,
+    action,
+  };
+}
+
 export function resetLobbyToWaiting(state: LobbyState): LobbyState {
   return {
     ...state,

@@ -131,8 +131,9 @@ export interface EnemySkillStep {
 
 export interface MapPlacement {
   id: string;
-  kind: 'hero' | 'enemy' | 'chest' | 'portal' | 'event' | 'door' | 'shop' | 'spawn_zone' | 'savepoint' | 'decoration';
+  kind: 'hero' | 'enemy' | 'chest' | 'portal' | 'event' | 'door' | 'shop' | 'spawn_zone' | 'savepoint' | 'decoration' | 'npc';
   refId: string;
+  npcId?: string;
   decorationId?: string;
   passable?: boolean;
   blocksSight?: boolean;
@@ -336,6 +337,28 @@ export type EffectBlock =
       title?: string;
       epilogue?: string;
       victorySoundId?: string;
+    }
+  | {
+      id: string;
+      type: 'move_npc';
+      npcId: string;
+      mapId?: string;
+      x: number;
+      y: number;
+    }
+  | {
+      id: string;
+      type: 'set_npc_dialogue';
+      npcId: string;
+      dialogueId: string;
+      entryNodeId?: string;
+    }
+  | {
+      id: string;
+      type: 'set_npc_visibility';
+      npcId: string;
+      visible: boolean;
+      particleEmitterId?: string;
     };
 
 export type SkillAttackType = 'melee' | 'ranged' | 'magic' | 'support';
@@ -514,6 +537,136 @@ export interface ScenarioRules {
   audioOverrides?: Record<string, string>;
 }
 
+export type NpcIndicatorKind = 'auto' | 'none' | 'chat' | 'quest_available' | 'quest_turnin';
+
+export interface NpcWorldOverrideRule {
+  id: string;
+  label?: string;
+  enabled?: boolean;
+  conditionFormula?: string;
+  condition?: ConditionExpr;
+  requiredDefeatedPlacementId?: string;
+  requiredDefeatedEnemyId?: string;
+  requiredResolvedEventId?: string;
+  requiredItemId?: string;
+  requiredNpcFlag?: string;
+  setDialogueId?: string;
+  setEntryNodeId?: string;
+  setMapId?: string;
+  setX?: number;
+  setY?: number;
+  setVisible?: boolean;
+  setIndicator?: Exclude<NpcIndicatorKind, 'auto'>;
+}
+
+export interface NpcDefinition {
+  id: string;
+  name: string;
+  title?: string;
+  portraitId?: string;
+  spriteId?: string;
+  tokenIcon?: string;
+  tokenColor?: string;
+  voiceSfxId?: string;
+  proximityRadius?: number;
+  defaultMapId?: string;
+  defaultX?: number;
+  defaultY?: number;
+  defaultVisible?: boolean;
+  defaultDialogueId?: string;
+  indicator?: NpcIndicatorKind;
+  overrideRules?: NpcWorldOverrideRule[];
+}
+
+export interface NpcRuntimeState {
+  npcId: string;
+  mapId: string;
+  x: number;
+  y: number;
+  visible: boolean;
+  activeDialogueId?: string;
+  activeEntryNodeId?: string;
+  talkedTo: boolean;
+  flags: Record<string, boolean | number | string>;
+  scriptOverrideFields?: ('position' | 'visibility' | 'dialogue')[];
+}
+
+export type NpcScriptAction =
+  | { kind: 'move_npc'; npcId: string; mapId?: string; x: number; y: number }
+  | { kind: 'set_npc_dialogue'; npcId: string; dialogueId: string; entryNodeId?: string }
+  | { kind: 'set_npc_visibility'; npcId: string; visible: boolean; particleEmitterId?: string };
+
+export type DialogueNodeKind = 'line' | 'choice' | 'condition' | 'action';
+
+export interface DialogueChoiceOption {
+  id: string;
+  label: string;
+  nextNodeId?: string | null;
+  conditionFormula?: string;
+  condition?: ConditionExpr;
+  requiredItemId?: string;
+  requiredStat?: {
+    stat: 'hp' | 'maxHp' | 'sp' | 'maxSp' | 'atk' | 'ac' | 'level';
+    op: '>=' | '>' | '<=' | '<' | '==';
+    value: number;
+  };
+  lockMode?: 'hide' | 'disable';
+  lockedReason?: string;
+}
+
+export interface DialogueNode {
+  id: string;
+  kind: DialogueNodeKind;
+  x: number;
+  y: number;
+  title?: string;
+  speakerName?: string;
+  speakerTitle?: string;
+  portraitId?: string;
+  emotionTag?: string;
+  text?: string;
+  voiceSfxId?: string;
+  nextNodeId?: string | null;
+  promptText?: string;
+  choices?: DialogueChoiceOption[];
+  conditionFormula?: string;
+  condition?: ConditionExpr;
+  requiredItemId?: string;
+  requiredDefeatedPlacementId?: string;
+  requiredResolvedEventId?: string;
+  requiredNpcFlag?: string;
+  trueNodeId?: string | null;
+  falseNodeId?: string | null;
+  effects?: EffectBlock[];
+  setNpcFlag?: { npcId?: string; flag: string; value: boolean | number | string };
+  unlockDoorId?: string;
+  triggerEnemyIds?: string[];
+  combatReason?: string;
+}
+
+export interface DialogueTree {
+  id: string;
+  name: string;
+  entryNodeId: string;
+  nodes: DialogueNode[];
+}
+
+export interface ActiveNpcDialogueSession {
+  sessionId: string;
+  npcId: string;
+  dialogueId: string;
+  currentNodeId: string;
+  initiatorControllerId: string;
+  initiatorHeroId: string;
+  initiatorHeroName: string;
+  mapId: string;
+  npcX: number;
+  npcY: number;
+  proximityRadius: number;
+  startedAt: number;
+  updatedAt: number;
+}
+
 export interface Scenario {
   meta: ScenarioMeta;
   worldMarkdown: string;
@@ -528,6 +681,8 @@ export interface Scenario {
   particles?: Record<string, ParticleEmitterConfig>;
   variables?: VariableDef[];
   rules?: ScenarioRules;
+  npcs?: NpcDefinition[];
+  dialogues?: Record<string, DialogueTree>;
   globalTurnStart?: EffectBlock[];
   globalTurnEnd?: EffectBlock[];
   globalCombatStart?: EffectBlock[];
@@ -703,6 +858,7 @@ export interface VoyageScriptSave {
   disabledEmitterIds?: string[];
   activeHazards?: ActiveParticleHazard[];
   runTelemetry?: RunTelemetry;
+  npcStates?: Record<string, NpcRuntimeState>;
   aiSession?: AiDmSessionData;
 }
 

@@ -18,6 +18,9 @@ export const STARTER_SOUNDS: StarterSoundDef[] = [
   { id: 'sfx_trap', name: 'Trap / Hurt', kind: 'sfx', description: 'Low warning buzz' },
   { id: 'sfx_victory', name: 'Victory Fanfare', kind: 'sfx', description: 'Triumphant 4-note chord' },
   { id: 'sfx_ambush', name: 'Ambush Alert', kind: 'sfx', description: 'Tense encounter sting' },
+  { id: 'sfx_blip', name: 'Text Blip (Neutral)', kind: 'sfx', description: 'Crisp RPG dialogue typewriter blip' },
+  { id: 'sfx_blip_high', name: 'Text Blip (High)', kind: 'sfx', description: 'Bright high-pitched character voice blip' },
+  { id: 'sfx_blip_low', name: 'Text Blip (Deep)', kind: 'sfx', description: 'Low resonant voice blip for elders or bosses' },
   { id: 'bgm_dungeon', name: 'Dungeon Ambience (Starter)', kind: 'bgm', description: 'Moody subterranean synth loop' },
   { id: 'bgm_battle', name: 'Battle Theme - Normal (Starter)', kind: 'bgm', description: 'Energetic chiptune battle loop' },
   { id: 'bgm_advantage', name: 'Battle Theme - Advantage (Starter)', kind: 'bgm', description: 'Upbeat heroic advantage theme' },
@@ -186,6 +189,21 @@ class AudioEngine {
         this.playTone(330, 0.1, 'sawtooth', v, 0, 440);
         this.playTone(466, 0.18, 'sawtooth', v, 0.09, 220);
         break;
+      case 'sfx_blip': {
+        const jitter = 0.96 + Math.random() * 0.08;
+        this.playTone(440 * jitter, 0.042, 'triangle', v * 0.48, 0, 490 * jitter);
+        break;
+      }
+      case 'sfx_blip_high': {
+        const jitter = 0.96 + Math.random() * 0.08;
+        this.playTone(680 * jitter, 0.038, 'triangle', v * 0.45, 0, 740 * jitter);
+        break;
+      }
+      case 'sfx_blip_low': {
+        const jitter = 0.96 + Math.random() * 0.08;
+        this.playTone(230 * jitter, 0.052, 'triangle', v * 0.52, 0, 200 * jitter);
+        break;
+      }
       default:
         break;
     }

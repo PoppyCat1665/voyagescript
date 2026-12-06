@@ -11,10 +11,12 @@ import type {
   HeroWorldState,
   ItemRarity,
   LootItem,
+  NpcRuntimeState,
   Scenario,
   ScenarioMap,
   SessionLogEntry,
   VariableState,
+  ActiveNpcDialogueSession,
 } from './scenario';
 
 export type MultiplayerRole = 'singleplayer' | 'host' | 'peer';
@@ -114,6 +116,16 @@ export type PeerIntent =
       promptText?: string;
     }
   | {
+      type: 'NpcDialogueIntent';
+      controllerId: string;
+      heroId: string;
+      action:
+        | { kind: 'start'; npcId: string }
+        | { kind: 'advance'; sessionId: string }
+        | { kind: 'choose'; sessionId: string; choiceId: string }
+        | { kind: 'close'; sessionId: string };
+    }
+  | {
       type: 'RequestReconnectSyncIntent';
       controllerId: string;
       displayName: string;
@@ -162,6 +174,8 @@ export interface WorldSnapshot {
   ambushEvent?: AmbushEventPayload | null;
   campaignResults?: CampaignResultsPayload | null;
   banner?: string | null;
+  npcStates?: Record<string, NpcRuntimeState>;
+  activeDialogues?: Record<string, ActiveNpcDialogueSession>;
 }
 
 export type HostBroadcast =

@@ -22,6 +22,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type {
+  ActiveNpcDialogueSession,
   AwardedItem,
   Character,
   Chest,
@@ -34,6 +35,8 @@ import type {
   HeroWorldState,
   LootItem,
   MapPlacement,
+  NpcRuntimeState,
+  NpcScriptAction,
   Scenario,
   ScenarioMap,
   SceneChoice,
@@ -84,7 +87,20 @@ import {
   tickFreeRoamEnemies,
   type EnemyWanderState,
 } from '../engine/encounterEngine';
-import type { P2PRoomSession } from '../engine/p2pTransport';
+import { buildNpcDialogueIntent, type P2PRoomSession } from '../engine/p2pTransport';
+import {
+  applyNpcScriptActions,
+  canControllerOperateDialogue,
+  DEFAULT_NPC_PROXIMITY_RADIUS,
+  evaluateDialogueChoiceAvailability,
+  getVisibleDialogueForController,
+  initializeNpcStates,
+  isHeroWithinNpcProximity,
+  resolveEffectiveNpcState,
+  stepDialogueGraph,
+  type NpcParticleBurstTrigger,
+  type WorldEvaluationContext,
+} from '../engine/npcDialogueEngine';
 import {
   applyAiDmMutations,
   buildWorldContextJson,
@@ -101,6 +117,7 @@ import {
 import { AiDmDrawer } from './AiDmDrawer';
 import { CampaignResultsModal } from './CampaignResultsModal';
 import { LootToastFeed } from './LootToastFeed';
+import { NpcDialogueOverlay } from './NpcDialogueOverlay';
 import { PartyMenuModal, type TransferRecipient } from './PartyMenuModal';
 import {
   applyGearSlotChange,
@@ -432,6 +449,10 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   const [resolvedEventIds, setResolvedEventIds] = useState<string[]>(() => initialSave?.resolvedEventIds ?? []);
   const [defeatedPlacementIds, setDefeatedPlacementIds] = useState<string[]>(() => initialSave?.defeatedPlacementIds ?? []);
   const [unlockedDoorIds, setUnlockedDoorIds] = useState<string[]>(() => initialSave?.unlockedDoorIds ?? []);
+  const [npcStates, setNpcStates] = useState<Record<string, NpcRuntimeState>>(() =>
+    initializeNpcStates(scenario, initialSave?.npcStates)
+  );
+  const [activeDialogues, setActiveDialogues] = useState<Record<string, ActiveNpcDialogueSession>>({});
   const [battleSubMenu, setBattleSubMenu] = useState<'skills' | 'items'>('skills');
   const [bagOpen, setBagOpen] = useState(false);
   const [bagInitialTab, setBagInitialTab] = useState<'items' | 'equip'>('items');
@@ -644,6 +665,78 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   lobbyStateRef.current = lobbyState;
   const activeMapRef = useRef(activeMap);
   activeMapRef.current = activeMap;
+  const npcStatesRef = useRef(npcStates);
+  npcStatesRef.current = npcStates;
+  const activeDialoguesRef = useRef(activeDialogues);
+  activeDialoguesRef.current = activeDialogues;
+
+  const scenarioNpcs = useMemo(() => scenario.npcs ?? [], [scenario.npcs]);
+  const defeatedEnemyIds = useMemo(() => {
+    const ids: string[] = [];
+    const defeatedSet = new Set(defeatedPlacementIds);
+    for (const m of liveMaps) {
+      for (const p of m.placements) {
+        if (!defeatedSet.has(p.id)) continue;
+        if (p.enemyIds && p.enemyIds.length > 0) ids.push(...p.enemyIds);
+        else if (p.refId) ids.push(p.refId);
+      }
+    }
+    return ids;
+  }, [liveMaps, defeatedPlacementIds]);
+
+  const npcEvalContext = useMemo<WorldEvaluationContext>(
+    () => ({
+      globalVars,
+      defeatedPlacementIds,
+      defeatedEnemyIds,
+      resolvedEventIds,
+      openedChestIds,
+      inventory: activeInventory,
+      actor: heroes.find((h) => h.instanceId === localHeroId) ?? heroes[0],
+      npcStates,
+    }),
+    [
+      activeInventory,
+      defeatedEnemyIds,
+      defeatedPlacementIds,
+      globalVars,
+      heroes,
+      localHeroId,
+      npcStates,
+      openedChestIds,
+      resolvedEventIds,
+    ]
+  );
+
+  const effectiveNpcList = useMemo(
+    () =>
+      scenarioNpcs.map((npc) => ({
+        npc,
+        effective: resolveEffectiveNpcState(npc, npcStates[npc.id], npcEvalContext),
+      })),
+    [npcEvalContext, npcStates, scenarioNpcs]
+  );
+
+  const visibleDialogueView = useMemo(
+    () =>
+      getVisibleDialogueForController({
+        activeDialogues,
+        npcStates,
+        npcs: scenarioNpcs,
+        localControllerId,
+        localHeroPos: { mapId: currentMapId, x: partyPos.x, y: partyPos.y },
+        evalCtx: npcEvalContext,
+      }),
+    [activeDialogues, currentMapId, localControllerId, npcEvalContext, npcStates, partyPos.x, partyPos.y, scenarioNpcs]
+  );
+
+  const activeDialogueNode = useMemo(() => {
+    if (!visibleDialogueView) return null;
+    const tree = scenario.dialogues?.[visibleDialogueView.session.dialogueId];
+    if (!tree) return null;
+    return tree.nodes.find((n) => n.id === visibleDialogueView.session.currentNodeId) ?? null;
+  }, [scenario.dialogues, visibleDialogueView]);
+
   const latestWorldSnapshotDataRef = useRef({
     partyGold,
     inventory,
@@ -859,6 +952,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     playerInventories?: Record<string, AwardedItem[]>;
     playerGold?: Record<string, number>;
     equippedGear?: Record<string, { weapon?: LootItem; armor?: LootItem }>;
+    npcStates?: Record<string, NpcRuntimeState>;
+    activeDialogues?: Record<string, ActiveNpcDialogueSession>;
   }) => {
     const latest = latestWorldSnapshotDataRef.current;
     if (multiplayerRole !== 'host' || !latest.p2pSession) return;
@@ -898,8 +993,45 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           ? overrides.campaignResults
           : campaignResultsRef.current,
       banner: overrides?.banner !== undefined ? overrides.banner : latest.banner,
+      npcStates: overrides?.npcStates ?? npcStatesRef.current,
+      activeDialogues: overrides?.activeDialogues ?? activeDialoguesRef.current,
     };
     void latest.p2pSession.sendBroadcast({ type: 'WorldSnapshot', snapshot });
+  };
+
+  const triggerNpcParticleBursts = (bursts: NpcParticleBurstTrigger[]) => {
+    const curMapId = activeMapRef.current?.id;
+    const tilePx = viewportSize.h <= 520 ? 38 : 52;
+    for (const b of bursts) {
+      if (b.mapId !== curMapId) continue;
+      const cfg =
+        scenario.particles?.[b.emitterId] ??
+        PARTICLE_PRESETS.find((p) => p.id === b.emitterId) ??
+        PARTICLE_PRESETS[0];
+      if (cfg) {
+        mapParticleSysRef.current?.spawnBurst(
+          cfg,
+          (b.x + 0.5) * tilePx,
+          (b.y + 0.5) * tilePx
+        );
+      }
+    }
+  };
+
+  const applyNpcActionsFromScript = (actions?: NpcScriptAction[]): Record<string, NpcRuntimeState> => {
+    if (!actions || actions.length === 0) return npcStatesRef.current;
+    const applied = applyNpcScriptActions(npcStatesRef.current, actions, scenario);
+    npcStatesRef.current = applied.npcStates;
+    setNpcStates(applied.npcStates);
+    triggerNpcParticleBursts(applied.particleBursts);
+    if (applied.logs.length > 0) {
+      onLog({
+        category: 'system',
+        title: 'World NPC Update',
+        details: applied.logs,
+      });
+    }
+    return applied.npcStates;
   };
 
   const playCampaignVictoryAudio = (soundId?: string) => {
@@ -978,6 +1110,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       actorHero,
       combatants: combatantsOverride ?? res.updatedCombatants,
     });
+    if (res.npcActions && res.npcActions.length > 0) {
+      applyNpcActionsFromScript(res.npcActions);
+    }
     return res.campaignComplete;
   };
 
@@ -1009,6 +1144,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     if (snap.aiMessages) setAiMessages(snap.aiMessages);
     if (snap.dmWorldNotes) setDmWorldNotes(snap.dmWorldNotes);
     if (snap.ambushEvent) setActiveAmbushEvent(snap.ambushEvent);
+    if (snap.npcStates) {
+      npcStatesRef.current = snap.npcStates;
+      setNpcStates(snap.npcStates);
+    }
+    if (snap.activeDialogues !== undefined) {
+      activeDialoguesRef.current = snap.activeDialogues;
+      setActiveDialogues(snap.activeDialogues);
+    }
     if (snap.campaignResults && !campaignResultsRef.current) {
       campaignResultsRef.current = snap.campaignResults;
       setVictoryResult(null);
@@ -3568,6 +3711,358 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     }
   };
 
+  const handleNpcDialogueAction = (
+    actingControllerId: string,
+    actingHeroId: string,
+    action: Extract<PeerIntent, { type: 'NpcDialogueIntent' }>['action'],
+    onReject?: (reason: string) => void
+  ) => {
+    const actorHero =
+      heroesRef.current.find((h) => h.instanceId === actingHeroId) ??
+      heroesRef.current.find((h) => h.controllerId === actingControllerId) ??
+      heroesRef.current[0];
+    const resolvedHeroId = actorHero?.instanceId ?? actingHeroId;
+    const hw = heroWorldsRef.current[resolvedHeroId];
+    const heroPos =
+      hw && (multiplayerRole !== 'singleplayer' || actingControllerId !== localControllerId)
+        ? { mapId: hw.mapId, x: hw.x, y: hw.y }
+        : { mapId: activeMapRef.current?.id ?? currentMapId, x: partyPosRef.current.x, y: partyPosRef.current.y };
+
+    const latest = latestWorldSnapshotDataRef.current;
+    const defeatedEnemyList: string[] = [];
+    const defeatedSet = new Set(latest.defeatedPlacementIds);
+    for (const m of latest.liveMaps) {
+      for (const pl of m.placements) {
+        if (!defeatedSet.has(pl.id)) continue;
+        if (pl.enemyIds && pl.enemyIds.length > 0) defeatedEnemyList.push(...pl.enemyIds);
+        else if (pl.refId) defeatedEnemyList.push(pl.refId);
+      }
+    }
+    const prevBag = getBagForController(actingControllerId);
+    const evalCtx: WorldEvaluationContext = {
+      globalVars: globalVarsRef.current,
+      defeatedPlacementIds: latest.defeatedPlacementIds,
+      defeatedEnemyIds: defeatedEnemyList,
+      resolvedEventIds: latest.resolvedEventIds,
+      openedChestIds: latest.openedChestIds,
+      inventory: prevBag,
+      actor: actorHero,
+      npcStates: npcStatesRef.current,
+    };
+
+    if (action.kind === 'close') {
+      const session = activeDialoguesRef.current[action.sessionId];
+      if (!session) return;
+      if (!canControllerOperateDialogue(session, actingControllerId)) {
+        onReject?.('Only the dialogue initiator can close this conversation');
+        return;
+      }
+      const nextSessions = { ...activeDialoguesRef.current };
+      delete nextSessions[action.sessionId];
+      activeDialoguesRef.current = nextSessions;
+      setActiveDialogues(nextSessions);
+      if (multiplayerRole === 'host') {
+        broadcastWorldSnapshot({ activeDialogues: nextSessions });
+      }
+      return;
+    }
+
+    const commitStep = (
+      stepRes: ReturnType<typeof stepDialogueGraph>,
+      npcName: string,
+      nextSessions: Record<string, ActiveNpcDialogueSession>
+    ) => {
+      npcStatesRef.current = stepRes.npcStates;
+      setNpcStates(stepRes.npcStates);
+      activeDialoguesRef.current = nextSessions;
+      setActiveDialogues(nextSessions);
+      playScriptSounds(stepRes.soundTriggers);
+      triggerNpcParticleBursts(stepRes.particleBursts);
+
+      globalVarsRef.current = stepRes.updatedGlobalVars;
+      setGlobalVars(stepRes.updatedGlobalVars);
+
+      const updatedHeroMap = new Map(
+        stepRes.updatedCombatants
+          .filter((c) => c.kind === 'character')
+          .map((c) => [c.instanceId, c])
+      );
+      const nextHeroesList = heroesRef.current.map((h) => updatedHeroMap.get(h.instanceId) ?? h);
+      heroesRef.current = nextHeroesList;
+      setHeroes(nextHeroesList);
+
+      // Sync bag items & Gold delta
+      const prevQtyById = new Map<string, number>();
+      for (const e of prevBag) {
+        prevQtyById.set(e.item.id, (prevQtyById.get(e.item.id) ?? 0) + e.quantity);
+      }
+      const nextQtyById = new Map<string, number>();
+      for (const e of stepRes.updatedInventory) {
+        nextQtyById.set(e.item.id, (nextQtyById.get(e.item.id) ?? 0) + e.quantity);
+      }
+      const addedItems: AwardedItem[] = [];
+      for (const e of stepRes.updatedInventory) {
+        const prevQ = prevQtyById.get(e.item.id) ?? 0;
+        if (e.quantity > prevQ) {
+          addedItems.push({ item: e.item, quantity: e.quantity - prevQ });
+        }
+      }
+      let nextBagsState: PlayerBagsState | null = null;
+      if (multiplayerRole === 'singleplayer') {
+        if (addedItems.length > 0 || stepRes.goldDelta !== 0) {
+          onAwardLoot(stepRes.goldDelta, addedItems);
+        }
+        for (const e of prevBag) {
+          const nextQ = nextQtyById.get(e.item.id) ?? 0;
+          if (nextQ < e.quantity) {
+            for (let k = 0; k < e.quantity - nextQ; k++) {
+              onConsumeItem(e.item.id);
+            }
+          }
+        }
+      } else {
+        const nextInventories = {
+          ...playerBagsRef.current.inventories,
+          [actingControllerId]: stepRes.updatedInventory,
+        };
+        const curGold = playerBagsRef.current.gold[actingControllerId] ?? 0;
+        const nextGoldMap = {
+          ...playerBagsRef.current.gold,
+          [actingControllerId]: Math.max(0, curGold + stepRes.goldDelta),
+        };
+        nextBagsState = { inventories: nextInventories, gold: nextGoldMap };
+        updatePlayerBags(nextBagsState);
+      }
+      if (addedItems.length > 0 || stepRes.goldDelta > 0) {
+        emitLootToast(
+          buildLootToast({
+            targetControllerId: actingControllerId,
+            sourceLabel: npcName,
+            gold: stepRes.goldDelta > 0 ? stepRes.goldDelta : undefined,
+            items: addedItems,
+          })
+        );
+      }
+
+      let nextDoors = latest.unlockedDoorIds;
+      if (stepRes.unlockedDoorIds.length > 0) {
+        const doorSet = new Set(latest.unlockedDoorIds);
+        let changed = false;
+        for (const did of stepRes.unlockedDoorIds) {
+          if (!doorSet.has(did)) {
+            doorSet.add(did);
+            changed = true;
+          }
+        }
+        if (changed) {
+          nextDoors = Array.from(doorSet);
+          setUnlockedDoorIds(nextDoors);
+        }
+      }
+
+      if (stepRes.logs.length > 0) {
+        onLog({
+          category: 'system',
+          title: `Dialogue: ${npcName}`,
+          details: stepRes.logs,
+        });
+      }
+
+      if (multiplayerRole === 'host') {
+        broadcastWorldSnapshot({
+          npcStates: stepRes.npcStates,
+          activeDialogues: nextSessions,
+          globalVars: stepRes.updatedGlobalVars,
+          heroes: nextHeroesList,
+          unlockedDoorIds: nextDoors,
+          playerInventories: nextBagsState?.inventories,
+          playerGold: nextBagsState?.gold,
+        });
+      }
+
+      if (stepRes.campaignComplete) {
+        triggerCampaignComplete(stepRes.campaignComplete, { heroes: nextHeroesList });
+      } else if (stepRes.triggerEnemyIds.length > 0) {
+        if (multiplayerRole === 'singleplayer' || actingControllerId === localControllerId) {
+          launchCombatWithTransition(
+            stepRes.triggerEnemyIds,
+            stepRes.combatReason || npcName,
+            'none',
+            undefined,
+            false
+          );
+        } else {
+          startCombatWithEnemyIds(
+            stepRes.triggerEnemyIds,
+            stepRes.combatReason || npcName,
+            'none',
+            undefined,
+            undefined,
+            nextHeroesList,
+            resolvedHeroId,
+            { x: Math.round(heroPos.x), y: Math.round(heroPos.y) }
+          );
+        }
+      }
+    };
+
+    if (action.kind === 'start') {
+      const npc = scenarioNpcs.find((n) => n.id === action.npcId);
+      if (!npc) {
+        onReject?.('NPC not found');
+        return;
+      }
+      const eff = resolveEffectiveNpcState(npc, npcStatesRef.current[npc.id], evalCtx);
+      if (!eff.visible) {
+        onReject?.(`${npc.name} is not currently present`);
+        return;
+      }
+      const radius = npc.proximityRadius ?? DEFAULT_NPC_PROXIMITY_RADIUS;
+      if (!isHeroWithinNpcProximity(heroPos, { mapId: eff.mapId, x: eff.x, y: eff.y }, radius)) {
+        onReject?.(`Move closer to talk to ${npc.name}`);
+        return;
+      }
+      const busyByOther = Object.values(activeDialoguesRef.current).find(
+        (s) => s.npcId === npc.id && s.initiatorControllerId !== actingControllerId
+      );
+      if (busyByOther) {
+        onReject?.(`${busyByOther.initiatorHeroName} is currently speaking with ${npc.name}`);
+        return;
+      }
+      const dlgId = eff.activeDialogueId;
+      const tree = dlgId ? scenario.dialogues?.[dlgId] : undefined;
+      if (!tree) {
+        onReject?.(`${npc.name} has nothing to say right now.`);
+        return;
+      }
+
+      const prevRuntime = npcStatesRef.current[npc.id] ?? {
+        npcId: npc.id,
+        mapId: eff.mapId,
+        x: eff.x,
+        y: eff.y,
+        visible: eff.visible,
+        activeDialogueId: dlgId,
+        talkedTo: false,
+        flags: {},
+      };
+      const updatedNpcStates: Record<string, NpcRuntimeState> = {
+        ...npcStatesRef.current,
+        [npc.id]: { ...prevRuntime, talkedTo: true },
+      };
+
+      const entryNode = eff.activeEntryNodeId || tree.entryNodeId;
+      const newSession: ActiveNpcDialogueSession = {
+        sessionId: `dlg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+        npcId: npc.id,
+        dialogueId: tree.id,
+        currentNodeId: entryNode,
+        initiatorControllerId: actingControllerId,
+        initiatorHeroId: resolvedHeroId,
+        initiatorHeroName: actorHero?.name ?? 'Hero',
+        mapId: eff.mapId,
+        npcX: eff.x,
+        npcY: eff.y,
+        proximityRadius: radius,
+        startedAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+
+      const stepRes = stepDialogueGraph({
+        scenario,
+        tree,
+        startNodeId: entryNode,
+        session: newSession,
+        npcStates: updatedNpcStates,
+        evalCtx,
+        combatants: heroesRef.current,
+      });
+
+      const nextSessions = { ...activeDialoguesRef.current };
+      if (!stepRes.ended && stepRes.session) {
+        nextSessions[stepRes.session.sessionId] = stepRes.session;
+      }
+      commitStep(stepRes, npc.name, nextSessions);
+      return;
+    }
+
+    const session = activeDialoguesRef.current[action.sessionId];
+    if (!session) return;
+    if (!canControllerOperateDialogue(session, actingControllerId)) {
+      onReject?.('Only the dialogue initiator can control this conversation');
+      return;
+    }
+    const tree = scenario.dialogues?.[session.dialogueId];
+    const npc = scenarioNpcs.find((n) => n.id === session.npcId);
+    const npcName = npc?.name ?? 'NPC';
+    if (!tree) {
+      const nextSessions = { ...activeDialoguesRef.current };
+      delete nextSessions[session.sessionId];
+      activeDialoguesRef.current = nextSessions;
+      setActiveDialogues(nextSessions);
+      if (multiplayerRole === 'host') broadcastWorldSnapshot({ activeDialogues: nextSessions });
+      return;
+    }
+    const curNode = tree.nodes.find((n) => n.id === session.currentNodeId);
+    if (!curNode) {
+      const nextSessions = { ...activeDialoguesRef.current };
+      delete nextSessions[session.sessionId];
+      activeDialoguesRef.current = nextSessions;
+      setActiveDialogues(nextSessions);
+      if (multiplayerRole === 'host') broadcastWorldSnapshot({ activeDialogues: nextSessions });
+      return;
+    }
+
+    let nextTargetNodeId: string | null | undefined = null;
+    if (action.kind === 'advance') {
+      if (curNode.kind !== 'line') return;
+      nextTargetNodeId = curNode.nextNodeId;
+    } else if (action.kind === 'choose') {
+      if (curNode.kind !== 'choice') return;
+      const choice = curNode.choices?.find((c) => c.id === action.choiceId);
+      if (!choice) {
+        onReject?.('Dialogue choice not found');
+        return;
+      }
+      const avail = evaluateDialogueChoiceAvailability(choice, evalCtx);
+      if (!avail.visible || avail.locked) {
+        onReject?.(avail.reason || 'That option is locked');
+        return;
+      }
+      nextTargetNodeId = choice.nextNodeId;
+    }
+
+    const stepRes = stepDialogueGraph({
+      scenario,
+      tree,
+      startNodeId: nextTargetNodeId,
+      session,
+      npcStates: npcStatesRef.current,
+      evalCtx,
+      combatants: heroesRef.current,
+    });
+
+    const nextSessions = { ...activeDialoguesRef.current };
+    if (stepRes.ended || !stepRes.session) {
+      delete nextSessions[session.sessionId];
+    } else {
+      nextSessions[session.sessionId] = stepRes.session;
+    }
+    commitStep(stepRes, npcName, nextSessions);
+  };
+
+  const handleNpcInteract = (npcId: string) => {
+    if (inCombat) return;
+    if (multiplayerRole === 'peer') {
+      if (!p2pSession) return;
+      void p2pSession.sendIntent(
+        buildNpcDialogueIntent(localControllerId, localHeroId, { kind: 'start', npcId })
+      );
+      return;
+    }
+    handleNpcDialogueAction(localControllerId, localHeroId, { kind: 'start', npcId }, setBanner);
+  };
+
   const getNearbyInteractable = (
     px: number,
     py: number,
@@ -3620,6 +4115,26 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         };
       }
     }
+    for (const { npc, effective } of effectiveNpcList) {
+      if (!effective.visible || effective.mapId !== map.id || !effective.activeDialogueId) continue;
+      const radius = npc.proximityRadius ?? DEFAULT_NPC_PROXIMITY_RADIUS;
+      const d = Math.hypot(effective.x - px, effective.y - py);
+      if (d <= radius + 0.05 && (!best || d < best.dist)) {
+        best = {
+          placement: {
+            id: `npc_plc_${npc.id}`,
+            kind: 'npc',
+            refId: npc.id,
+            npcId: npc.id,
+            x: effective.x,
+            y: effective.y,
+            label: npc.name,
+          },
+          actionLabel: `Talk to ${npc.name}`,
+          dist: d,
+        };
+      }
+    }
     return best ? { placement: best.placement, actionLabel: best.actionLabel } : null;
   };
 
@@ -3648,7 +4163,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     playScriptSounds(res.soundTriggers);
     const updatedHeroes = res.updatedCombatants.filter((c) => c.kind === 'character');
     const cc = consumeScriptResultTelemetry(res, actor, updatedHeroes);
+    heroesRef.current = updatedHeroes;
     setHeroes(updatedHeroes);
+    globalVarsRef.current = res.updatedGlobalVars;
     setGlobalVars(res.updatedGlobalVars);
     if (res.goldDelta !== 0) awardForController(actingControllerId, res.goldDelta, []);
     if (res.logs.length > 0) {
@@ -3661,6 +4178,13 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     }
     if (cc) {
       triggerCampaignComplete(cc, {
+        heroes: updatedHeroes,
+        resolvedEventIds: resolvedIdsOverride,
+      });
+    } else if (multiplayerRole === 'host' && res.npcActions && res.npcActions.length > 0) {
+      broadcastWorldSnapshot({
+        npcStates: npcStatesRef.current,
+        globalVars: res.updatedGlobalVars,
         heroes: updatedHeroes,
         resolvedEventIds: resolvedIdsOverride,
       });
@@ -3704,6 +4228,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     actingControllerId = localControllerId,
     onReject?: (reason: string) => void
   ) => {
+    if (p.kind === 'npc') {
+      handleNpcInteract(p.npcId || p.refId);
+      return;
+    }
     if (multiplayerRole === 'peer') {
       if (!p2pSession) return;
       if (p.kind === 'shop') {
@@ -3891,6 +4419,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       activeEvent ||
         activeShop ||
         activeSavepoint ||
+        visibleDialogueView?.isInitiator ||
         ambushPrompt ||
         rollOverlay ||
         combatTransition ||
@@ -4258,13 +4787,25 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   // Keyboard held movement (WASD / Arrows), [E] Interact, and [Space]/[F] Swing Sword
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (activeEvent || activeShop || activeSavepoint || rollOverlay || ambushPrompt || inCombat) return;
+      if (
+        activeEvent ||
+        activeShop ||
+        activeSavepoint ||
+        rollOverlay ||
+        ambushPrompt ||
+        inCombat ||
+        visibleDialogueView?.isInitiator
+      ) {
+        return;
+      }
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
       if (['w', 'W', 'a', 'A', 's', 'S', 'd', 'D', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
         e.preventDefault();
         keysHeldRef.current[e.key] = true;
+      } else if (visibleDialogueView) {
+        return;
       } else if (e.key === 'e' || e.key === 'E') {
         e.preventDefault();
         const near = getNearbyInteractable(partyPosRef.current.x, partyPosRef.current.y, activeMap);
@@ -4293,6 +4834,21 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   const handleMapTileClick = (x: number, y: number) => {
     const map = activeMap;
     if (!map) return;
+
+    if (!inCombat && !visibleDialogueView?.isInitiator) {
+      const clickedNpc = effectiveNpcList.find(
+        ({ effective }) =>
+          effective.visible &&
+          effective.mapId === map.id &&
+          Math.round(effective.x) === x &&
+          Math.round(effective.y) === y
+      );
+      if (clickedNpc) {
+        handleNpcInteract(clickedNpc.npc.id);
+        return;
+      }
+    }
+
     const token = map.placements.find((p) => p.x === x && p.y === y);
 
     // Clicking an enemy token in combat targets it
@@ -4486,6 +5042,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     setResolvedEventIds([]);
     setDefeatedPlacementIds([]);
     setUnlockedDoorIds([]);
+    const resetNpcStates = initializeNpcStates(scenario);
+    npcStatesRef.current = resetNpcStates;
+    setNpcStates(resetNpcStates);
+    activeDialoguesRef.current = {};
+    setActiveDialogues({});
     setEquippedGear({});
     setBagOpen(false);
     setLootToasts([]);
@@ -4515,6 +5076,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       heroWorlds: initHw.heroWorlds,
       heroes: initHw.heroes,
       encounters: {},
+      npcStates: resetNpcStates,
+      activeDialogues: {},
       playerInventories: resetBags.inventories,
       playerGold: resetBags.gold,
       banner: 'Adventure restarted!',
@@ -5165,6 +5728,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         reject('Cannot move while locked in combat');
         return;
       }
+      if (
+        Object.values(activeDialoguesRef.current).some(
+          (s) => s.initiatorControllerId === intent.controllerId
+        )
+      ) {
+        reject('Cannot move while speaking with an NPC');
+        return;
+      }
       if (intent.mapId !== hw.mapId) {
         reject('Invalid mapId for MoveIntent');
         return;
@@ -5529,6 +6100,20 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       return;
     }
 
+    if (intent.type === 'NpcDialogueIntent') {
+      if (!verifyPeerControllerOwnership(intent.controllerId)) {
+        reject('Sender peerId does not own controllerId');
+        return;
+      }
+      const hw = heroWorldsRef.current[intent.heroId];
+      if (!hw || hw.controllerId !== intent.controllerId) {
+        reject('Invalid hero controller for NPC dialogue');
+        return;
+      }
+      handleNpcDialogueAction(intent.controllerId, intent.heroId, intent.action, reject);
+      return;
+    }
+
     if (intent.type === 'RequestReconnectSyncIntent') {
       const hero = heroesRef.current.find((h) => h.controllerId === intent.controllerId);
       if (!hero) {
@@ -5706,7 +6291,13 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
             {/* Map Entities (Decorations, Chests, Portals, Events, Doors, Shops) */}
             {activeMap.placements
-              .filter((p) => p.kind !== 'hero' && p.kind !== 'enemy' && p.kind !== 'spawn_zone')
+              .filter(
+                (p) =>
+                  p.kind !== 'hero' &&
+                  p.kind !== 'enemy' &&
+                  p.kind !== 'spawn_zone' &&
+                  p.kind !== 'npc'
+              )
               .map((p) => {
                 const chestOpened = p.kind === 'chest' && openedChestIds.includes(p.refId);
                 const evtDone = isEventOrDecoGone(p);
@@ -5808,6 +6399,124 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                         ? '🔓'
                         : '🔒'
                       : p.kind}
+                  </div>
+                );
+              })}
+
+            {/* Live World-Reactive NPCs */}
+            {effectiveNpcList
+              .filter(({ effective }) => effective.visible && effective.mapId === activeMap.id)
+              .map(({ npc, effective }) => {
+                const spriteAsset = (npc.spriteId || npc.portraitId)
+                  ? (scenario.mediaPool ?? []).find(
+                      (m) => m.id === (npc.spriteId || npc.portraitId)
+                    )
+                  : undefined;
+                const isTalking = Object.values(activeDialogues).some((s) => s.npcId === npc.id);
+                const badgeKind = isTalking ? 'chat' : effective.indicator;
+                const radius = npc.proximityRadius ?? DEFAULT_NPC_PROXIMITY_RADIUS;
+                const isInRange =
+                  Math.hypot(effective.x - partyPos.x, effective.y - partyPos.y) <= radius + 0.05;
+
+                return (
+                  <div
+                    key={`live_npc_${npc.id}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleNpcInteract(npc.id);
+                    }}
+                    title={`${npc.name}${npc.title ? ` (${npc.title})` : ''} — Click or press [E] to speak`}
+                    style={{
+                      position: 'absolute',
+                      left: effective.x * TILE_PX + 4,
+                      top: effective.y * TILE_PX + 4,
+                      width: TILE_PX - 8,
+                      height: TILE_PX - 8,
+                      borderRadius: '50%',
+                      background: npc.tokenColor || '#0284c7',
+                      border: isInRange
+                        ? '2px solid #fde047'
+                        : '2px solid rgba(255,255,255,0.85)',
+                      boxShadow: isInRange
+                        ? '0 0 16px rgba(250, 204, 21, 0.75)'
+                        : '0 4px 12px rgba(0,0,0,0.65)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      zIndex: 9,
+                      overflow: 'visible',
+                    }}
+                  >
+                    {spriteAsset?.dataUrl ? (
+                      <img
+                        src={spriteAsset.dataUrl}
+                        alt={npc.name}
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          borderRadius: '50%',
+                          objectFit: 'cover',
+                          pointerEvents: 'none',
+                        }}
+                      />
+                    ) : (
+                      <span style={{ fontSize: isCompactMobile ? '0.9rem' : '1.15rem', lineHeight: 1 }}>
+                        {npc.tokenIcon || '🗣️'}
+                      </span>
+                    )}
+
+                    {badgeKind !== 'none' && (
+                      <span
+                        className="npc-float-indicator"
+                        style={{
+                          position: 'absolute',
+                          top: -10,
+                          right: -6,
+                          padding: '1px 5px',
+                          borderRadius: 999,
+                          fontSize: '0.68rem',
+                          fontWeight: 900,
+                          lineHeight: 1.25,
+                          background:
+                            badgeKind === 'quest_available'
+                              ? '#f59e0b'
+                              : badgeKind === 'quest_turnin'
+                              ? '#10b981'
+                              : '#0284c7',
+                          color: '#fff',
+                          border: '1px solid rgba(0,0,0,0.75)',
+                          boxShadow: '0 2px 6px rgba(0,0,0,0.65)',
+                          pointerEvents: 'none',
+                        }}
+                      >
+                        {badgeKind === 'quest_available'
+                          ? '!'
+                          : badgeKind === 'quest_turnin'
+                          ? '?'
+                          : '💬'}
+                      </span>
+                    )}
+
+                    <span
+                      style={{
+                        position: 'absolute',
+                        bottom: -13,
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        padding: '1px 5px',
+                        borderRadius: 4,
+                        background: 'rgba(13, 17, 23, 0.88)',
+                        color: '#e0f2fe',
+                        fontSize: '0.58rem',
+                        fontWeight: 700,
+                        whiteSpace: 'nowrap',
+                        border: '1px solid rgba(56, 189, 248, 0.35)',
+                        pointerEvents: 'none',
+                      }}
+                    >
+                      {npc.name}
+                    </span>
                   </div>
                 );
               })}
@@ -6190,6 +6899,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       setResolvedEventIds(save.resolvedEventIds ?? []);
                       setDefeatedPlacementIds(save.defeatedPlacementIds ?? []);
                       setUnlockedDoorIds(save.unlockedDoorIds ?? []);
+                      const restoredNpcStates = initializeNpcStates(scenario, save.npcStates);
+                      npcStatesRef.current = restoredNpcStates;
+                      setNpcStates(restoredNpcStates);
+                      activeDialoguesRef.current = {};
+                      setActiveDialogues({});
                       setEquippedGear(save.equippedGear ?? {});
                       setDisabledEmitterIds(save.disabledEmitterIds ?? []);
                       setActiveHazards(save.activeHazards ?? []);
@@ -6265,6 +6979,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                           resolvedEventIds: save.resolvedEventIds ?? [],
                           defeatedPlacementIds: save.defeatedPlacementIds ?? [],
                           unlockedDoorIds: save.unlockedDoorIds ?? [],
+                          npcStates: restoredNpcStates,
+                          activeDialogues: {},
                           equippedGear: save.equippedGear ?? {},
                           playerInventories: restoredBags.inventories,
                           playerGold: restoredBags.gold,
@@ -6668,6 +7384,32 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 <span>{nearbyInteractable ? nearbyInteractable.actionLabel.split(' ')[0] : 'Interact'}</span>
               </button>
             </>
+          )}
+
+          {!visibleDialogueView && nearbyInteractable?.placement.kind === 'npc' && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => interactWith(nearbyInteractable.placement)}
+              style={{
+                position: 'absolute',
+                bottom: showTouchControls
+                  ? isCompactMobile
+                    ? 96
+                    : 126
+                  : 'calc(16px + env(safe-area-inset-bottom, 0px))',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                zIndex: 26,
+                minHeight: 44,
+                padding: '8px 18px',
+                borderRadius: 999,
+                boxShadow: '0 8px 24px rgba(0,0,0,0.65)',
+                fontSize: 'clamp(0.84rem, 2.2vw, 0.96rem)',
+              }}
+            >
+              💬 {nearbyInteractable.actionLabel}
+            </button>
           )}
         </>
       )}
@@ -8098,6 +8840,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     disabledEmitterIds,
                     activeHazards,
                     runTelemetry: snapshotLiveTelemetry(),
+                    npcStates: npcStatesRef.current,
                     aiSession: {
                       liveMaps,
                       liveEnemiesCatalog,
@@ -8155,6 +8898,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       disabledEmitterIds,
                       activeHazards,
                       runTelemetry: snapshotLiveTelemetry(),
+                      npcStates: npcStatesRef.current,
                       aiSession: {
                         liveMaps,
                         liveEnemiesCatalog,
@@ -9009,6 +9753,37 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             onUnequipSlot={unequipItemFromHero}
             onTransferItem={handleTransferItem}
             onTransferGold={handleTransferGold}
+          />
+        );
+      })()}
+
+      {!inCombat && visibleDialogueView && activeDialogueNode && (() => {
+        const sessId = visibleDialogueView.session.sessionId;
+        const dispatchDialogueAction = (
+          actionPayload:
+            | { kind: 'advance'; sessionId: string }
+            | { kind: 'choose'; sessionId: string; choiceId: string }
+            | { kind: 'close'; sessionId: string },
+        ) => {
+          if (multiplayerRole === 'peer' && p2pSession) {
+            void p2pSession.sendIntent(
+              buildNpcDialogueIntent(localControllerId, localHeroId || 'hero', actionPayload),
+            );
+            return;
+          }
+          handleNpcDialogueAction(localControllerId, localHeroId || 'hero', actionPayload, (reason) => {
+            setBanner(reason);
+          });
+        };
+        return (
+          <NpcDialogueOverlay
+            view={visibleDialogueView}
+            node={activeDialogueNode}
+            mediaPool={scenario.mediaPool ?? []}
+            evalCtx={npcEvalContext}
+            onAdvance={() => dispatchDialogueAction({ kind: 'advance', sessionId: sessId })}
+            onChoose={(choiceId) => dispatchDialogueAction({ kind: 'choose', sessionId: sessId, choiceId })}
+            onClose={() => dispatchDialogueAction({ kind: 'close', sessionId: sessId })}
           />
         );
       })()}

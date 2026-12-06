@@ -5,6 +5,7 @@ import type {
   CompareOp,
   ConditionExpr,
   EffectBlock,
+  NpcScriptAction,
   TargetScope,
   VariableState,
 } from '../types/scenario';
@@ -30,6 +31,7 @@ export interface ScriptExecutionResult {
   luckEvents?: LuckEvent[];
   combatMetrics?: ScriptCombatMetrics;
   campaignComplete?: CampaignCompletionTrigger;
+  npcActions?: NpcScriptAction[];
 }
 
 function getVarEntry(
@@ -294,6 +296,7 @@ export function executeEffectBlocks(
   const luckEvents: LuckEvent[] = [];
   const combatMetrics: ScriptCombatMetrics = { byActor: {}, byTarget: {} };
   let campaignComplete: CampaignCompletionTrigger | undefined;
+  const npcActions: NpcScriptAction[] = [];
 
   const getActor = () => stateMap.get(actorInstanceId)!;
   const getTarget = () => (primaryTargetId ? stateMap.get(primaryTargetId) : undefined);
@@ -734,6 +737,43 @@ export function executeEffectBlocks(
           logs.push(`🏆 Campaign Completed: ${block.title || 'Victory!'}`);
           break;
         }
+        case 'move_npc': {
+          npcActions.push({
+            kind: 'move_npc',
+            npcId: block.npcId,
+            mapId: block.mapId || undefined,
+            x: block.x,
+            y: block.y,
+          });
+          logs.push(
+            `🧭 Moved NPC "${block.npcId}" to ${block.mapId ? `${block.mapId} ` : ''}(${block.x}, ${block.y})`
+          );
+          break;
+        }
+        case 'set_npc_dialogue': {
+          npcActions.push({
+            kind: 'set_npc_dialogue',
+            npcId: block.npcId,
+            dialogueId: block.dialogueId,
+            entryNodeId: block.entryNodeId || undefined,
+          });
+          logs.push(
+            `💬 Updated dialogue for NPC "${block.npcId}" -> "${block.dialogueId}"`
+          );
+          break;
+        }
+        case 'set_npc_visibility': {
+          npcActions.push({
+            kind: 'set_npc_visibility',
+            npcId: block.npcId,
+            visible: block.visible,
+            particleEmitterId: block.particleEmitterId || undefined,
+          });
+          logs.push(
+            `✨ Set NPC "${block.npcId}" visibility -> ${block.visible ? 'Visible' : 'Hidden'}`
+          );
+          break;
+        }
         case 'log': {
           logs.push(block.message);
           break;
@@ -803,5 +843,6 @@ export function executeEffectBlocks(
     luckEvents,
     combatMetrics,
     ...(campaignComplete ? { campaignComplete } : {}),
+    ...(npcActions.length > 0 ? { npcActions } : {}),
   };
 }
