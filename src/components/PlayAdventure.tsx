@@ -2471,7 +2471,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const aliveAll = combatants.filter((c) => c.currentHp > 0);
     const curSp = activeActor.currentSp ?? 100;
     const curMana = activeActor.currentMana ?? 50;
-    const isAffordable = (s: Skill) => curSp >= (s.spCost ?? 0) && curMana >= (s.manaCost ?? 0);
+    const isAffordable = (s: Skill) => ((s.spCost ?? 0) <= 0 || curSp >= (s.spCost ?? 0)) && curMana >= (s.manaCost ?? 0);
 
     // 1) Try configured Skill Sequence (looping, skipping unaffordable steps)
     let chosenSkill: Skill | undefined;
@@ -2658,7 +2658,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         c.instanceId === activeActor.instanceId
           ? {
               ...c,
-              currentSp: Math.max(0, (c.currentSp ?? 100) - spCost),
+              currentSp: Math.max(c.minSp ?? 0, (c.currentSp ?? 100) - spCost),
               currentMana: Math.max(0, (c.currentMana ?? 50) - manaCost),
               ...(nextSeqIndex !== undefined ? { skillSeqIndex: nextSeqIndex } : {}),
             }
@@ -2786,7 +2786,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const mCost = skill.manaCost ?? 0;
     const curSp = activeActor.currentSp ?? 100;
     const curMana = activeActor.currentMana ?? 50;
-    if (curSp < cost) {
+    if (cost > 0 && curSp < cost) {
       setBanner(`Not enough Sanity (SP) for ${skill.name}! (Need ${cost} SP)`);
       return;
     }
@@ -2837,7 +2837,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       c.instanceId === activeActor.instanceId
         ? {
             ...c,
-            currentSp: Math.max(0, (c.currentSp ?? 100) - cost),
+            currentSp: Math.max(c.minSp ?? 0, (c.currentSp ?? 100) - cost),
             currentMana: Math.max(0, (c.currentMana ?? 50) - mCost),
           }
         : c
@@ -2892,7 +2892,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const mCost = skill.manaCost ?? 0;
     const curSp = activeActor.currentSp ?? 100;
     const curMana = activeActor.currentMana ?? 50;
-    if (curSp < cost) {
+    if (cost > 0 && curSp < cost) {
       setBanner(`Not enough Sanity (SP) for ${skill.name}! (Need ${cost} SP)`);
       return;
     }
@@ -5865,7 +5865,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         }
         const cost = skill.spCost ?? 0;
         const mCost = skill.manaCost ?? 0;
-        if ((actor.currentSp ?? 100) < cost || (actor.currentMana ?? 50) < mCost) {
+        if ((cost > 0 && (actor.currentSp ?? 100) < cost) || (actor.currentMana ?? 50) < mCost) {
           reject('Insufficient SP or Mana');
           return;
         }
@@ -5874,7 +5874,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           c.instanceId === actor.instanceId
             ? {
                 ...c,
-                currentSp: Math.max(0, (c.currentSp ?? 100) - cost),
+                currentSp: Math.max(c.minSp ?? 0, (c.currentSp ?? 100) - cost),
                 currentMana: Math.max(0, (c.currentMana ?? 50) - mCost),
               }
             : c
@@ -8222,7 +8222,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                         const cost = skill.spCost ?? 0;
                         const mCost = skill.manaCost ?? 0;
                         const canAfford =
-                          (activeActor.currentSp ?? 100) >= cost &&
+                          (cost <= 0 || (activeActor.currentSp ?? 100) >= cost) &&
                           (activeActor.currentMana ?? 50) >= mCost;
                         const atkType =
                           skill.attackType ??

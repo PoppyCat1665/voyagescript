@@ -225,8 +225,8 @@ export function App() {
   const OFFICIAL_SCENARIOS: Scenario[] = [STARTER_SCENARIO, TCS_CAMPAIGN];
 
   const scenario =
-    library.find((s) => s.meta.id === activeId) ??
     OFFICIAL_SCENARIOS.find((s) => s.meta.id === activeId) ??
+    library.find((s) => s.meta.id === activeId) ??
     library[0] ??
     STARTER_SCENARIO;
 

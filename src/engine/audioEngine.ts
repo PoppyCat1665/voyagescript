@@ -247,7 +247,17 @@ class AudioEngine {
         audio.loop = true;
         audio.volume = this.masterVolume * 0.65;
         audio.muted = this.muted;
-        audio.play().catch(() => {});
+        audio.play().catch(() => {
+          const retry = () => {
+            if (this.bgmAudio === audio && !this.muted) {
+              audio.play().catch(() => {});
+            }
+            window.removeEventListener('pointerdown', retry);
+            window.removeEventListener('keydown', retry);
+          };
+          window.addEventListener('pointerdown', retry, { once: true });
+          window.addEventListener('keydown', retry, { once: true });
+        });
         this.bgmAudio = audio;
       } catch {
         // ignore

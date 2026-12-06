@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev22';
+export const APP_VERSION = 'v2.10.0-dev23';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev23',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Fix Zero-SP-Cost Skills Disabled at Negative SP & Official Scenario Audio Sync',
+    highlights: [
+      'Fixed `PlayAdventure.tsx` treating `spCost === 0` skills as unaffordable whenever a character had negative SP (e.g. `-10/45` after `DANGER!!`), and updated SP spending clamps to respect `minSp`.',
+      'Fixed `App.tsx` resolving `OFFICIAL_SCENARIOS` before stale `localStorage`/`IndexedDB` copies so official campaigns always load the latest built-in music assets and playlists, plus added an autoplay-gesture retry for HTML5 BGM in `audioEngine.ts`.',
+    ],
+  },
   {
     version: 'v2.10.0-dev22',
     date: '2026-12-06',
