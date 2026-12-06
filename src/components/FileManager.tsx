@@ -85,15 +85,30 @@ export const FileManager: React.FC<FileManagerProps> = ({
               <BookOpen size={13} color="var(--cyan)" /> Docs
             </button>
             {APP_VERSION.includes('-dev') && (
-              <a
-                href={`./downloads/voyagescript-${APP_VERSION}.zip`}
-                download
+              <button
+                type="button"
                 className="btn btn-sm btn-primary"
-                style={{ textDecoration: 'none' }}
                 title="Download full project source ZIP for this dev version"
+                onClick={async () => {
+                  const localUrl = `./downloads/voyagescript-${APP_VERSION}.zip`;
+                  const fallbackUrl = 'https://github.com/PoppyCat1665/voyagescript/archive/refs/heads/vdev-1.zip';
+                  try {
+                    const res = await fetch(localUrl, { method: 'HEAD' });
+                    const ct = res.headers.get('content-type') ?? '';
+                    const target = res.ok && !ct.includes('text/html') ? localUrl : fallbackUrl;
+                    const a = document.createElement('a');
+                    a.href = target;
+                    a.download = `voyagescript-${APP_VERSION}.zip`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                  } catch {
+                    window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
+                  }
+                }}
               >
                 <Download size={13} /> Project ZIP ({APP_VERSION})
-              </a>
+              </button>
             )}
           </div>
           <h1 style={{ margin: '0 0 6px 0', fontSize: 'clamp(1.2rem, 4vw, 1.55rem)' }}>Your VoyageScript Scenarios</h1>

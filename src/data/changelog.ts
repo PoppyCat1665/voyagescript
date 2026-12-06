@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev12';
+export const APP_VERSION = 'v2.10.0-dev13';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev13',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Fix Project ZIP Download Button',
+    highlights: [
+      'Project ZIP Packaging & Fallback: GitHub Pages deploy workflow now packages dist/downloads/voyagescript-<version>.zip on vdev-1 builds, and FileManager falls back to the live GitHub vdev-1 source archive when running locally.',
+    ],
+  },
   {
     version: 'v2.10.0-dev12',
     date: '2026-12-06',

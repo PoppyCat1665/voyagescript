@@ -43,6 +43,9 @@ jobs:
         run: |
           npm ci
           npm run build
+          VER="v$(node -p "require('./package.json').version")"
+          mkdir -p dist/downloads
+          zip -rq "dist/downloads/voyagescript-${VER}.zip" . -x "node_modules/*" "dist/*" ".git/*"
 
       - name: Assemble Pages artifact
         run: |

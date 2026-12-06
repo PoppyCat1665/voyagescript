@@ -45,6 +45,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v2.10.0-dev13 (2026-12-06)
+- **Project ZIP Download Fix**: Updated `.github/workflows/deploy.yml` to bundle `dist/downloads/voyagescript-<version>.zip` for `vdev-1` builds and updated `FileManager.tsx` to fall back to the GitHub `vdev-1` archive ZIP when running locally.
+
 ### v2.10.0-dev12 (2026-12-06)
 - **Persona-Style Custom Hero Level-Up Rewards**: Added `Character.levelUpRewards` and optional `maxSkillSlots` in `EntityCreator`, `levelUpEngine.ts`, and `PlayAdventure.tsx` so creators can define per-level milestones per hero (Learn New Skill, Upgrade/Replace Existing Skill, and Bonus Stats `+HP/+SP/+Mana/+AC/+ATK`), showcased in the Victory Screen with `NEW SKILL!` / `UPGRADED!` badges and a Forget/Replace picker when skill slots are full.
 
