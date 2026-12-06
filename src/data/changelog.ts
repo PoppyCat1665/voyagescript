@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev34';
+export const APP_VERSION = 'v2.10.0-dev35';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev35',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Fix Spawn Zone Respawn Counting Defeated Enemies',
+    highlights: [
+      'Fixed `PlayAdventure.tsx` `spawn_zone` respawn timer counting defeated enemies still in `liveEnemiesRef` instead of filtering out `defeatedPlacementIds`, and cleared respawned slot IDs from `defeatedPlacementIds` so defeated patrols actually respawn after `spawnRespawnSeconds`.',
+    ],
+  },
   {
     version: 'v2.10.0-dev34',
     date: '2026-12-06',

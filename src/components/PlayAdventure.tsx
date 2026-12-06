@@ -608,6 +608,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   const [playerFacing, setPlayerFacing] = useState<FacingDir>(initialSave?.playerFacing ?? 'E');
   const liveEnemiesRef = useRef(liveEnemies);
   const spawnZoneLastSpawnRef = useRef<Record<string, number>>({});
+  const defeatedPlacementIdsRef = useRef(defeatedPlacementIds);
+  defeatedPlacementIdsRef.current = defeatedPlacementIds;
   const [rollOverlay, setRollOverlay] = useState<{
     kind: 'dice' | 'coin';
     title: string;
@@ -1533,13 +1535,16 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
       const now = Date.now();
       const curEnemies = liveEnemiesRef.current;
+      const defeatedSet = new Set(defeatedPlacementIdsRef.current);
       const added: AiLiveEnemyInstance[] = [];
 
       for (const p of respawningZones) {
         const respawnMs = (p.spawnRespawnSeconds ?? 0) * 1000;
         if (respawnMs <= 0) continue;
         const count = p.spawnCount ?? 2;
-        const activeForZone = curEnemies.filter((e) => e.id.startsWith(`${p.id}_sp_`));
+        const activeForZone = curEnemies.filter(
+          (e) => e.id.startsWith(`${p.id}_sp_`) && !defeatedSet.has(e.id)
+        );
         if (activeForZone.length >= count) {
           spawnZoneLastSpawnRef.current[p.id] = now;
           continue;
@@ -1601,8 +1606,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       }
 
       if (added.length > 0) {
+        const addedIds = new Set(added.map((a) => a.id));
+        setDefeatedPlacementIds((prev) => {
+          const next = prev.filter((id) => !addedIds.has(id));
+          defeatedPlacementIdsRef.current = next;
+          return next;
+        });
         setLiveEnemies((prev) => {
-          const next = [...prev, ...added];
+          const next = [...prev.filter((e) => !addedIds.has(e.id)), ...added];
           liveEnemiesRef.current = next;
           return next;
         });
