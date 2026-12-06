@@ -1261,6 +1261,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       const nowTs = Date.now();
       const nextSwings: Record<string, { facing: FacingDir; at: number }> = {};
       for (const [hid, sw] of Object.entries(snap.swordSwings)) {
+        if (myHero && hid === myHero.instanceId) continue;
         if (nowTs - sw.at < 450) nextSwings[hid] = sw;
       }
       swordSwingsByHeroRef.current = nextSwings;
@@ -7531,12 +7532,13 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   </span>
                   {(() => {
                     const syncedSwing = swordSwingsByHero[hw.heroId];
-                    const activeSwing =
-                      isLocal && swordSwing
+                    const activeSwing = isLocal
+                      ? swordSwing
                         ? { facing: swordSwing.facing, key: swordSwing.key }
-                        : syncedSwing && Date.now() - syncedSwing.at < 450
-                          ? { facing: syncedSwing.facing, key: syncedSwing.at }
-                          : null;
+                        : null
+                      : syncedSwing && Date.now() - syncedSwing.at < 450
+                        ? { facing: syncedSwing.facing, key: syncedSwing.at }
+                        : null;
                     if (!activeSwing) return null;
                     return (
                     <div

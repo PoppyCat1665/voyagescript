@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev48';
+export const APP_VERSION = 'v2.10.0-dev49';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev49',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Fix Peer Sword Swing Playing Twice Locally',
+    highlights: [
+      'Prevented Peer’s local hero token from falling back to the Host-echoed `swordSwings` entry after the local `swordSwing` animation ended, so sword swings play once instead of twice.',
+    ],
+  },
   {
     version: 'v2.10.0-dev48',
     date: '2026-12-06',
