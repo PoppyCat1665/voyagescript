@@ -677,7 +677,10 @@ export function App() {
               className="input"
               placeholder="Your Name"
               value={joinNameInput}
-              onChange={(e) => setJoinNameInput(e.target.value)}
+              onChange={(e) => {
+                setJoinNameInput(e.target.value);
+                savePlayerName(e.target.value);
+              }}
               style={{ flex: '1 1 100px', minWidth: 90, maxWidth: 130, padding: '5px 10px', fontSize: '0.82rem' }}
             />
             <button
@@ -1216,7 +1219,10 @@ export function App() {
                   className="input"
                   placeholder="Player"
                   value={joinNameInput}
-                  onChange={(e) => setJoinNameInput(e.target.value)}
+                  onChange={(e) => {
+                    setJoinNameInput(e.target.value);
+                    savePlayerName(e.target.value);
+                  }}
                   style={{ width: '100%', marginTop: 4 }}
                 />
               </label>

@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev36';
+export const APP_VERSION = 'v2.10.0-dev37';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev37',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Persist Player Name Immediately While Typing',
+    highlights: [
+      'Saved `joinNameInput` to `localStorage` (`voyagescript_player_name`) immediately on change in the Home bar and Join Room modal so refreshing the page preserves the entered name.',
+    ],
+  },
   {
     version: 'v2.10.0-dev36',
     date: '2026-12-06',
