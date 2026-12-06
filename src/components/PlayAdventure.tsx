@@ -3174,6 +3174,22 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         (chosenSkill.target === 'single_monster' || chosenSkill.target === 'random_monster' || chosenSkill.target === 'all_monsters' || chosenSkill.target === 'random_all'
           ? 'melee'
           : 'support');
+      const runBgAfterLuck = () => {
+        broadcastWorldSnapshot({
+          lastCombatAnim: {
+            id: `anim_bg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            encounterId: latestEnc.encounterId,
+            attackerId: actor.instanceId,
+            targetId: target?.instanceId,
+            kind: bgAtkType,
+            at: Date.now(),
+          },
+          includeStaticWorld: false,
+        });
+        window.setTimeout(() => {
+          runLifecycleAndAdvance(actor, res.updatedCombatants, res.updatedGlobalVars, latestEnc.encounterId);
+        }, 220);
+      };
       if (res.luckEvents && res.luckEvents.length > 0) {
         broadcastWorldSnapshot({
           lastLuckAnim: {
@@ -3186,19 +3202,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           },
           includeStaticWorld: false,
         });
+        window.setTimeout(runBgAfterLuck, 1020);
+      } else {
+        runBgAfterLuck();
       }
-      broadcastWorldSnapshot({
-        lastCombatAnim: {
-          id: `anim_bg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          encounterId: latestEnc.encounterId,
-          attackerId: actor.instanceId,
-          targetId: target?.instanceId,
-          kind: bgAtkType,
-          at: Date.now(),
-        },
-        includeStaticWorld: false,
-      });
-      runLifecycleAndAdvance(actor, res.updatedCombatants, res.updatedGlobalVars, latestEnc.encounterId);
     }, 650);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -6481,9 +6488,37 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           (skill.target === 'single_monster' || skill.target === 'random_monster' || skill.target === 'all_monsters' || skill.target === 'random_all'
             ? 'melee'
             : 'support');
+        const runPeerAfterLuck = () => {
+          if (enc.encounterId === effectiveEncounterId) {
+            playSkillAnimation(
+              actor.instanceId,
+              targetId,
+              peerAtkType,
+              () => {
+                runLifecycleAndAdvance(actor, res.updatedCombatants, res.updatedGlobalVars, enc.encounterId);
+              },
+              skill.particleRef
+            );
+          } else {
+            broadcastWorldSnapshot({
+              lastCombatAnim: {
+                id: `anim_peer_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                encounterId: enc.encounterId,
+                attackerId: actor.instanceId,
+                targetId,
+                kind: peerAtkType,
+                at: Date.now(),
+              },
+              includeStaticWorld: false,
+            });
+            window.setTimeout(() => {
+              runLifecycleAndAdvance(actor, res.updatedCombatants, res.updatedGlobalVars, enc.encounterId);
+            }, 220);
+          }
+        };
         if (res.luckEvents && res.luckEvents.length > 0) {
           if (enc.encounterId === effectiveEncounterId) {
-            playLuckAnimation(actor.name, skill.name, res.luckEvents, () => {});
+            playLuckAnimation(actor.name, skill.name, res.luckEvents, runPeerAfterLuck);
           } else {
             broadcastWorldSnapshot({
               lastLuckAnim: {
@@ -6496,24 +6531,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               },
               includeStaticWorld: false,
             });
+            window.setTimeout(runPeerAfterLuck, 1020);
           }
-        }
-        if (enc.encounterId === effectiveEncounterId) {
-          playSkillAnimation(actor.instanceId, targetId, peerAtkType, () => {}, skill.particleRef);
         } else {
-          broadcastWorldSnapshot({
-            lastCombatAnim: {
-              id: `anim_peer_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-              encounterId: enc.encounterId,
-              attackerId: actor.instanceId,
-              targetId,
-              kind: peerAtkType,
-              at: Date.now(),
-            },
-            includeStaticWorld: false,
-          });
+          runPeerAfterLuck();
         }
-        runLifecycleAndAdvance(actor, res.updatedCombatants, res.updatedGlobalVars, enc.encounterId);
         return;
       }
 

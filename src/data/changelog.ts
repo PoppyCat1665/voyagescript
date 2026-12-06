@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev46';
+export const APP_VERSION = 'v2.10.0-dev47';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev47',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Sequence Peer Coin Toss Before Attack Animation',
+    highlights: [
+      'Sequenced `CombatActionIntent` and background Auto-AI so the attack animation and turn advance wait for the coin toss / dice roll animation to finish before playing.',
+    ],
+  },
   {
     version: 'v2.10.0-dev46',
     date: '2026-12-06',
