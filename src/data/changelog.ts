@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev18';
+export const APP_VERSION = 'v2.10.0-dev19';
 
 export interface ChangelogEntry {
   version: string;
@@ -11,7 +11,7 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    version: 'v2.10.0-dev18',
+    version: 'v2.10.0-dev19',
     date: '2026-12-06',
     type: 'mini',
     title: 'Official Campaign: Threshold Containment Services (TCS) & Signed SP (-45..+45)',
