@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev23';
+export const APP_VERSION = 'v2.10.0-dev24';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev24',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Combat Skill ? Inspector (Effect Block Breakdown)',
+    highlights: [
+      'Added a `?` button on every hero skill card in combat (`PlayAdventure.tsx`) that opens a Skill Inspector modal displaying its description, costs/cooldown, and a human-readable indented Effect Block tree (`formatEffectBlockTree` in `scriptCodec.ts`) without casting the skill.',
+    ],
+  },
   {
     version: 'v2.10.0-dev23',
     date: '2026-12-06',

@@ -63,7 +63,7 @@ import type {
   WorldSnapshot,
 } from '../types/multiplayer';
 import { evaluateCondition, executeEffectBlocks, type LuckEvent } from '../engine/scriptRunner';
-import { summarizeOutcomeRange } from '../engine/scriptCodec';
+import { formatEffectBlockTree, summarizeOutcomeRange } from '../engine/scriptCodec';
 import { randomInt, rollDice, tossCoin } from '../engine/dice';
 import { evaluateFormula } from '../engine/formula';
 import { openChest } from '../engine/loot';
@@ -632,6 +632,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   const lastTerrainTouchRef = useRef<{ key: string; at: number } | null>(null);
   const encounterCooldownRef = useRef<number>(0);
   const [muted, setMuted] = useState(() => audioEngine.isMuted());
+  const [inspectedSkill, setInspectedSkill] = useState<Skill | null>(null);
   const [combatMusicContext, setCombatMusicContext] = useState<{
     advMode: 'hero' | 'enemy' | 'none';
     isBoss: boolean;
@@ -8230,42 +8231,71 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                             ? 'melee'
                             : 'support');
                         return (
-                          <button
-                            key={skill.id}
-                            type="button"
-                            disabled={!canAfford || Boolean(battleAnim)}
-                            onClick={() => handleHeroSkill(skill)}
-                            style={{
-                              textAlign: 'left',
-                              padding: isCompactMobile ? '5px 7px' : '8px 10px',
-                              borderRadius: 8,
-                              border: '1px solid var(--border)',
-                              background: canAfford ? 'var(--surface-2)' : 'rgba(15, 23, 42, 0.5)',
-                              color: 'var(--text)',
-                              cursor: canAfford ? 'pointer' : 'not-allowed',
-                              opacity: canAfford ? 1 : 0.5,
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: isCompactMobile ? 1 : 3,
-                            }}
-                          >
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
-                              <strong style={{ fontSize: isCompactMobile ? '0.74rem' : '0.84rem' }}>{skill.name}</strong>
-                              <div style={{ display: 'flex', gap: 3 }}>
-                                {!isCompactMobile && (
-                                  <span className="badge badge-purple" style={{ fontSize: '0.65rem' }}>{atkType}</span>
-                                )}
-                                {cost > 0 && <span className="badge badge-cyan" style={{ fontSize: '0.62rem' }}>{cost} SP</span>}
-                                {mCost > 0 && <span className="badge badge-purple" style={{ fontSize: '0.62rem' }}>{mCost} MP</span>}
+                          <div key={skill.id} style={{ position: 'relative', display: 'flex', alignItems: 'stretch' }}>
+                            <button
+                              type="button"
+                              disabled={!canAfford || Boolean(battleAnim)}
+                              onClick={() => handleHeroSkill(skill)}
+                              style={{
+                                flex: 1,
+                                textAlign: 'left',
+                                padding: isCompactMobile ? '5px 26px 5px 7px' : '8px 30px 8px 10px',
+                                borderRadius: 8,
+                                border: '1px solid var(--border)',
+                                background: canAfford ? 'var(--surface-2)' : 'rgba(15, 23, 42, 0.5)',
+                                color: 'var(--text)',
+                                cursor: canAfford ? 'pointer' : 'not-allowed',
+                                opacity: canAfford ? 1 : 0.5,
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: isCompactMobile ? 1 : 3,
+                              }}
+                            >
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                                <strong style={{ fontSize: isCompactMobile ? '0.74rem' : '0.84rem' }}>{skill.name}</strong>
+                                <div style={{ display: 'flex', gap: 3 }}>
+                                  {!isCompactMobile && (
+                                    <span className="badge badge-purple" style={{ fontSize: '0.65rem' }}>{atkType}</span>
+                                  )}
+                                  {cost > 0 && <span className="badge badge-cyan" style={{ fontSize: '0.62rem' }}>{cost} SP</span>}
+                                  {mCost > 0 && <span className="badge badge-purple" style={{ fontSize: '0.62rem' }}>{mCost} MP</span>}
+                                </div>
                               </div>
-                            </div>
-                            <div style={{ fontSize: isCompactMobile ? '0.66rem' : '0.72rem', color: 'var(--gold)' }}>
-                              {summarizeOutcomeRange(skill.blocks)}
-                            </div>
-                            {!isCompactMobile && skill.description && (
-                              <div style={{ fontSize: '0.7rem', color: 'var(--muted)' }}>{skill.description}</div>
-                            )}
-                          </button>
+                              <div style={{ fontSize: isCompactMobile ? '0.66rem' : '0.72rem', color: 'var(--gold)' }}>
+                                {summarizeOutcomeRange(skill.blocks)}
+                              </div>
+                              {!isCompactMobile && skill.description && (
+                                <div style={{ fontSize: '0.7rem', color: 'var(--muted)' }}>{skill.description}</div>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Inspect ${skill.name}`}
+                              title={`View ${skill.name} effect blocks`}
+                              onClick={() => setInspectedSkill(skill)}
+                              style={{
+                                position: 'absolute',
+                                top: isCompactMobile ? 4 : 6,
+                                right: isCompactMobile ? 4 : 6,
+                                width: isCompactMobile ? 18 : 20,
+                                height: isCompactMobile ? 18 : 20,
+                                borderRadius: '999px',
+                                border: '1px solid rgba(148, 163, 184, 0.4)',
+                                background: 'rgba(15, 23, 42, 0.9)',
+                                color: '#93c5fd',
+                                fontSize: isCompactMobile ? '0.66rem' : '0.72rem',
+                                fontWeight: 700,
+                                lineHeight: 1,
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                padding: 0,
+                              }}
+                            >
+                              ?
+                            </button>
+                          </div>
                         );
                       })}
                     </div>
@@ -9845,6 +9875,94 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               : undefined
           }
         />
+      )}
+
+      {inspectedSkill && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setInspectedSkill(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 92,
+            background: 'rgba(2, 6, 23, 0.78)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <div
+            className="card"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: 'min(100%, 440px)',
+              maxHeight: '80vh',
+              overflowY: 'auto',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+              borderColor: 'rgba(147, 197, 253, 0.45)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <strong style={{ fontSize: '1rem', color: 'var(--gold)' }}>{inspectedSkill.name}</strong>
+              <button type="button" className="btn btn-sm" onClick={() => setInspectedSkill(null)}>
+                Close
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              <span className="badge badge-purple">{inspectedSkill.attackType ?? 'skill'}</span>
+              <span className="badge badge-cyan">{inspectedSkill.target.replace(/_/g, ' ')}</span>
+              {(inspectedSkill.spCost ?? 0) > 0 && (
+                <span className="badge badge-cyan">{inspectedSkill.spCost} SP</span>
+              )}
+              {(inspectedSkill.manaCost ?? 0) > 0 && (
+                <span className="badge badge-purple">{inspectedSkill.manaCost} MP</span>
+              )}
+              {(inspectedSkill.cooldownTurns ?? 0) > 0 && (
+                <span className="badge badge-gold">{inspectedSkill.cooldownTurns}T CD</span>
+              )}
+            </div>
+            {inspectedSkill.description && (
+              <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--muted)' }}>
+                {inspectedSkill.description}
+              </p>
+            )}
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 4,
+                padding: '8px 10px',
+                borderRadius: 8,
+                background: 'var(--surface-2)',
+                border: '1px solid var(--border)',
+              }}
+            >
+              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#93c5fd', marginBottom: 2 }}>
+                Effect Blocks
+              </div>
+              {formatEffectBlockTree(inspectedSkill.blocks).map((line) => (
+                <div
+                  key={line.id}
+                  style={{
+                    paddingLeft: line.depth * 14,
+                    fontSize: '0.78rem',
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 6,
+                    color: line.depth === 0 ? 'var(--text)' : '#cbd5e1',
+                  }}
+                >
+                  <span>{line.icon}</span>
+                  <span>{line.text}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Smooth Screen Cross-Fade Curtain (Result Screen -> Map) */}

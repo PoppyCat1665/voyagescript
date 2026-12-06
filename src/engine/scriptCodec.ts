@@ -995,6 +995,158 @@ export function scriptToBlocks(script: string): { blocks: EffectBlock[]; errors:
   return { blocks: root, errors };
 }
 
+export interface SkillBlockLine {
+  id: string;
+  depth: number;
+  icon: string;
+  text: string;
+}
+
+function fmtAmount(min: number, max: number, formula?: string): string {
+  if (formula) return formula;
+  return min === max ? String(min) : `${min}–${max}`;
+}
+
+function fmtScopeLabel(scope: TargetScope): string {
+  switch (scope) {
+    case 'actor':
+    case 'self':
+      return 'self';
+    case 'target':
+      return 'target';
+    case 'all_monsters':
+    case 'all_enemies':
+      return 'all enemies';
+    case 'all_heroes':
+    case 'all_allies':
+      return 'all allies';
+    case 'ran_monster':
+      return 'random enemy';
+    case 'ran_hero':
+      return 'random ally';
+    case 'ran_all':
+      return 'random unit';
+    default:
+      return String(scope).replace(/_/g, ' ');
+  }
+}
+
+export function formatEffectBlockTree(blocks: EffectBlock[]): SkillBlockLine[] {
+  const out: SkillBlockLine[] = [];
+  let seq = 0;
+  const push = (depth: number, icon: string, text: string) => {
+    out.push({ id: `sbl_${seq++}`, depth, icon, text });
+  };
+
+  const walk = (list: EffectBlock[], depth: number) => {
+    for (const b of list) {
+      switch (b.type) {
+        case 'damage':
+          push(depth, '⚔️', `Deal ${fmtAmount(b.min, b.max, b.formula)} damage to ${fmtScopeLabel(b.scope)}`);
+          break;
+        case 'heal':
+          push(depth, '💚', `Heal ${fmtAmount(b.min, b.max, b.formula)} HP to ${fmtScopeLabel(b.scope)}`);
+          break;
+        case 'heal_sp': {
+          const amt = b.formula ?? (b.min === b.max ? String(b.min) : `${b.min}–${b.max}`);
+          const isNeg = !b.formula && b.max < 0;
+          push(
+            depth,
+            '✨',
+            isNeg
+              ? `Drain ${Math.abs(b.max)}${b.min !== b.max ? `–${Math.abs(b.min)}` : ''} SP from ${fmtScopeLabel(b.scope)}`
+              : `Adjust SP by ${!b.formula && b.min > 0 ? `+${amt}` : amt} on ${fmtScopeLabel(b.scope)}`
+          );
+          break;
+        }
+        case 'heal_mana':
+          push(depth, '💧', `Restore ${fmtAmount(b.min, b.max, b.formula)} Mana to ${fmtScopeLabel(b.scope)}`);
+          break;
+        case 'shield':
+          push(depth, '🛡️', `Gain ${fmtAmount(b.min, b.max, b.formula)} Shield on ${fmtScopeLabel(b.scope)}`);
+          break;
+        case 'buff':
+          push(
+            depth,
+            b.amount >= 0 ? '📈' : '📉',
+            `${b.amount >= 0 ? `+${b.amount}` : b.amount} ${b.stat.toUpperCase()} for ${b.turns} turn${b.turns === 1 ? '' : 's'} on ${fmtScopeLabel(b.scope)}`
+          );
+          break;
+        case 'var_apply': {
+          if (b.dictValues) {
+            const parts = Object.entries(b.dictValues).map(([k, v]) => `${k}: ${v}`).join(', ');
+            push(depth, '🔥', `Apply ${b.varName} (${parts}) to ${fmtScopeLabel(b.targetScope)}`);
+          } else {
+            push(depth, '🏷️', `${b.op === 'set' ? 'Set' : 'Add'} ${b.varName} (${b.amount ?? 0}) on ${fmtScopeLabel(b.targetScope)}`);
+          }
+          break;
+        }
+        case 'var_mod':
+        case 'var': {
+          const verb = b.op === 'add' ? 'Add' : 'Set';
+          push(depth, '⚡', `${verb} ${b.varName} ${b.op === 'add' ? (b.amount >= 0 ? `+${b.amount}` : b.amount) : `= ${b.amount}`} (${fmtScopeLabel(b.targetScope)})`);
+          break;
+        }
+        case 'var_damage':
+          push(depth, '💥', `Deal ${b.varName}.${b.field} damage to ${fmtScopeLabel(b.targetScope)}`);
+          break;
+        case 'cure':
+          push(depth, '🧼', `Cure ${b.varName === 'all' ? 'all statuses' : b.varName} on ${fmtScopeLabel(b.scope)}`);
+          break;
+        case 'skip_turn':
+          push(
+            depth,
+            '🕸️',
+            b.stackVar
+              ? `Stun ${fmtScopeLabel(b.scope)} (${b.turns} turn, spends ${b.stackCost ?? 1} ${b.stackVar})`
+              : `Stun ${fmtScopeLabel(b.scope)} (${b.turns} turn)`
+          );
+          break;
+        case 'coin_flip':
+          push(depth, '🪙', `Flip ${b.coins} coin${b.coins === 1 ? '' : 's'} (${b.headsChanceFormula}% Heads):`);
+          if (b.onHeads.length > 0) {
+            push(depth + 1, '🟡', 'If Heads:');
+            walk(b.onHeads, depth + 2);
+          }
+          if (b.onTails.length > 0) {
+            push(depth + 1, '⚪', 'If Tails:');
+            walk(b.onTails, depth + 2);
+          }
+          break;
+        case 'if':
+          push(depth, '🔀', `If ${formatCondition(b.condition)}:`);
+          walk(b.thenBlocks, depth + 1);
+          for (const br of b.elifBranches ?? []) {
+            push(depth, '🔀', `Else if ${formatCondition(br.condition)}:`);
+            walk(br.blocks, depth + 1);
+          }
+          if (b.elseBlocks.length > 0) {
+            push(depth, '🔀', 'Else:');
+            walk(b.elseBlocks, depth + 1);
+          }
+          break;
+        case 'repeat':
+          push(depth, '🔁', `Repeat ${b.times} times:`);
+          walk(b.children, depth + 1);
+          break;
+        case 'target_var':
+          push(depth, '🎯', `Select ${b.varName} = ${fmtScopeLabel(b.scope)}`);
+          break;
+        case 'play_sound':
+        case 'log':
+          // Visual/audio polish — omit from combat mechanics breakdown
+          break;
+        default:
+          push(depth, '•', b.type.replace(/_/g, ' '));
+          break;
+      }
+    }
+  };
+
+  walk(blocks, 0);
+  return out;
+}
+
 export function summarizeOutcomeRange(blocks: EffectBlock[]): string {
   let dmgMin = 0;
   let dmgMax = 0;

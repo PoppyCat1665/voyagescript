@@ -51,4 +51,27 @@ describe('scriptCodec (Python-style)', () => {
       ['var Target1 = ran_monster', 'if IsMonster(target):', '  dmg(4, Target1)'].join('\n')
     );
   });
+
+  it('formats effect blocks into a human-readable indented tree', async () => {
+    const { formatEffectBlockTree } = await import('../scriptCodec');
+    const parsed = scriptToBlocks(
+      [
+        'flip_coins(2, "50 + SP"):',
+        '  if_heads:',
+        '    dmg(1d3 + 3, target)',
+        '    heal_sp(2, self)',
+        '  if_tails:',
+        '    dmg(1d2, target)',
+      ].join('\n')
+    );
+    const lines = formatEffectBlockTree(parsed.blocks);
+    expect(lines.map((l) => `${'  '.repeat(l.depth)}${l.text}`)).toEqual([
+      'Flip 2 coins (50 + SP% Heads):',
+      '  If Heads:',
+      '    Deal 1d3 + 3 damage to target',
+      '    Adjust SP by +2 on self',
+      '  If Tails:',
+      '    Deal 1d2 damage to target',
+    ]);
+  });
 });
