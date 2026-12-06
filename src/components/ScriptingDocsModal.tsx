@@ -2,35 +2,85 @@ import React, { useMemo, useState } from 'react';
 import { BookOpen, Check, Copy, Search, X } from 'lucide-react';
 import { API_CATEGORIES, API_DOCS, type ApiEntry } from '../data/apiDocs';
 
+export type DocsTab = 'game' | 'api';
+
+const GAME_CATEGORY_PREFIX = 'Game: ';
+
 interface ScriptingDocsModalProps {
   onClose: () => void;
+  defaultTab?: DocsTab;
 }
 
-export const ScriptingDocsModal: React.FC<ScriptingDocsModalProps> = ({ onClose }) => {
+export const ScriptingDocsModal: React.FC<ScriptingDocsModalProps> = ({
+  onClose,
+  defaultTab = 'game',
+}) => {
+  const [activeTab, setActiveTab] = useState<DocsTab>(defaultTab);
   const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string>(API_DOCS[0].id);
+
+  const tabEntries = useMemo(
+    () =>
+      API_DOCS.filter((d) =>
+        activeTab === 'game'
+          ? d.category.startsWith(GAME_CATEGORY_PREFIX)
+          : !d.category.startsWith(GAME_CATEGORY_PREFIX)
+      ),
+    [activeTab]
+  );
+
+  const tabCategories = useMemo(
+    () =>
+      API_CATEGORIES.filter((cat) =>
+        activeTab === 'game'
+          ? cat.startsWith(GAME_CATEGORY_PREFIX)
+          : !cat.startsWith(GAME_CATEGORY_PREFIX)
+      ),
+    [activeTab]
+  );
+
+  const [selectedId, setSelectedId] = useState<string>(() => {
+    const initial = API_DOCS.find((d) =>
+      defaultTab === 'game'
+        ? d.category.startsWith(GAME_CATEGORY_PREFIX)
+        : !d.category.startsWith(GAME_CATEGORY_PREFIX)
+    );
+    return initial?.id ?? API_DOCS[0].id;
+  });
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+
+  const handleSelectTab = (tab: DocsTab) => {
+    if (tab === activeTab) return;
+    setActiveTab(tab);
+    const first = API_DOCS.find((d) =>
+      tab === 'game'
+        ? d.category.startsWith(GAME_CATEGORY_PREFIX)
+        : !d.category.startsWith(GAME_CATEGORY_PREFIX)
+    );
+    if (first) setSelectedId(first.id);
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return API_DOCS;
-    return API_DOCS.filter(
+    if (!q) return tabEntries;
+    return tabEntries.filter(
       (d) =>
         d.name.toLowerCase().includes(q) ||
         d.summary.toLowerCase().includes(q) ||
         d.signature.toLowerCase().includes(q) ||
         d.category.toLowerCase().includes(q)
     );
-  }, [query]);
+  }, [query, tabEntries]);
 
   const activeEntry: ApiEntry =
-    filtered.find((d) => d.id === selectedId) ?? filtered[0] ?? API_DOCS[0];
+    filtered.find((d) => d.id === selectedId) ?? filtered[0] ?? tabEntries[0] ?? API_DOCS[0];
 
   const handleCopy = (code: string, idx: number) => {
     navigator.clipboard?.writeText(code);
     setCopiedIdx(idx);
     setTimeout(() => setCopiedIdx(null), 1200);
   };
+
+  const isGameEntry = activeEntry.category.startsWith(GAME_CATEGORY_PREFIX);
 
   return (
     <div
@@ -70,12 +120,56 @@ export const ScriptingDocsModal: React.FC<ScriptingDocsModalProps> = ({ onClose 
             justifyContent: 'space-between',
             alignItems: 'center',
             gap: 12,
+            flexWrap: 'wrap',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <BookOpen size={18} color="var(--cyan)" />
-            <h3 style={{ margin: 0 }}>VoyageScript Complete Guide &amp; API Reference</h3>
-            <span className="badge badge-cyan">{API_DOCS.length} Topics</span>
+            <h3 style={{ margin: 0 }}>VoyageScript Docs</h3>
+            <div
+              style={{
+                display: 'inline-flex',
+                background: '#0d1117',
+                border: '1px solid var(--border)',
+                borderRadius: 8,
+                padding: 3,
+                gap: 4,
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => handleSelectTab('game')}
+                style={{
+                  padding: '4px 12px',
+                  borderRadius: 6,
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  background: activeTab === 'game' ? 'var(--cyan-soft)' : 'transparent',
+                  color: activeTab === 'game' ? 'var(--cyan)' : 'var(--muted)',
+                }}
+              >
+                Game Guide
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectTab('api')}
+                style={{
+                  padding: '4px 12px',
+                  borderRadius: 6,
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  background: activeTab === 'api' ? 'var(--cyan-soft)' : 'transparent',
+                  color: activeTab === 'api' ? 'var(--cyan)' : 'var(--muted)',
+                }}
+              >
+                Scripting API
+              </button>
+            </div>
+            <span className="badge badge-cyan">{tabEntries.length} Topics</span>
           </div>
           <button type="button" className="btn btn-sm" onClick={onClose}>
             <X size={14} /> Close
@@ -101,12 +195,12 @@ export const ScriptingDocsModal: React.FC<ScriptingDocsModalProps> = ({ onClose 
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search API..."
+                placeholder={activeTab === 'game' ? 'Search Game Guide...' : 'Search Scripting API...'}
                 style={{ width: '100%', paddingLeft: 28, fontSize: '0.82rem' }}
               />
             </div>
 
-            {API_CATEGORIES.map((cat) => {
+            {tabCategories.map((cat) => {
               const items = filtered.filter((d) => d.category === cat);
               if (items.length === 0) return null;
               return (
@@ -165,7 +259,7 @@ export const ScriptingDocsModal: React.FC<ScriptingDocsModalProps> = ({ onClose 
 
             <div>
               <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', marginBottom: 6 }}>
-                Signature
+                {isGameEntry ? 'Overview' : 'Signature'}
               </div>
               <pre
                 style={{
@@ -177,7 +271,8 @@ export const ScriptingDocsModal: React.FC<ScriptingDocsModalProps> = ({ onClose 
                   fontFamily: 'ui-monospace, Consolas, monospace',
                   fontSize: '0.84rem',
                   color: '#7dd3fc',
-                  overflowX: 'auto',
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
                 }}
               >
                 {activeEntry.signature}
@@ -229,7 +324,7 @@ export const ScriptingDocsModal: React.FC<ScriptingDocsModalProps> = ({ onClose 
 
             <div>
               <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', marginBottom: 6 }}>
-                Code Examples
+                {isGameEntry ? 'Mechanics & Tips' : 'Code Examples'}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {activeEntry.examples.map((ex, i) => (
@@ -244,7 +339,8 @@ export const ScriptingDocsModal: React.FC<ScriptingDocsModalProps> = ({ onClose 
                         fontFamily: 'ui-monospace, Consolas, monospace',
                         fontSize: '0.82rem',
                         color: '#e6edf3',
-                        overflowX: 'auto',
+                        whiteSpace: 'pre-wrap',
+                        wordBreak: 'break-word',
                       }}
                     >
                       {ex}
@@ -254,7 +350,7 @@ export const ScriptingDocsModal: React.FC<ScriptingDocsModalProps> = ({ onClose 
                       className="btn btn-sm"
                       onClick={() => handleCopy(ex, i)}
                       style={{ position: 'absolute', right: 8, top: 8 }}
-                      title="Copy example"
+                      title="Copy"
                     >
                       {copiedIdx === i ? <Check size={12} color="var(--emerald)" /> : <Copy size={12} />}
                     </button>

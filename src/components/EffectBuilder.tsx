@@ -2202,7 +2202,7 @@ export const EffectBuilder: React.FC<EffectBuilderProps> = ({
         </div>
       </div>
 
-      {docsOpen && <ScriptingDocsModal onClose={() => setDocsOpen(false)} />}
+      {docsOpen && <ScriptingDocsModal onClose={() => setDocsOpen(false)} defaultTab="api" />}
 
       {graphOpen && (
         <NodeGraphModal
