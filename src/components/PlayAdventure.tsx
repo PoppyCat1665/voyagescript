@@ -66,6 +66,9 @@ import { evaluateFormula } from '../engine/formula';
 import { openChest } from '../engine/loot';
 import { audioEngine } from '../engine/audioEngine';
 import { exportSaveVsp, importSaveVsp } from '../engine/scenarioIO';
+import { PARTICLE_PRESETS, ParticleSystem } from '../engine/particleEngine';
+import { computeWorldChecksum } from '../engine/worldChecksum';
+import type { ActiveParticleHazard, SkillParticleRef } from '../types/scenario';
 import {
   createEncounterFromProximity,
   DEFAULT_TILE_CONTACT_RADIUS,
@@ -409,6 +412,18 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   const battleContainerRef = useRef<HTMLDivElement>(null);
   const arenaRef = useRef<HTMLDivElement>(null);
   const skillGridRef = useRef<HTMLDivElement>(null);
+  const mapParticleCanvasRef = useRef<HTMLCanvasElement>(null);
+  const combatParticleCanvasRef = useRef<HTMLCanvasElement>(null);
+  const mapParticleSysRef = useRef<ParticleSystem | null>(null);
+  const combatParticleSysRef = useRef<ParticleSystem | null>(null);
+  if (!mapParticleSysRef.current) mapParticleSysRef.current = new ParticleSystem(1200);
+  if (!combatParticleSysRef.current) combatParticleSysRef.current = new ParticleSystem(800);
+  const [disabledEmitterIds, setDisabledEmitterIds] = useState<string[]>(
+    () => initialSave?.disabledEmitterIds ?? []
+  );
+  const [activeHazards, setActiveHazards] = useState<ActiveParticleHazard[]>(
+    () => initialSave?.activeHazards ?? []
+  );
   const viewportRef = useRef<HTMLDivElement>(null);
   const [viewportSize, setViewportSize] = useState({ w: 1280, h: 720 });
 type FacingDir = 'N' | 'S' | 'E' | 'W';
@@ -1395,19 +1410,21 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     return () => window.removeEventListener('resize', updateSize);
   }, []);
 
+  const resolveParticleConfig = (emitterId?: string) => {
+    if (!emitterId) return undefined;
+    return (
+      scenario.particles?.[emitterId] ??
+      PARTICLE_PRESETS.find((p) => p.id === emitterId)
+    );
+  };
+
   const playSkillAnimation = (
     attackerId: string,
     targetId: string | undefined,
     attackType: SkillAttackType,
-    onImpact: () => void
+    onImpact: () => void,
+    particleRef?: SkillParticleRef
   ) => {
-    if (attackType === 'support') {
-      setBattleAnim({ attackerId, targetId, kind: 'support', phase: 'impact' });
-      onImpact();
-      setTimeout(() => setBattleAnim(null), 260);
-      return;
-    }
-
     const attackerUnit = combatants.find((c) => c.instanceId === attackerId);
     const resolvedTargetId =
       targetId ??
@@ -1449,6 +1466,31 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         projEndX = tx - arenaRect.left;
         projEndY = ty - arenaRect.top;
       }
+    } else if (atkRect && arenaRect) {
+      projStartX = atkRect.left + atkRect.width / 2 - arenaRect.left;
+      projStartY = atkRect.top + atkRect.height / 2 - arenaRect.top;
+      projEndX = projStartX;
+      projEndY = projStartY;
+    }
+
+    const particleCfg = resolveParticleConfig(particleRef?.emitterId);
+    const pScale = particleRef?.scale ?? 1;
+    const pRot = particleRef?.rotation ?? 0;
+    const pOffX = particleRef?.offsetX ?? 0;
+    const pOffY = particleRef?.offsetY ?? 0;
+
+    if (particleCfg && particleRef?.mode === 'caster' && projStartX !== undefined && projStartY !== undefined) {
+      combatParticleSysRef.current?.spawnBurst(particleCfg, projStartX + pOffX, projStartY + pOffY, pRot, pScale);
+    }
+
+    if (attackType === 'support') {
+      setBattleAnim({ attackerId, targetId: resolvedTargetId, kind: 'support', phase: 'impact' });
+      if (particleCfg && particleRef?.mode !== 'caster' && projEndX !== undefined && projEndY !== undefined) {
+        combatParticleSysRef.current?.spawnBurst(particleCfg, projEndX + pOffX, projEndY + pOffY, pRot, pScale);
+      }
+      onImpact();
+      setTimeout(() => setBattleAnim(null), 260);
+      return;
     }
 
     setBattleAnim({
@@ -1468,10 +1510,21 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       requestAnimationFrame(() => {
         setBattleAnim((cur) => (cur && cur.phase === 'lunge' ? { ...cur, phase: 'travel' } : cur));
       });
+      if (particleCfg && particleRef?.mode === 'projectile' && projStartX !== undefined && projStartY !== undefined && projEndX !== undefined && projEndY !== undefined) {
+        const midX = (projStartX + projEndX) * 0.5;
+        const midY = (projStartY + projEndY) * 0.5;
+        combatParticleSysRef.current?.spawnBurst(particleCfg, projStartX + pOffX, projStartY + pOffY, pRot, pScale * 0.7);
+        setTimeout(() => {
+          combatParticleSysRef.current?.spawnBurst(particleCfg, midX + pOffX, midY + pOffY, pRot, pScale * 0.85);
+        }, 100);
+      }
     }
 
     setTimeout(() => {
       setBattleAnim((cur) => (cur ? { ...cur, phase: 'impact' } : null));
+      if (particleCfg && particleRef?.mode !== 'caster' && projEndX !== undefined && projEndY !== undefined) {
+        combatParticleSysRef.current?.spawnBurst(particleCfg, projEndX + pOffX, projEndY + pOffY, pRot, pScale);
+      }
       onImpact();
       setTimeout(() => {
         if (attackType === 'melee') {
@@ -1483,6 +1536,127 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       }, 180);
     }, 220);
   };
+
+  useEffect(() => {
+    if (inCombat || victoryResult || !activeMap) {
+      mapParticleSysRef.current?.clearAll();
+      return;
+    }
+    const sys = mapParticleSysRef.current!;
+    let raf = 0;
+    let last = performance.now();
+
+    const loop = (now: number) => {
+      const dt = (now - last) / 1000;
+      last = now;
+
+      const emitters: Array<{
+        key: string;
+        config: NonNullable<ReturnType<typeof resolveParticleConfig>>;
+        x: number;
+        y: number;
+        rotation?: number;
+        scale?: number;
+      }> = [];
+
+      const disabledSet = new Set(disabledEmitterIds);
+      for (const p of activeMap.placements) {
+        if (!p.particleRef?.emitterId) continue;
+        if (disabledSet.has(p.id) || disabledSet.has(p.particleRef.emitterId)) continue;
+        if (resolvedEventIds.includes(p.id) && p.persistAfterResolve === false) continue;
+        const cfg = resolveParticleConfig(p.particleRef.emitterId);
+        if (!cfg) continue;
+        emitters.push({
+          key: `plc_${p.id}`,
+          config: cfg,
+          x: (p.x + 0.5) * TILE_PX + (p.particleRef.offsetX ?? 0),
+          y: (p.y + 0.5) * TILE_PX + (p.particleRef.offsetY ?? 0),
+          rotation: p.particleRef.rotation ?? 0,
+          scale: p.particleRef.scale ?? 1,
+        });
+      }
+
+      for (let y = minVisY; y <= maxVisY && y < activeMap.height; y += 1) {
+        for (let x = minVisX; x <= maxVisX && x < activeMap.width; x += 1) {
+          const tileId = activeMap.tiles[y * activeMap.width + x];
+          const ct = liveCustomTerrains.find((t) => t.id === tileId);
+          if (!ct?.particleRef?.emitterId) continue;
+          const cfg = resolveParticleConfig(ct.particleRef.emitterId);
+          if (!cfg) continue;
+          emitters.push({
+            key: `tile_${x}_${y}_${ct.id}`,
+            config: cfg,
+            x: (x + 0.5) * TILE_PX + (ct.particleRef.offsetX ?? 0),
+            y: (y + 0.5) * TILE_PX + (ct.particleRef.offsetY ?? 0),
+            rotation: ct.particleRef.rotation ?? 0,
+            scale: ct.particleRef.scale ?? 1,
+          });
+        }
+      }
+
+      for (const hz of activeHazards) {
+        if (hz.mapId !== activeMap.id || hz.remainingTurns <= 0) continue;
+        const cfg = resolveParticleConfig(hz.emitterId);
+        if (!cfg) continue;
+        emitters.push({
+          key: `hz_${hz.id}`,
+          config: cfg,
+          x: (hz.x + 0.5) * TILE_PX,
+          y: (hz.y + 0.5) * TILE_PX,
+        });
+      }
+
+      sys.syncContinuousEmitters(emitters);
+      sys.update(dt);
+
+      const canvas = mapParticleCanvasRef.current;
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          sys.render(ctx);
+        }
+      }
+      raf = requestAnimationFrame(loop);
+    };
+
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  });
+
+  useEffect(() => {
+    if (!(inCombat || victoryResult)) {
+      combatParticleSysRef.current?.clearAll();
+      return;
+    }
+    const sys = combatParticleSysRef.current!;
+    let raf = 0;
+    let last = performance.now();
+
+    const loop = (now: number) => {
+      const dt = (now - last) / 1000;
+      last = now;
+      sys.update(dt);
+
+      const canvas = combatParticleCanvasRef.current;
+      const arena = arenaRef.current;
+      if (canvas && arena) {
+        if (canvas.width !== arena.clientWidth || canvas.height !== arena.clientHeight) {
+          canvas.width = arena.clientWidth;
+          canvas.height = arena.clientHeight;
+        }
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          sys.render(ctx);
+        }
+      }
+      raf = requestAnimationFrame(loop);
+    };
+
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [inCombat, victoryResult]);
 
   const spawnPopupsFromDiff = (before: CombatantState[], after: CombatantState[]) => {
     const nextPopups: Array<{ id: string; targetId: string; text: string; color: string }> = [];
@@ -1768,7 +1942,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             details: res.logs.length > 0 ? res.logs : ['Executed.'],
           });
           runLifecycleAndAdvance(activeActor, res.updatedCombatants, res.updatedGlobalVars, encId ?? undefined);
-        });
+        }, chosenSkill.particleRef);
       };
 
       if (res.luckEvents && res.luckEvents.length > 0) {
@@ -1940,7 +2114,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           details: res.logs.length > 0 ? res.logs : ['Executed.'],
         });
         runLifecycleAndAdvance(activeActor, res.updatedCombatants, res.updatedGlobalVars, localEncounterId ?? undefined);
-      });
+      }, skill.particleRef);
     };
 
     if (res.luckEvents && res.luckEvents.length > 0) {
@@ -4651,6 +4825,20 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 </div>
               );
             })}
+            <canvas
+              ref={mapParticleCanvasRef}
+              width={mapPixelW}
+              height={mapPixelH}
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                width: mapPixelW,
+                height: mapPixelH,
+                pointerEvents: 'none',
+                zIndex: 18,
+              }}
+            />
           </div>
 
           {/* TOP-LEFT OVERLAY: Area Header + Compact Collapsible Party Stats */}
@@ -4736,6 +4924,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       setDefeatedPlacementIds(save.defeatedPlacementIds ?? []);
                       setUnlockedDoorIds(save.unlockedDoorIds ?? []);
                       setEquippedGear(save.equippedGear ?? {});
+                      setDisabledEmitterIds(save.disabledEmitterIds ?? []);
+                      setActiveHazards(save.activeHazards ?? []);
                       if (save.aiSession) {
                         setLiveMaps(save.aiSession.liveMaps ?? JSON.parse(JSON.stringify(baseMaps)));
                         setLiveEnemiesCatalog(
@@ -5389,6 +5579,17 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               gap: isCompactMobile ? 12 : 40,
             }}
           >
+            <canvas
+              ref={combatParticleCanvasRef}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                pointerEvents: 'none',
+                zIndex: 25,
+              }}
+            />
             {/* Left Side: Player Party */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: isCompactMobile ? 6 : 28, zIndex: 5 }}>
               {battleHeroes.map((h) => {
@@ -6662,6 +6863,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     savedAt: new Date().toISOString(),
                     scenarioId: scenario.meta.id,
                     scenarioName: scenario.meta.name,
+                    worldChecksum: computeWorldChecksum(scenario),
                     currentMapId,
                     playerPos: { x: Math.round(partyPos.x), y: Math.round(partyPos.y) },
                     playerFacing,
@@ -6674,6 +6876,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     partyGold,
                     inventory,
                     equippedGear,
+                    disabledEmitterIds,
+                    activeHazards,
                     aiSession: {
                       liveMaps,
                       liveEnemiesCatalog,
@@ -6708,6 +6912,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       savedAt: new Date().toISOString(),
                       scenarioId: scenario.meta.id,
                       scenarioName: scenario.meta.name,
+                      worldChecksum: computeWorldChecksum(scenario),
                       currentMapId,
                       playerPos: { x: Math.round(partyPos.x), y: Math.round(partyPos.y) },
                       playerFacing,
@@ -6720,6 +6925,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       partyGold,
                       inventory,
                       equippedGear,
+                      disabledEmitterIds,
+                      activeHazards,
                       aiSession: {
                         liveMaps,
                         liveEnemiesCatalog,

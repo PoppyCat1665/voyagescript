@@ -19,6 +19,8 @@ import {
 } from '../engine/p2pTransport';
 import { MultiplayerLobby } from './MultiplayerLobby';
 import { PlayAdventure } from './PlayAdventure';
+import { importSaveVsp } from '../engine/scenarioIO';
+import { validateSaveForScenario } from '../engine/worldChecksum';
 
 interface PlayerWindowProps {
   scenario: Scenario;
@@ -80,6 +82,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
   );
   const [claimedHeroes, setClaimedHeroes] = useState<Array<Character & { controllerId: string }>>([]);
   const [lobbyError, setLobbyError] = useState<string | null>(null);
+  const [lobbySave, setLobbySave] = useState<VoyageScriptSave | null>(() => initialSave ?? null);
 
   const lobbyStateRef = useRef<LobbyState | null>(lobbyState);
   lobbyStateRef.current = lobbyState;
@@ -445,7 +448,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
           partyGold={partyGold}
           inventory={inventory}
           logs={logs}
-          initialSave={initialSave}
+          initialSave={lobbySave ?? initialSave}
           multiplayerRole={multiplayerRole}
           localControllerId={localControllerId}
           p2pSession={p2pSession}
@@ -465,6 +468,57 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
     }
 
     if (lobbyState && activeScenario) {
+      const handleLoadSaveInLobby = async (file: File) => {
+        try {
+          const save = await importSaveVsp(file);
+          const check = validateSaveForScenario(save, activeScenario);
+          if (!check.valid) {
+            setLobbyError(check.error ?? 'Savepoint does not match this scenario.');
+            return;
+          }
+          setLobbySave(save);
+          setLobbyError(null);
+          const savedHeroIds = save.heroes.map((h) => h.sourceId).filter(Boolean);
+          const nextClaims: Record<string, string> = {};
+          const nextPlayers = lobbyState.players.map((p, idx) => {
+            const assignedHeroId = savedHeroIds[idx] ?? null;
+            if (assignedHeroId) nextClaims[assignedHeroId] = p.controllerId;
+            return { ...p, claimedHeroId: assignedHeroId };
+          });
+          const nextLobby: LobbyState = {
+            ...lobbyState,
+            players: nextPlayers,
+            heroClaims: nextClaims,
+            lockedSaveInfo: {
+              savedAt: save.savedAt,
+              scenarioName: save.scenarioName,
+              worldChecksum: save.worldChecksum,
+              currentMapId: save.currentMapId,
+              partyGold: save.partyGold ?? 0,
+              heroCount: save.heroes.length,
+              savedHeroIds,
+            },
+          };
+          lobbyStateRef.current = nextLobby;
+          setLobbyState(nextLobby);
+          void p2pSession?.sendBroadcast({ type: 'LobbySnapshot', lobby: nextLobby });
+        } catch (err) {
+          setLobbyError(`Failed to load .vsp: ${(err as Error).message}`);
+        }
+      };
+
+      const handleClearSaveInLobby = () => {
+        setLobbySave(null);
+        setLobbyError(null);
+        const nextLobby: LobbyState = {
+          ...lobbyState,
+          lockedSaveInfo: null,
+        };
+        lobbyStateRef.current = nextLobby;
+        setLobbyState(nextLobby);
+        void p2pSession?.sendBroadcast({ type: 'LobbySnapshot', lobby: nextLobby });
+      };
+
       return (
         <div
           style={{
@@ -484,6 +538,8 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
               onClaimHero={handleClaimHero}
               onStartMatch={handleStartMatch}
               onLeaveLobby={onExitToStudio}
+              onLoadSaveFile={multiplayerRole === 'host' ? handleLoadSaveInLobby : undefined}
+              onClearSave={multiplayerRole === 'host' ? handleClearSaveInLobby : undefined}
               errorMessage={lobbyError}
             />
           </div>

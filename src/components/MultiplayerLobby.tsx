@@ -10,11 +10,14 @@ import {
   Play,
   Shield,
   Sparkles,
+  Upload,
   UserCheck,
   Users,
   Wifi,
   WifiOff,
+  X,
 } from 'lucide-react';
+import { useRef } from 'react';
 import { buildInviteUrl, finalizeLobbyStart } from '../engine/p2pTransport';
 import { summarizeOutcomeRange } from '../engine/scriptCodec';
 import type { LobbyState } from '../types/multiplayer';
@@ -31,6 +34,8 @@ export interface MultiplayerLobbyProps {
     claimedHeroes: Array<Character & { controllerId: string }>,
   ) => void;
   onLeaveLobby?: () => void;
+  onLoadSaveFile?: (file: File) => void;
+  onClearSave?: () => void;
   inviteUrl?: string;
   errorMessage?: string | null;
 }
@@ -43,11 +48,15 @@ export function MultiplayerLobby({
   onClaimHero,
   onStartMatch,
   onLeaveLobby,
+  onLoadSaveFile,
+  onClearSave,
   inviteUrl,
   errorMessage,
 }: MultiplayerLobbyProps) {
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [expandedSkillsHeroId, setExpandedSkillsHeroId] = useState<string | null>(null);
+  const vspInputRef = useRef<HTMLInputElement>(null);
+  const isSaveLocked = Boolean(lobbyState.lockedSaveInfo);
 
   const resolvedInviteUrl = useMemo(
     () => inviteUrl ?? buildInviteUrl(lobbyState.roomCode),
@@ -166,6 +175,69 @@ export function MultiplayerLobby({
           {resolvedInviteUrl}
         </code>
       </div>
+
+      {/* Savepoint (.vsp) Loader & Lock Indicator */}
+      {(isHost || lobbyState.lockedSaveInfo) && (
+        <div
+          className="card"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            padding: '10px 14px',
+            borderColor: isSaveLocked ? 'rgba(250, 204, 21, 0.55)' : 'var(--border)',
+            background: isSaveLocked ? 'rgba(250, 204, 21, 0.08)' : 'var(--surface-2)',
+          }}
+        >
+          {lobbyState.lockedSaveInfo ? (
+            <>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                <span className="badge badge-gold">
+                  <Lock size={12} /> Savepoint Loaded — Heroes &amp; Loadouts Locked
+                </span>
+                <span style={{ fontSize: '0.78rem', color: '#e2e8f0' }}>
+                  Saved {new Date(lobbyState.lockedSaveInfo.savedAt).toLocaleString()} • {lobbyState.lockedSaveInfo.partyGold}g • {lobbyState.lockedSaveInfo.heroCount} heroes
+                </span>
+              </div>
+              {isHost && onClearSave && isLobbyPhase && (
+                <button type="button" className="btn btn-sm btn-danger" onClick={onClearSave}>
+                  <X size={13} /> Unload Savepoint (Fresh Run)
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
+                Optional: Load a <code>.vsp</code> savepoint matching <strong>{scenario.meta.name}</strong> to resume a saved party.
+              </div>
+              {onLoadSaveFile && isLobbyPhase && (
+                <>
+                  <input
+                    ref={vspInputRef}
+                    type="file"
+                    accept=".vsp"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) onLoadSaveFile(f);
+                      e.target.value = '';
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => vspInputRef.current?.click()}
+                  >
+                    <Upload size={13} color="var(--emerald)" /> Load Savepoint (.vsp)
+                  </button>
+                </>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       {errorMessage && (
         <div
@@ -444,7 +516,21 @@ export function MultiplayerLobby({
                   </div>
 
                   <div>
-                    {isClaimedByLocal ? (
+                    {isSaveLocked ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        style={{ width: '100%', justifyContent: 'center' }}
+                        disabled
+                      >
+                        <Lock size={12} />{' '}
+                        {isClaimedByLocal
+                          ? 'Assigned to You (Locked)'
+                          : isClaimedByOther
+                            ? `Assigned to ${ownerPlayer?.displayName ?? 'Player'}`
+                            : 'Locked by Savepoint'}
+                      </button>
+                    ) : isClaimedByLocal ? (
                       <button
                         type="button"
                         className="btn btn-sm"

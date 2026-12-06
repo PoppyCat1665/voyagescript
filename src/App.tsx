@@ -13,6 +13,7 @@ import {
   Package,
   Play,
   RotateCcw,
+  Sparkles,
   Swords,
   Upload,
   Users,
@@ -30,6 +31,7 @@ import { exportScenarioVss, importSaveVsp, importScenarioFile, importScenarioFol
 import { idbLoadAutosave, idbSaveAutosave } from './engine/autosave';
 import { ChangelogModal } from './components/ChangelogModal';
 import { ScriptingDocsModal } from './components/ScriptingDocsModal';
+import { ParticleEditorModal } from './components/ParticleEditorModal';
 import { FileManager } from './components/FileManager';
 import { PlayAdventure } from './components/PlayAdventure';
 import { PlayerWindow } from './components/PlayerWindow';
@@ -192,6 +194,8 @@ export function App() {
   const [advancedMode, setAdvancedMode] = useState<boolean>(true);
   const [changelogOpen, setChangelogOpen] = useState<boolean>(false);
   const [docsOpen, setDocsOpen] = useState<boolean>(false);
+  const [particleEditorOpen, setParticleEditorOpen] = useState<boolean>(false);
+  const [particleEditorInitialId, setParticleEditorInitialId] = useState<string | undefined>(undefined);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [tab, setTab] = useState<ActiveTab>('map');
   const [logs, setLogs] = useState<SessionLogEntry[]>([]);
@@ -868,6 +872,16 @@ export function App() {
             </button>
             <button
               type="button"
+              className="tab-btn"
+              onClick={() => {
+                setParticleEditorInitialId(undefined);
+                setParticleEditorOpen(true);
+              }}
+            >
+              <Sparkles size={15} color="var(--gold)" /> Particles ({Object.keys(scenario.particles ?? {}).length})
+            </button>
+            <button
+              type="button"
               className={`tab-btn ${tab === 'world' ? 'active' : ''}`}
               onClick={() => setTab('world')}
             >
@@ -913,8 +927,13 @@ export function App() {
               chests={scenario.chests}
               customTerrains={scenario.customTerrains ?? []}
               mediaPool={scenario.mediaPool ?? []}
+              particles={scenario.particles ?? {}}
               onChangeMaps={(maps) => setScenario((s) => ({ ...s, maps }))}
               onChangeCustomTerrains={(customTerrains) => setScenario((s) => ({ ...s, customTerrains }))}
+              onOpenParticleEditor={(emitterId) => {
+                setParticleEditorInitialId(emitterId);
+                setParticleEditorOpen(true);
+              }}
             />
           )}
 
@@ -967,8 +986,13 @@ export function App() {
               varNames={(scenario.variables ?? []).map((v) => v.name)}
               variableDefs={scenario.variables ?? []}
               itemNames={scenario.chests.flatMap((c) => c.items.map((i) => i.name))}
+              particles={scenario.particles ?? {}}
               onChangeCharacters={(characters) => setScenario((s) => ({ ...s, characters }))}
               onChangeEnemies={(enemies) => setScenario((s) => ({ ...s, enemies }))}
+              onOpenParticleEditor={(emitterId) => {
+                setParticleEditorInitialId(emitterId);
+                setParticleEditorOpen(true);
+              }}
             />
           )}
 
@@ -995,6 +1019,27 @@ export function App() {
       </div>
       {changelogOpen && <ChangelogModal onClose={() => setChangelogOpen(false)} />}
       {docsOpen && <ScriptingDocsModal onClose={() => setDocsOpen(false)} />}
+      {particleEditorOpen && (
+        <ParticleEditorModal
+          particles={scenario.particles ?? {}}
+          mediaPool={scenario.mediaPool ?? []}
+          initialEmitterId={particleEditorInitialId}
+          onSaveEmitter={(cfg) =>
+            setScenario((s) => ({
+              ...s,
+              particles: { ...(s.particles ?? {}), [cfg.id]: cfg },
+            }))
+          }
+          onDeleteEmitter={(emitterId) =>
+            setScenario((s) => {
+              const next = { ...(s.particles ?? {}) };
+              delete next[emitterId];
+              return { ...s, particles: next };
+            })
+          }
+          onClose={() => setParticleEditorOpen(false)}
+        />
+      )}
       {joinModalOpen && (
         <div className="modal-backdrop" onClick={() => setJoinModalOpen(false)}>
           <div className="modal-card" style={{ maxWidth: 400 }} onClick={(e) => e.stopPropagation()}>

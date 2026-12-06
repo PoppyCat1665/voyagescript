@@ -28,6 +28,16 @@ export interface RoomPlayer {
   joinedAt: string;
 }
 
+export interface LobbyLockedSaveInfo {
+  savedAt: string;
+  scenarioName: string;
+  worldChecksum?: string;
+  currentMapId: string;
+  partyGold: number;
+  heroCount: number;
+  savedHeroIds: string[];
+}
+
 export interface LobbyState {
   roomCode: string;
   hostPeerId: string;
@@ -37,6 +47,7 @@ export interface LobbyState {
   phase: LobbyPhase;
   players: RoomPlayer[];
   heroClaims: Record<string, string>;
+  lockedSaveInfo?: LobbyLockedSaveInfo | null;
 }
 
 // --- Peer -> Host Intents ---

@@ -29,11 +29,69 @@ export interface MediaAsset {
   createdAt: string;
 }
 
+export type ParticleShape = 'soft_glow' | 'spark' | 'square' | 'ring' | 'smoke_puff' | 'custom_sprite';
+export type ParticleBlendMode = 'source-over' | 'lighter';
+
+export interface ParticleEmitterConfig {
+  id: string;
+  name: string;
+  // Motion
+  loop: boolean;
+  burstCount: number;
+  emissionRate: number;
+  lifetimeMin: number;
+  lifetimeMax: number;
+  angle: number;
+  spread: number;
+  speedStart: number;
+  speedEnd: number;
+  gravityX: number;
+  gravityY: number;
+  radialAccel: number;
+  tangentialAccel: number;
+  // Visuals
+  shape: ParticleShape;
+  customSpriteUrl?: string;
+  sizeStart: number;
+  sizeEnd: number;
+  sizeVariance: number;
+  spinStart: number;
+  spinEnd: number;
+  blendMode: ParticleBlendMode;
+  // Color
+  colorStart: string;
+  alphaStart: number;
+  colorEnd: string;
+  alphaEnd: number;
+}
+
+export interface ParticleEmitterRef {
+  emitterId: string;
+  offsetX?: number;
+  offsetY?: number;
+  rotation?: number;
+  scale?: number;
+}
+
+export interface SkillParticleRef extends ParticleEmitterRef {
+  mode?: 'impact' | 'caster' | 'projectile';
+}
+
+export interface ActiveParticleHazard {
+  id: string;
+  emitterId: string;
+  mapId: string;
+  x: number;
+  y: number;
+  remainingTurns: number;
+}
+
 export interface CustomTerrainDef {
   id: string;
   name: string;
   color: string;
   textureId?: string;
+  particleRef?: ParticleEmitterRef;
   passable: boolean;
   passableCondition?: ConditionExpr;
   blocksSight?: boolean;
@@ -101,6 +159,7 @@ export interface MapPlacement {
   doorCondition?: DoorCondition;
   shopName?: string;
   shopItems?: ShopItem[];
+  particleRef?: ParticleEmitterRef;
 }
 
 export interface ScenarioMap {
@@ -285,6 +344,7 @@ export interface Skill {
   spCost?: number;
   manaCost?: number;
   cooldownTurns?: number;
+  particleRef?: SkillParticleRef;
   blocks: EffectBlock[];
 }
 
@@ -432,6 +492,7 @@ export interface Scenario {
   maps?: ScenarioMap[];
   customTerrains?: CustomTerrainDef[];
   mediaPool?: MediaAsset[];
+  particles?: Record<string, ParticleEmitterConfig>;
   variables?: VariableDef[];
   rules?: ScenarioRules;
   globalTurnStart?: EffectBlock[];
@@ -501,6 +562,7 @@ export interface VoyageScriptSave {
   savedAt: string;
   scenarioId: string;
   scenarioName: string;
+  worldChecksum?: string;
   currentMapId: string;
   playerPos: { x: number; y: number };
   playerFacing: 'N' | 'S' | 'E' | 'W';
@@ -513,6 +575,8 @@ export interface VoyageScriptSave {
   partyGold: number;
   inventory: AwardedItem[];
   equippedGear: Record<string, { weapon?: LootItem; armor?: LootItem }>;
+  disabledEmitterIds?: string[];
+  activeHazards?: ActiveParticleHazard[];
   aiSession?: AiDmSessionData;
 }
 

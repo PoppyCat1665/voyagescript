@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ClipboardPaste, Copy, GripVertical, Package, Plus, Skull, Swords, Trash2, User } from 'lucide-react';
-import type { Character, EffectBlock, Enemy, ItemRarity, ItemType, LootItem, Skill, SkillAttackType, VariableDef } from '../types/scenario';
+import type { Character, EffectBlock, Enemy, ItemRarity, ItemType, LootItem, ParticleEmitterConfig, Skill, SkillAttackType, VariableDef } from '../types/scenario';
 import { EffectBuilder } from './EffectBuilder';
 import { nextBlockId } from '../engine/scriptCodec';
 
@@ -11,8 +11,10 @@ interface EntityCreatorProps {
   varNames?: string[];
   variableDefs?: VariableDef[];
   itemNames?: string[];
+  particles?: Record<string, ParticleEmitterConfig>;
   onChangeCharacters: (chars: Character[]) => void;
   onChangeEnemies: (enemies: Enemy[]) => void;
+  onOpenParticleEditor?: (emitterId?: string) => void;
 }
 
 function makeBlankSkill(): Skill {
@@ -32,8 +34,10 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
   varNames = [],
   variableDefs = [],
   itemNames = [],
+  particles = {},
   onChangeCharacters,
   onChangeEnemies,
+  onOpenParticleEditor,
 }) => {
   const [subTab, setSubTab] = useState<'characters' | 'enemies'>('characters');
   const [selectedCharId, setSelectedCharId] = useState<string>(characters[0]?.id ?? '');
@@ -257,6 +261,8 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
                 varNames={varNames}
                 variableDefs={variableDefs}
                 itemNames={itemNames}
+                particles={particles}
+                onOpenParticleEditor={onOpenParticleEditor}
                 onChange={(skills) => updateChar({ ...activeChar, skills })}
               />
 
@@ -606,6 +612,8 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
                 varNames={varNames}
                 variableDefs={variableDefs}
                 itemNames={itemNames}
+                particles={particles}
+                onOpenParticleEditor={onOpenParticleEditor}
                 onChange={(combatSkills) => updateEnemy({ ...activeEnemy, combatSkills })}
               />
 
@@ -716,8 +724,20 @@ const SkillListEditor: React.FC<{
   varNames?: string[];
   variableDefs?: VariableDef[];
   itemNames?: string[];
+  particles?: Record<string, ParticleEmitterConfig>;
+  onOpenParticleEditor?: (emitterId?: string) => void;
   onChange: (skills: Skill[]) => void;
-}> = ({ title, skills, advancedMode = true, varNames = [], variableDefs = [], itemNames = [], onChange }) => {
+}> = ({
+  title,
+  skills,
+  advancedMode = true,
+  varNames = [],
+  variableDefs = [],
+  itemNames = [],
+  particles = {},
+  onOpenParticleEditor,
+  onChange,
+}) => {
   const [dragArmedIdx, setDragArmedIdx] = useState<number | null>(null);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
@@ -893,6 +913,54 @@ const SkillListEditor: React.FC<{
                   onChange={(e) => updateSkill(idx, { ...skill, manaCost: Math.max(0, Number(e.target.value)) })}
                 />
               </label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                <select
+                  value={skill.particleRef?.emitterId ?? ''}
+                  onChange={(e) =>
+                    updateSkill(idx, {
+                      ...skill,
+                      particleRef: e.target.value
+                        ? { ...(skill.particleRef ?? { mode: 'impact' }), emitterId: e.target.value }
+                        : undefined,
+                    })
+                  }
+                  title="Skill Particle VFX"
+                >
+                  <option value="">No Particle VFX</option>
+                  {Object.values(particles).map((em) => (
+                    <option key={em.id} value={em.id}>{em.name}</option>
+                  ))}
+                </select>
+                {skill.particleRef?.emitterId && (
+                  <select
+                    value={skill.particleRef.mode ?? 'impact'}
+                    onChange={(e) =>
+                      updateSkill(idx, {
+                        ...skill,
+                        particleRef: {
+                          ...skill.particleRef!,
+                          mode: e.target.value as 'impact' | 'caster' | 'projectile',
+                        },
+                      })
+                    }
+                    title="Particle placement"
+                  >
+                    <option value="impact">On Impact</option>
+                    <option value="caster">On Caster</option>
+                    <option value="projectile">Projectile Trail</option>
+                  </select>
+                )}
+                {onOpenParticleEditor && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => onOpenParticleEditor(skill.particleRef?.emitterId)}
+                    title="Open 2D Particle Editor"
+                  >
+                    VFX
+                  </button>
+                )}
+              </div>
               <input
                 style={{ flex: 1, minWidth: 180 }}
                 value={skill.description}

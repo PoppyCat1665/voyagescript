@@ -471,20 +471,34 @@ export function applyLobbyIntent(
       };
     }
 
+    const savedHeroPool =
+      state.lockedSaveInfo?.savedHeroIds && state.lockedSaveInfo.savedHeroIds.length > 0
+        ? state.lockedSaveInfo.savedHeroIds
+        : availableCharacters.map((c) => c.id);
+    const autoHeroId = state.lockedSaveInfo
+      ? savedHeroPool.find((id) => !state.heroClaims[id]) ?? null
+      : null;
+
     const newPlayer: RoomPlayer = {
       peerId,
       controllerId: intent.controllerId,
       displayName: intent.displayName.trim() || `Player ${state.players.length + 1}`,
       isHost: intent.controllerId === state.hostControllerId,
       connected: true,
-      claimedHeroId: null,
+      claimedHeroId: autoHeroId,
       joinedAt: new Date().toISOString(),
     };
+
+    const nextClaims =
+      autoHeroId !== null
+        ? { ...state.heroClaims, [autoHeroId]: intent.controllerId }
+        : state.heroClaims;
 
     return {
       state: {
         ...state,
         players: [...state.players, newPlayer],
+        heroClaims: nextClaims,
       },
       accepted: true,
     };
@@ -548,6 +562,13 @@ export function applyLobbyIntent(
         state,
         accepted: false,
         reason: 'Hero claims are locked once the match has started',
+      };
+    }
+    if (state.lockedSaveInfo) {
+      return {
+        state,
+        accepted: false,
+        reason: 'Savepoint Loaded — Heroes & Loadouts Locked',
       };
     }
 

@@ -13,6 +13,7 @@ import type {
   ItemType,
   MapPlacement,
   MediaAsset,
+  ParticleEmitterConfig,
   ScenarioMap,
   SceneChoice,
   ShopItem,
@@ -35,8 +36,10 @@ interface MapEditorProps {
   chests: Chest[];
   customTerrains?: CustomTerrainDef[];
   mediaPool?: MediaAsset[];
+  particles?: Record<string, ParticleEmitterConfig>;
   onChangeMaps: (maps: ScenarioMap[]) => void;
   onChangeCustomTerrains?: (terrains: CustomTerrainDef[]) => void;
+  onOpenParticleEditor?: (emitterId?: string) => void;
 }
 
 const TERRAIN_META: { type: TerrainType; label: string; color: string }[] = [
@@ -75,8 +78,10 @@ export const MapEditor: React.FC<MapEditorProps> = ({
   chests,
   customTerrains = [],
   mediaPool = [],
+  particles = {},
   onChangeMaps,
   onChangeCustomTerrains,
+  onOpenParticleEditor,
 }) => {
   const [selectedMapId, setSelectedMapId] = useState<string>(maps[0]?.id ?? '');
   const [paletteTab, setPaletteTab] = useState<'terrain' | 'tokens' | 'decorations'>('terrain');
@@ -1030,6 +1035,36 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                   ))}
                 </select>
               </div>
+              <div>
+                <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Tile Particle Emitter</label>
+                <div style={{ display: 'flex', gap: 4 }}>
+                  <select
+                    style={{ width: '100%' }}
+                    value={ct.particleRef?.emitterId ?? ''}
+                    onChange={(e) =>
+                      updateCt({
+                        ...ct,
+                        particleRef: e.target.value ? { ...(ct.particleRef ?? {}), emitterId: e.target.value } : undefined,
+                      })
+                    }
+                  >
+                    <option value="">None</option>
+                    {Object.values(particles ?? {}).map((em) => (
+                      <option key={em.id} value={em.id}>{em.name}</option>
+                    ))}
+                  </select>
+                  {onOpenParticleEditor && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => onOpenParticleEditor(ct.particleRef?.emitterId)}
+                      title="Open 2D Particle Editor"
+                    >
+                      Edit
+                    </button>
+                  )}
+                </div>
+              </div>
               <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 6 }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', cursor: 'pointer' }}>
                   <input
@@ -1924,6 +1959,54 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                   onChange={(e) => updateDeco({ eventNarrative: e.target.value })}
                   placeholder="Describe what happens when the party interacts with this prop..."
                 />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>Prop Particle:</span>
+                  <select
+                    value={deco.particleRef?.emitterId ?? ''}
+                    onChange={(e) =>
+                      updateDeco({
+                        particleRef: e.target.value
+                          ? { ...(deco.particleRef ?? {}), emitterId: e.target.value }
+                          : undefined,
+                      })
+                    }
+                  >
+                    <option value="">None</option>
+                    {Object.values(particles ?? {}).map((em) => (
+                      <option key={em.id} value={em.id}>{em.name}</option>
+                    ))}
+                  </select>
+                  {deco.particleRef?.emitterId && (
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.75rem', color: 'var(--muted)' }}>
+                      Scale:
+                      <input
+                        type="number"
+                        step="0.1"
+                        min={0.2}
+                        max={4}
+                        style={{ width: 58 }}
+                        value={deco.particleRef.scale ?? 1}
+                        onChange={(e) =>
+                          updateDeco({
+                            particleRef: {
+                              ...deco.particleRef!,
+                              scale: Math.max(0.2, Number(e.target.value) || 1),
+                            },
+                          })
+                        }
+                      />
+                    </label>
+                  )}
+                  {onOpenParticleEditor && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => onOpenParticleEditor(deco.particleRef?.emitterId)}
+                    >
+                      Open Particle Editor
+                    </button>
+                  )}
+                </div>
                 <EffectBuilder
                   blocks={deco.onInteractBlocks ?? []}
                   onChange={(onInteractBlocks) => updateDeco({ onInteractBlocks })}

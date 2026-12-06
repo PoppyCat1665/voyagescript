@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev6';
+export const APP_VERSION = 'v2.10.0-dev7';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev7',
+    date: '2026-12-06',
+    type: 'major',
+    title: '2D Particle Editor & Engine + Lobby .vsp Savepoint Validation & Lock',
+    highlights: [
+      'Object-Pooled 2D Particle Engine: Added a pre-allocated Canvas 2D particle renderer supporting continuous map emitters, one-shot/projectile skill VFX, source-over and additive (lighter) blending, and lightweight .vsp runtime hazard/toggle state.',
+      '2D Particle Editor Modal: Added a Studio Particle Editor with a live 7x5 mini grid preview (with Hero/Foe tokens), 5 starter presets (Torch Fire, Slash Impact, Healing Sparkles, Poison Cloud, Portal Swirl), and Motion/Visuals/Color tabs saved to .vss particles.',
+      'Lobby .vsp Savepoint Matching & Lock: Added deterministic worldChecksum validation in .vsp/.vss, Host savepoint upload/unload in Multiplayer Lobby, automatic peer assignment to saved hero slots, and hero/loadout locking when a savepoint is loaded.',
+    ],
+  },
   {
     version: 'v2.10.0-dev6',
     date: '2026-12-06',
