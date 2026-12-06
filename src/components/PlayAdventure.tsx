@@ -2313,6 +2313,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     let curTurnIndex = baseEnc.turnIndex;
     let latestAmbush: AmbushEventPayload | null = null;
     let ambushBannerText: string | null = null;
+    let joinLuckAnimPayload: WorldSnapshot['lastLuckAnim'] = null;
 
     if (baseEnc.pendingJoiners.length > 0) {
       const drainRes = drainPendingJoinersPostAction({
@@ -2360,6 +2361,23 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           ? `⚡ ${latestAmbush.heroName} won SP Coin Flip (${latestAmbush.headsChancePct}%) — AMBUSH on ${latestAmbush.targetEnemyName}!`
           : `⚔️ ${latestAmbush.heroName} joined the battle! (Coin: ${latestAmbush.coinResult})`;
         setBanner(ambushBannerText);
+
+        const joinCoinEvents: LuckEvent[] = drainRes.ambushEvents.map((ev) => ({
+          kind: 'coin',
+          result: ev.coinResult,
+          chancePct: ev.headsChancePct,
+          label: ev.ambushTriggered
+            ? `AMBUSH! vs ${ev.targetEnemyName}`
+            : `Join Battle (${ev.heroName})`,
+        }));
+        joinLuckAnimPayload = {
+          id: `luck_join_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          encounterId: encId!,
+          actorName: latestAmbush.heroName,
+          skillName: 'Mid-Combat Join Coin Toss',
+          events: joinCoinEvents,
+          at: Date.now(),
+        };
       }
     }
 
@@ -2483,6 +2501,22 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       return;
     }
 
+    if (joinLuckAnimPayload) {
+      audioEngine.playSound('sfx_coin', scenario.mediaPool ?? []);
+      setLuckAnim({
+        actorName: joinLuckAnimPayload.actorName,
+        skillName: joinLuckAnimPayload.skillName,
+        events: joinLuckAnimPayload.events,
+        phase: 'rolling',
+      });
+      window.setTimeout(() => {
+        setLuckAnim((prev) => (prev ? { ...prev, phase: 'settled' } : null));
+        window.setTimeout(() => {
+          setLuckAnim(null);
+        }, 500);
+      }, 520);
+    }
+
     broadcastWorldSnapshot({
       heroWorlds: nextHeroWorlds,
       heroes: mergedHeroes,
@@ -2490,6 +2524,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       globalVars: curGlobal,
       ambushEvent: latestAmbush,
       ...(ambushBannerText ? { banner: ambushBannerText } : {}),
+      ...(joinLuckAnimPayload ? { lastLuckAnim: joinLuckAnimPayload } : {}),
     });
   };
 

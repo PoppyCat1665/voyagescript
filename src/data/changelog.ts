@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev43';
+export const APP_VERSION = 'v2.10.0-dev44';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev44',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Center-Screen Coin Toss Animation for Mid-Combat Joiners',
+    highlights: [
+      'When a player joins an active battle mid-combat, all players in that encounter now see the large center-screen spinning coin toss (`luckAnim`) showing the Heads/Tails Ambush result.',
+    ],
+  },
   {
     version: 'v2.10.0-dev43',
     date: '2026-12-06',
