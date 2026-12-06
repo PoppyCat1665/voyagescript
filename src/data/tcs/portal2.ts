@@ -430,7 +430,7 @@ function buildMap(): ScenarioMap {
       [[EN_HOUND.id, EN_METER.id], [EN_METER.id, EN_METER.id], [EN_HOUND.id, EN_METER.id]],
       19,
       18,
-      { count: 3, radius: 10, minPlayerDist: 4, label: "Lot B-4 Patrol Zone" }
+      { count: 3, radius: 10, minPlayerDist: 4, respawnSeconds: 20, label: "Lot B-4 Patrol Zone" }
     )
   );
 

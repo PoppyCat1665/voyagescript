@@ -607,6 +607,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   const [liveEnemies, setLiveEnemies] = useState<AiLiveEnemyInstance[]>([]);
   const [playerFacing, setPlayerFacing] = useState<FacingDir>(initialSave?.playerFacing ?? 'E');
   const liveEnemiesRef = useRef(liveEnemies);
+  const spawnZoneLastSpawnRef = useRef<Record<string, number>>({});
   const [rollOverlay, setRollOverlay] = useState<{
     kind: 'dice' | 'coin';
     title: string;
@@ -1478,9 +1479,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             if (!hasBlockingToken) candidates.push({ x: xx, y: yy });
           }
         }
+        const respawnSec = p.spawnRespawnSeconds ?? 0;
+        spawnZoneLastSpawnRef.current[p.id] = Date.now();
         for (let i = 0; i < count && candidates.length > 0; i++) {
           const spawnId = `${p.id}_sp_${i}`;
-          if (defeatedPlacementIds.includes(spawnId)) continue;
+          if (respawnSec <= 0 && defeatedPlacementIds.includes(spawnId)) continue;
           const pickIdx = Math.floor(Math.random() * candidates.length);
           const cell = candidates.splice(pickIdx, 1)[0];
           const group = groups[i % groups.length];
@@ -1509,6 +1512,105 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     setLiveEnemies(nextLive);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentMapId, scenario.meta.id]);
+
+  // Periodic respawn for spawn_zone nodes with spawnRespawnSeconds > 0
+  useEffect(() => {
+    if (multiplayerRole === 'peer') return;
+    const map = activeMap;
+    if (!map) return;
+    const respawningZones = map.placements.filter(
+      (p) => p.kind === 'spawn_zone' && (p.spawnRespawnSeconds ?? 0) > 0
+    );
+    if (respawningZones.length === 0) return;
+
+    const timer = window.setInterval(() => {
+      const hasActiveCombat = Object.values(encountersRef.current).some(
+        (enc) =>
+          enc.combatants.some((c) => c.kind === 'enemy' && c.currentHp > 0) &&
+          enc.combatants.some((c) => c.kind === 'character' && c.currentHp > 0)
+      );
+      if (hasActiveCombat) return;
+
+      const now = Date.now();
+      const curEnemies = liveEnemiesRef.current;
+      const added: AiLiveEnemyInstance[] = [];
+
+      for (const p of respawningZones) {
+        const respawnMs = (p.spawnRespawnSeconds ?? 0) * 1000;
+        if (respawnMs <= 0) continue;
+        const count = p.spawnCount ?? 2;
+        const activeForZone = curEnemies.filter((e) => e.id.startsWith(`${p.id}_sp_`));
+        if (activeForZone.length >= count) {
+          spawnZoneLastSpawnRef.current[p.id] = now;
+          continue;
+        }
+        const lastAt = spawnZoneLastSpawnRef.current[p.id] ?? now;
+        if (now - lastAt < respawnMs) continue;
+
+        const groups: string[][] =
+          p.spawnGroups && p.spawnGroups.length > 0
+            ? p.spawnGroups.filter((g) => g.length > 0)
+            : (p.enemyIds && p.enemyIds.length > 0 ? p.enemyIds : p.refId ? [p.refId] : []).map((id) => [id]);
+        if (groups.length === 0) continue;
+
+        const radius = p.spawnRadius ?? 6;
+        const minDist = p.minPlayerDist ?? 5;
+        const px = Math.round(partyPosRef.current.x);
+        const py = Math.round(partyPosRef.current.y);
+        const candidates: Array<{ x: number; y: number }> = [];
+        for (let yy = Math.max(1, p.y - radius); yy <= Math.min(map.height - 2, p.y + radius); yy++) {
+          for (let xx = Math.max(1, p.x - radius); xx <= Math.min(map.width - 2, p.x + radius); xx++) {
+            const tile = map.tiles[yy * map.width + xx];
+            const ct = liveCustomTerrains.find((t) => t.id === tile);
+            if (ct ? !ct.passable : (tile === 'wall' || tile === 'water')) continue;
+            if (Math.abs(xx - px) + Math.abs(yy - py) < minDist) continue;
+            const hasBlockingToken = map.placements.some(
+              (pl) => pl.x === xx && pl.y === yy && (pl.kind === 'door' || pl.kind === 'portal' || pl.kind === 'shop')
+            );
+            if (!hasBlockingToken) candidates.push({ x: xx, y: yy });
+          }
+        }
+        if (candidates.length === 0) continue;
+
+        let freeSlot = 0;
+        while (freeSlot < count && activeForZone.some((e) => e.id === `${p.id}_sp_${freeSlot}`)) {
+          freeSlot++;
+        }
+        const cell = candidates[Math.floor(Math.random() * candidates.length)];
+        const group = groups[freeSlot % groups.length];
+        const leadTmpl = liveEnemiesCatalog.find((e) => e.id === group[0]);
+        const ambushable = group.every(
+          (id) => liveEnemiesCatalog.find((e) => e.id === id)?.encounterBehavior !== 'direct_fight'
+        );
+        const dirs: FacingDir[] = ['N', 'S', 'E', 'W'];
+        added.push({
+          id: `${p.id}_sp_${freeSlot}`,
+          x: cell.x,
+          y: cell.y,
+          enemyIds: group,
+          label:
+            group.length > 1
+              ? `${leadTmpl?.name ?? 'Patrol'} (+${group.length - 1})`
+              : leadTmpl?.name ?? 'Roaming Foe',
+          ambushable,
+          roamMode: 'wander_chase',
+          chasing: false,
+          facing: dirs[Math.floor(Math.random() * dirs.length)],
+        });
+        spawnZoneLastSpawnRef.current[p.id] = now;
+      }
+
+      if (added.length > 0) {
+        setLiveEnemies((prev) => {
+          const next = [...prev, ...added];
+          liveEnemiesRef.current = next;
+          return next;
+        });
+      }
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [activeMap, liveCustomTerrains, liveEnemiesCatalog, multiplayerRole]);
 
   const livingEnemies = combatants.filter((c) => c.kind === 'enemy' && c.currentHp > 0);
   const livingHeroes =

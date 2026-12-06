@@ -424,7 +424,7 @@ export const P = {
     groups: string[][],
     x: number,
     y: number,
-    opts: { count?: number; radius?: number; minPlayerDist?: number; label?: string } = {}
+    opts: { count?: number; radius?: number; minPlayerDist?: number; respawnSeconds?: number; label?: string } = {}
   ): MapPlacement {
     const first = groups[0]?.[0] ?? '';
     return {
@@ -436,6 +436,7 @@ export const P = {
       spawnCount: opts.count ?? groups.length,
       spawnRadius: opts.radius ?? 5,
       minPlayerDist: opts.minPlayerDist ?? 3,
+      spawnRespawnSeconds: opts.respawnSeconds,
       x,
       y,
       label: opts.label ?? 'Enemy Spawn Zone',

@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev31';
+export const APP_VERSION = 'v2.10.0-dev32';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev32',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Spawn Zone Respawn Frequency (`spawnRespawnSeconds`)',
+    highlights: [
+      'Added `spawnRespawnSeconds` to `MapPlacement` (`scenario.ts`), `MapEditor.tsx`, and `PlayAdventure.tsx`: when `> 0`, an Enemy Spawn Zone spawns up to `spawnCount` enemies initially and respawns 1 replacement enemy every `N` seconds relative to the zone node while exploring until back at `spawnCount`.',
+      'Updated Threshold Containment Services (`v1.0.1`, Portals 1–5) patrol spawn zones with a 20-second respawn frequency.',
+    ],
+  },
   {
     version: 'v2.10.0-dev31',
     date: '2026-12-06',

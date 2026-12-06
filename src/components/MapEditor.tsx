@@ -2615,6 +2615,10 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                 Min Safe Dist from Player:
                 <input type="number" min={2} max={15} style={{ width: 54, marginLeft: 4 }} value={zone.minPlayerDist ?? 5} onChange={(e) => updateZone({ minPlayerDist: Math.max(2, Number(e.target.value)) })} />
               </label>
+              <label style={{ fontSize: '0.8rem', color: 'var(--muted)' }} title="0 = no respawn">
+                Respawn (sec):
+                <input type="number" min={0} max={300} style={{ width: 58, marginLeft: 4 }} value={zone.spawnRespawnSeconds ?? 0} onChange={(e) => updateZone({ spawnRespawnSeconds: Math.max(0, Number(e.target.value)) || undefined })} />
+              </label>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div>

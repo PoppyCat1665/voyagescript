@@ -373,7 +373,7 @@ function buildMap(): ScenarioMap {
       [[EN_SLIME.id], [EN_PIPE_MITE.id, EN_PIPE_MITE.id], [EN_SLIME.id, EN_PIPE_MITE.id]],
       19,
       18,
-      { count: 3, radius: 10, minPlayerDist: 4, label: "Basement Patrol Zone" }
+      { count: 3, radius: 10, minPlayerDist: 4, respawnSeconds: 20, label: "Basement Patrol Zone" }
     )
   );
 

@@ -437,7 +437,7 @@ function buildMap(): ScenarioMap {
       [[EN_STALKER.id, EN_WISP.id], [EN_WISP.id, EN_WISP.id], [EN_STALKER.id, EN_STALKER.id], [EN_STALKER.id, EN_WISP.id]],
       19,
       18,
-      { count: 4, radius: 10, minPlayerDist: 4, label: "Timberline Patrol Zone" }
+      { count: 4, radius: 10, minPlayerDist: 4, respawnSeconds: 20, label: "Timberline Patrol Zone" }
     )
   );
 
