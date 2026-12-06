@@ -229,6 +229,7 @@ export interface AiDmSessionData {
 
 export interface AiLiveEnemyInstance {
   id: string;
+  mapId?: string;
   x: number;
   y: number;
   enemyIds: string[];

@@ -1460,35 +1460,22 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     }, 950);
   };
 
-  // Clear combat & initialize live roaming/spawned enemies when switching map areas
-  useEffect(() => {
-    if (multiplayerRole === 'peer') return;
-    setEncounters({});
-    encountersRef.current = {};
-    setActiveShop(null);
-    setActiveSavepoint(null);
-
-    const map = activeMap;
-    if (!map) {
-      setLiveEnemies([]);
-      return;
-    }
-
-    const heroPlc = map.placements.find((p) => p.kind === 'hero');
-    const safeOrigin = heroPlc ? { x: heroPlc.x, y: heroPlc.y } : partyPos;
-
-    const nextLive: AiLiveEnemyInstance[] = [];
-
-    for (const p of map.placements) {
+  const buildLiveEnemiesForMap = (
+    targetMap: ScenarioMap,
+    safeOrigin: { x: number; y: number }
+  ): AiLiveEnemyInstance[] => {
+    const result: AiLiveEnemyInstance[] = [];
+    const dirs: FacingDir[] = ['N', 'S', 'E', 'W'];
+    for (const p of targetMap.placements) {
       if (p.kind === 'enemy' && !defeatedPlacementIds.includes(p.id)) {
         const eIds = p.enemyIds && p.enemyIds.length > 0 ? p.enemyIds : p.refId ? [p.refId] : [];
         if (eIds.length === 0) continue;
         const tmpl = liveEnemiesCatalog.find((e) => e.id === eIds[0]);
         const isAmb = p.ambushable !== undefined ? p.ambushable : tmpl?.encounterBehavior !== 'direct_fight';
         const roam = p.roamMode ?? (isAmb ? 'wander_chase' : 'stationary');
-        const dirs: FacingDir[] = ['N', 'S', 'E', 'W'];
-        nextLive.push({
+        result.push({
           id: p.id,
+          mapId: targetMap.id,
           x: p.x,
           y: p.y,
           enemyIds: eIds,
@@ -1508,14 +1495,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         const radius = p.spawnRadius ?? 6;
         const minDist = p.minPlayerDist ?? 5;
         const candidates: Array<{ x: number; y: number }> = [];
-        for (let yy = Math.max(1, p.y - radius); yy <= Math.min(map.height - 2, p.y + radius); yy++) {
-          for (let xx = Math.max(1, p.x - radius); xx <= Math.min(map.width - 2, p.x + radius); xx++) {
-            const tile = map.tiles[yy * map.width + xx];
+        for (let yy = Math.max(1, p.y - radius); yy <= Math.min(targetMap.height - 2, p.y + radius); yy++) {
+          for (let xx = Math.max(1, p.x - radius); xx <= Math.min(targetMap.width - 2, p.x + radius); xx++) {
+            const tile = targetMap.tiles[yy * targetMap.width + xx];
             const ct = liveCustomTerrains.find((t) => t.id === tile);
             if (ct ? !ct.passable : (tile === 'wall' || tile === 'water')) continue;
             const distToPlayer = Math.abs(xx - safeOrigin.x) + Math.abs(yy - safeOrigin.y);
             if (distToPlayer < minDist) continue;
-            const hasBlockingToken = map.placements.some(
+            const hasBlockingToken = targetMap.placements.some(
               (pl) => pl.x === xx && pl.y === yy && (pl.kind === 'door' || pl.kind === 'portal' || pl.kind === 'shop')
             );
             if (!hasBlockingToken) candidates.push({ x: xx, y: yy });
@@ -1533,9 +1520,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           const ambushable = group.every(
             (id) => liveEnemiesCatalog.find((e) => e.id === id)?.encounterBehavior !== 'direct_fight'
           );
-          const dirs: FacingDir[] = ['N', 'S', 'E', 'W'];
-          nextLive.push({
+          result.push({
             id: spawnId,
+            mapId: targetMap.id,
             x: cell.x,
             y: cell.y,
             enemyIds: group,
@@ -1551,6 +1538,47 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         }
       }
     }
+    return result;
+  };
+
+  // Clear combat & initialize live roaming/spawned enemies when switching map areas
+  useEffect(() => {
+    if (multiplayerRole === 'peer') return;
+    if (multiplayerRole === 'singleplayer') {
+      setEncounters({});
+      encountersRef.current = {};
+    }
+    setActiveShop(null);
+    setActiveSavepoint(null);
+
+    if (multiplayerRole === 'host') {
+      const existing = liveEnemiesRef.current;
+      const existingMapIds = new Set(existing.map((e) => e.mapId).filter(Boolean));
+      const added: AiLiveEnemyInstance[] = [];
+      for (const m of liveMaps) {
+        if (existingMapIds.has(m.id)) continue;
+        const heroPlc = m.placements.find((p) => p.kind === 'hero');
+        const safeOrigin = heroPlc ? { x: heroPlc.x, y: heroPlc.y } : { x: 1, y: 1 };
+        added.push(...buildLiveEnemiesForMap(m, safeOrigin));
+      }
+      if (added.length > 0) {
+        const merged = [...existing, ...added];
+        liveEnemiesRef.current = merged;
+        setLiveEnemies(merged);
+      }
+      return;
+    }
+
+    const map = activeMap;
+    if (!map) {
+      setLiveEnemies([]);
+      return;
+    }
+
+    const heroPlc = map.placements.find((p) => p.kind === 'hero');
+    const safeOrigin = heroPlc ? { x: heroPlc.x, y: heroPlc.y } : partyPos;
+    const nextLive = buildLiveEnemiesForMap(map, safeOrigin);
+    liveEnemiesRef.current = nextLive;
     setLiveEnemies(nextLive);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentMapId, scenario.meta.id]);
@@ -1558,12 +1586,13 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   // Periodic respawn for spawn_zone nodes with spawnRespawnSeconds > 0
   useEffect(() => {
     if (multiplayerRole === 'peer') return;
-    const map = activeMap;
-    if (!map) return;
-    const respawningZones = map.placements.filter(
-      (p) => p.kind === 'spawn_zone' && (p.spawnRespawnSeconds ?? 0) > 0
+    const mapsToCheck = multiplayerRole === 'host' ? liveMaps : activeMap ? [activeMap] : [];
+    const respawningEntries = mapsToCheck.flatMap((m) =>
+      m.placements
+        .filter((p) => p.kind === 'spawn_zone' && (p.spawnRespawnSeconds ?? 0) > 0)
+        .map((p) => ({ map: m, p }))
     );
-    if (respawningZones.length === 0) return;
+    if (respawningEntries.length === 0) return;
 
     const timer = window.setInterval(() => {
       const hasActiveCombat = Object.values(encountersRef.current).some(
@@ -1578,7 +1607,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       const defeatedSet = new Set(defeatedPlacementIdsRef.current);
       const added: AiLiveEnemyInstance[] = [];
 
-      for (const p of respawningZones) {
+      for (const { map: targetMap, p } of respawningEntries) {
         const respawnMs = (p.spawnRespawnSeconds ?? 0) * 1000;
         if (respawnMs <= 0) continue;
         const count = p.spawnCount ?? 2;
@@ -1600,16 +1629,25 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
         const radius = p.spawnRadius ?? 6;
         const minDist = p.minPlayerDist ?? 5;
-        const px = Math.round(partyPosRef.current.x);
-        const py = Math.round(partyPosRef.current.y);
+        const heroesOnMap = Object.values(heroWorldsRef.current).filter(
+          (hw) => hw.mapId === targetMap.id
+        );
         const candidates: Array<{ x: number; y: number }> = [];
-        for (let yy = Math.max(1, p.y - radius); yy <= Math.min(map.height - 2, p.y + radius); yy++) {
-          for (let xx = Math.max(1, p.x - radius); xx <= Math.min(map.width - 2, p.x + radius); xx++) {
-            const tile = map.tiles[yy * map.width + xx];
+        for (let yy = Math.max(1, p.y - radius); yy <= Math.min(targetMap.height - 2, p.y + radius); yy++) {
+          for (let xx = Math.max(1, p.x - radius); xx <= Math.min(targetMap.width - 2, p.x + radius); xx++) {
+            const tile = targetMap.tiles[yy * targetMap.width + xx];
             const ct = liveCustomTerrains.find((t) => t.id === tile);
             if (ct ? !ct.passable : (tile === 'wall' || tile === 'water')) continue;
-            if (Math.abs(xx - px) + Math.abs(yy - py) < minDist) continue;
-            const hasBlockingToken = map.placements.some(
+            const tooClose =
+              heroesOnMap.length > 0
+                ? heroesOnMap.some(
+                    (hw) => Math.abs(xx - Math.round(hw.x)) + Math.abs(yy - Math.round(hw.y)) < minDist
+                  )
+                : Math.abs(xx - Math.round(partyPosRef.current.x)) +
+                    Math.abs(yy - Math.round(partyPosRef.current.y)) <
+                  minDist;
+            if (tooClose) continue;
+            const hasBlockingToken = targetMap.placements.some(
               (pl) => pl.x === xx && pl.y === yy && (pl.kind === 'door' || pl.kind === 'portal' || pl.kind === 'shop')
             );
             if (!hasBlockingToken) candidates.push({ x: xx, y: yy });
@@ -1630,6 +1668,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         const dirs: FacingDir[] = ['N', 'S', 'E', 'W'];
         added.push({
           id: `${p.id}_sp_${freeSlot}`,
+          mapId: targetMap.id,
           x: cell.x,
           y: cell.y,
           enemyIds: group,
@@ -1661,7 +1700,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     }, 1000);
 
     return () => window.clearInterval(timer);
-  }, [activeMap, liveCustomTerrains, liveEnemiesCatalog, multiplayerRole]);
+  }, [activeMap, liveMaps, liveCustomTerrains, liveEnemiesCatalog, multiplayerRole]);
 
   const livingEnemies = combatants.filter((c) => c.kind === 'enemy' && c.currentHp > 0);
   const livingHeroes =
@@ -4599,8 +4638,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   };
 
   // Line-of-Sight raycast blocked by walls, water, closed doors, and sight-blocking decorations
-  const hasLineOfSight = (x0: number, y0: number, x1: number, y1: number): boolean => {
-    const map = activeMap;
+  const hasLineOfSight = (
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    overrideMap: ScenarioMap | undefined = activeMap
+  ): boolean => {
+    const map = overrideMap;
     if (!map) return false;
     let cx = x0;
     let cy = y0;
@@ -4828,119 +4873,158 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         let curEncounters = encountersRef.current;
         let encChanged = false;
 
-        // Check if any free-roaming hero stepped onto an active encounter's combatTile
-        for (const hw of Object.values(heroWorldsRef.current)) {
-          if (hw.encounterId !== null || hw.mapId !== map.id) continue;
-          for (const enc of Object.values(curEncounters)) {
-            if (enc.mapId !== map.id || enc.victoryResult != null) continue;
-            const joinRes = enqueueHeroTileJoiner(enc, hw, DEFAULT_TILE_CONTACT_RADIUS);
-            if (joinRes.enqueued) {
-              curEncounters = { ...curEncounters, [enc.encounterId]: joinRes.encounter };
-              encChanged = true;
-              setBanner(`${heroesRef.current.find((h) => h.instanceId === hw.heroId)?.name ?? 'Hero'} stepped onto battle tile — joining after current action!`);
-            }
-          }
-        }
-
         const sightRange = scenario.rules?.enemySightRange ?? 7;
         const useCone =
           (scenario.rules?.directionalAmbushEnabled ?? true) && (scenario.rules?.enemySightConeEnabled ?? true);
         const prevEnemies = liveEnemiesRef.current;
 
-        const tickRes = tickFreeRoamEnemies({
-          liveEnemies: prevEnemies.filter((f) => !defeatedPlacementIds.includes(f.id)),
-          heroWorlds: heroWorldsRef.current,
-          encounters: curEncounters,
-          mapId: map.id,
-          dtSeconds: dt,
-          sightRange,
-          useSightCone: useCone,
-          tileContactRadius: DEFAULT_TILE_CONTACT_RADIUS,
-          canStandAt: (tx, ty) => canStandAt(tx, ty, map, 0.3),
-          hasLineOfSight,
-          wanderStates: enemyWanderEngineRef.current,
-        });
-
-        enemyWanderEngineRef.current = tickRes.wanderStates;
-        if (tickRes.joinedPlacements.length > 0) {
-          encChanged = true;
-          curEncounters = tickRes.encounters;
-          setBanner('A roaming enemy walked onto the battle tile and will join after the current action!');
+        const activeMapIdsToTick = new Set<string>([map.id]);
+        if (multiplayerRole === 'host') {
+          for (const hw of Object.values(heroWorldsRef.current)) {
+            if (hw.encounterId === null && hw.mapId) {
+              activeMapIdsToTick.add(hw.mapId);
+            }
+          }
         }
 
+        const updatedEnemyById = new Map<string, AiLiveEnemyInstance>();
+        const removedEnemyIds = new Set<string>();
+        let nextWanderStates = enemyWanderEngineRef.current;
+
+        for (const targetMapId of activeMapIdsToTick) {
+          const targetMap =
+            targetMapId === map.id
+              ? map
+              : latestWorldSnapshotDataRef.current.liveMaps.find((m) => m.id === targetMapId);
+          if (!targetMap) continue;
+
+          // Check if any free-roaming hero stepped onto an active encounter's combatTile on this map
+          for (const hw of Object.values(heroWorldsRef.current)) {
+            if (hw.encounterId !== null || hw.mapId !== targetMap.id) continue;
+            for (const enc of Object.values(curEncounters)) {
+              if (enc.mapId !== targetMap.id || enc.victoryResult != null) continue;
+              const joinRes = enqueueHeroTileJoiner(enc, hw, DEFAULT_TILE_CONTACT_RADIUS);
+              if (joinRes.enqueued) {
+                curEncounters = { ...curEncounters, [enc.encounterId]: joinRes.encounter };
+                encChanged = true;
+                setBanner(
+                  `${heroesRef.current.find((h) => h.instanceId === hw.heroId)?.name ?? 'Hero'} stepped onto battle tile — joining after current action!`
+                );
+              }
+            }
+          }
+
+          const mapEnemies = prevEnemies.filter(
+            (f) => (!f.mapId || f.mapId === targetMap.id) && !defeatedPlacementIds.includes(f.id)
+          );
+          if (mapEnemies.length === 0) continue;
+
+          const tickRes = tickFreeRoamEnemies({
+            liveEnemies: mapEnemies,
+            heroWorlds: heroWorldsRef.current,
+            encounters: curEncounters,
+            mapId: targetMap.id,
+            dtSeconds: dt,
+            sightRange,
+            useSightCone: useCone,
+            tileContactRadius: DEFAULT_TILE_CONTACT_RADIUS,
+            canStandAt: (tx, ty) => canStandAt(tx, ty, targetMap, 0.3),
+            hasLineOfSight: (x0, y0, x1, y1) => hasLineOfSight(x0, y0, x1, y1, targetMap),
+            wanderStates: nextWanderStates,
+          });
+
+          nextWanderStates = tickRes.wanderStates;
+          if (tickRes.joinedPlacements.length > 0) {
+            encChanged = true;
+            curEncounters = tickRes.encounters;
+            for (const jp of tickRes.joinedPlacements) {
+              removedEnemyIds.add(jp.placementId);
+            }
+            setBanner('A roaming enemy walked onto the battle tile and will join after the current action!');
+          }
+          for (const updated of tickRes.liveEnemies) {
+            updatedEnemyById.set(updated.id, updated);
+          }
+
+          // Contact collision check for free-roaming heroes on this map
+          if (now > encounterCooldownRef.current) {
+            for (const hw of Object.values(heroWorldsRef.current)) {
+              if (hw.encounterId !== null || hw.mapId !== targetMap.id) continue;
+              const collided = tickRes.liveEnemies.find(
+                (foe) => Math.hypot(hw.x - foe.x, hw.y - foe.y) < DEFAULT_TILE_CONTACT_RADIUS
+              );
+              if (collided) {
+                encounterCooldownRef.current = now + 900;
+                if (hw.heroId === localHeroId) {
+                  const relDx = collided.x - hw.x;
+                  const relDy = collided.y - hw.y;
+                  let encDir: 'player_behind' | 'enemy_behind' | 'front' = 'front';
+                  if (playerMoved && isBackstab(relDx, relDy, collided.facing)) {
+                    encDir = 'player_behind';
+                  } else if (collided.chasing && isBackstab(-relDx, -relDy, hw.facing)) {
+                    encDir = 'enemy_behind';
+                  }
+                  const awayLen = Math.hypot(hw.x - collided.x, hw.y - collided.y) || 1;
+                  const backX = collided.x + ((hw.x - collided.x) / awayLen) * 0.98;
+                  const backY = collided.y + ((hw.y - collided.y) / awayLen) * 0.98;
+                  const prevSafe = canStandAt(backX, backY, targetMap) ? { x: backX, y: backY } : { x: hw.x, y: hw.y };
+
+                  resolveEncounterRef.current(
+                    {
+                      id: collided.id,
+                      kind: 'enemy',
+                      refId: collided.enemyIds[0] ?? '',
+                      enemyIds: collided.enemyIds,
+                      ambushable: collided.ambushable,
+                      x: Math.round(collided.x),
+                      y: Math.round(collided.y),
+                      label: collided.label,
+                    },
+                    collided.label,
+                    collided.enemyIds,
+                    collided.ambushable,
+                    prevSafe,
+                    encDir
+                  );
+                } else {
+                  // Peer hero collided with a roaming enemy: Host starts split-world encounter for that Peer
+                  startCombatWithEnemyIds(
+                    collided.enemyIds,
+                    collided.label,
+                    'none',
+                    collided.id,
+                    undefined,
+                    undefined,
+                    hw.heroId,
+                    { x: Math.round(collided.x), y: Math.round(collided.y) }
+                  );
+                }
+                break;
+              }
+            }
+          }
+        }
+
+        enemyWanderEngineRef.current = nextWanderStates;
         if (encChanged) {
           encountersRef.current = curEncounters;
           setEncounters(curEncounters);
         }
 
+        const nextAllEnemies = prevEnemies
+          .filter((e) => !defeatedPlacementIds.includes(e.id) && !removedEnemyIds.has(e.id))
+          .map((e) => updatedEnemyById.get(e.id) ?? e);
+
         const enemiesChanged =
-          tickRes.liveEnemies.length !== prevEnemies.length ||
-          tickRes.liveEnemies.some((e, idx) => {
+          nextAllEnemies.length !== prevEnemies.length ||
+          nextAllEnemies.some((e, idx) => {
             const p = prevEnemies[idx];
             return !p || e.x !== p.x || e.y !== p.y || e.chasing !== p.chasing || e.facing !== p.facing;
           });
 
         if (enemiesChanged) {
-          liveEnemiesRef.current = tickRes.liveEnemies;
-          setLiveEnemies(tickRes.liveEnemies);
-        }
-
-        // Contact collision check for free-roaming heroes
-        if (now > encounterCooldownRef.current) {
-          for (const hw of Object.values(heroWorldsRef.current)) {
-            if (hw.encounterId !== null || hw.mapId !== map.id) continue;
-            const collided = tickRes.liveEnemies.find(
-              (foe) => Math.hypot(hw.x - foe.x, hw.y - foe.y) < DEFAULT_TILE_CONTACT_RADIUS
-            );
-            if (collided) {
-              encounterCooldownRef.current = now + 900;
-              if (hw.heroId === localHeroId) {
-                const relDx = collided.x - hw.x;
-                const relDy = collided.y - hw.y;
-                let encDir: 'player_behind' | 'enemy_behind' | 'front' = 'front';
-                if (playerMoved && isBackstab(relDx, relDy, collided.facing)) {
-                  encDir = 'player_behind';
-                } else if (collided.chasing && isBackstab(-relDx, -relDy, hw.facing)) {
-                  encDir = 'enemy_behind';
-                }
-                const awayLen = Math.hypot(hw.x - collided.x, hw.y - collided.y) || 1;
-                const backX = collided.x + ((hw.x - collided.x) / awayLen) * 0.98;
-                const backY = collided.y + ((hw.y - collided.y) / awayLen) * 0.98;
-                const prevSafe = canStandAt(backX, backY, map) ? { x: backX, y: backY } : { x: hw.x, y: hw.y };
-
-                resolveEncounterRef.current(
-                  {
-                    id: collided.id,
-                    kind: 'enemy',
-                    refId: collided.enemyIds[0] ?? '',
-                    enemyIds: collided.enemyIds,
-                    ambushable: collided.ambushable,
-                    x: Math.round(collided.x),
-                    y: Math.round(collided.y),
-                    label: collided.label,
-                  },
-                  collided.label,
-                  collided.enemyIds,
-                  collided.ambushable,
-                  prevSafe,
-                  encDir
-                );
-              } else {
-                // Peer hero collided with a roaming enemy: Host starts split-world encounter for that Peer
-                startCombatWithEnemyIds(
-                  collided.enemyIds,
-                  collided.label,
-                  'none',
-                  collided.id,
-                  undefined,
-                  undefined,
-                  hw.heroId,
-                  { x: Math.round(collided.x), y: Math.round(collided.y) }
-                );
-              }
-              break;
-            }
-          }
+          liveEnemiesRef.current = nextAllEnemies;
+          setLiveEnemies(nextAllEnemies);
         }
 
         if (
@@ -4951,7 +5035,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           lastMoveSyncAtRef.current = now;
           broadcastWorldSnapshot({
             heroWorlds: heroWorldsRef.current,
-            liveEnemies: tickRes.liveEnemies,
+            liveEnemies: nextAllEnemies,
             encounters: encountersRef.current,
             includeStaticWorld: false,
           });
@@ -6780,7 +6864,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
             {/* Live Roaming / Chasing / Guardian Enemies */}
             {liveEnemies
-              .filter((e) => !defeatedPlacementIds.includes(e.id))
+              .filter(
+                (e) =>
+                  (!e.mapId || e.mapId === activeMap.id) &&
+                  !defeatedPlacementIds.includes(e.id)
+              )
               .map((foe) => {
                 const arrowStyle: React.CSSProperties = {
                   position: 'absolute',
@@ -6822,6 +6910,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       fontSize: '0.68rem',
                       fontWeight: 800,
                       border: foe.roamMode === 'stationary' ? '2px solid #fbbf24' : '2px solid rgba(255,255,255,0.65)',
+                      transition: multiplayerRole === 'peer' ? 'left 110ms linear, top 110ms linear' : undefined,
                     }}
                   >
                     <span style={arrowStyle}>{FACING_ARROW[foe.facing]}</span>
@@ -6937,6 +7026,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     fontWeight: 900,
                     zIndex: isLocal ? 12 : 11,
                     pointerEvents: 'none',
+                    transition: !isLocal ? 'left 100ms linear, top 100ms linear' : undefined,
                   }}
                 >
                   <span

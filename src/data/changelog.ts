@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev39';
+export const APP_VERSION = 'v2.10.0-dev40';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev40',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Split-World Multi-Map Enemy Tracking, Peer Aggro, & Smooth 60fps Interpolation',
+    highlights: [
+      'Added `mapId` to `AiLiveEnemyInstance` and initialized/ticked enemies across all `liveMaps` occupied by heroes in Host mode, so enemies no longer leak onto a Peer’s screen when Host and Peer are on different maps.',
+      'Updated Host `tickFreeRoamEnemies` and `hasLineOfSight` to tick every map with a free-roaming hero so enemies on a Peer’s map properly see, chase, and engage the Peer even when the Host is elsewhere.',
+      'Added smooth linear CSS interpolation (`100–110ms`) for remote hero tokens and Peer-side enemy tokens so 10Hz network updates glide smoothly instead of stepping choppily.',
+    ],
+  },
   {
     version: 'v2.10.0-dev39',
     date: '2026-12-06',
