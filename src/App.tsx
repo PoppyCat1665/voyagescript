@@ -561,6 +561,7 @@ export function App() {
         </div>
         <FileManager
           scenarios={library}
+          officialScenarios={[STARTER_SCENARIO]}
           activeScenarioId={scenario.meta.id}
           onSelectStudio={(scn) => {
             setActiveId(scn.meta.id);
@@ -569,6 +570,21 @@ export function App() {
           onStartPlay={(scn) => {
             setPendingSave(null);
             handleStartScenario(scn);
+          }}
+          onHostMultiplayer={(scn) => handleHostMultiplayer(scn)}
+          onCloneOfficial={(official) => {
+            const id = `scn_${Date.now().toString(36)}`;
+            const clone: Scenario = {
+              ...JSON.parse(JSON.stringify(official)),
+              meta: {
+                ...official.meta,
+                id,
+                name: `${official.meta.name} (Copy)`,
+              },
+            };
+            setLibrary((prev) => [clone, ...prev]);
+            setActiveId(id);
+            setView('studio');
           }}
           onCreateBlank={handleCreateBlank}
           onCreateFromStarter={handleCreateFromStarter}

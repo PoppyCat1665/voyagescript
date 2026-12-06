@@ -10,6 +10,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  Users,
   Wrench,
 } from 'lucide-react';
 import type { Scenario } from '../types/scenario';
@@ -17,9 +18,12 @@ import { APP_VERSION } from '../data/changelog';
 
 interface FileManagerProps {
   scenarios: Scenario[];
+  officialScenarios?: Scenario[];
   activeScenarioId: string;
   onSelectStudio: (scenario: Scenario) => void;
   onStartPlay: (scenario: Scenario) => void;
+  onHostMultiplayer?: (scenario: Scenario) => void;
+  onCloneOfficial?: (scenario: Scenario) => void;
   onCreateBlank: () => void;
   onCreateFromStarter: () => void;
   onImportZip: (file: File) => void;
@@ -33,9 +37,12 @@ interface FileManagerProps {
 
 export const FileManager: React.FC<FileManagerProps> = ({
   scenarios,
+  officialScenarios = [],
   activeScenarioId,
   onSelectStudio,
   onStartPlay,
+  onHostMultiplayer,
+  onCloneOfficial,
   onCreateBlank,
   onCreateFromStarter,
   onImportZip,
@@ -154,73 +161,178 @@ export const FileManager: React.FC<FileManagerProps> = ({
         </div>
       </div>
 
-      {/* Scenarios Grid */}
-      {scenarios.length === 0 ? (
-        <div className="card" style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
-          <Sparkles size={28} color="var(--gold)" style={{ marginBottom: 8 }} />
-          <div>No scenarios saved yet. Click <strong>New Blank Template</strong> or <strong>New from Starter</strong> above!</div>
-        </div>
-      ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))', gap: 14 }}>
-          {scenarios.map((scn) => {
-            const areaCount = scn.maps?.length ?? (scn.map ? 1 : 0);
-            const isActive = scn.meta.id === activeScenarioId;
+      {/* Official Scenarios */}
+      {officialScenarios.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h2 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--gold)' }}>Official Scenarios</h2>
+            <span className="badge badge-gold">{officialScenarios.length}</span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))', gap: 14 }}>
+            {officialScenarios.map((scn) => {
+              const areaCount = scn.maps?.length ?? (scn.map ? 1 : 0);
+              const isActive = scn.meta.id === activeScenarioId;
 
-            return (
-              <div
-                key={scn.meta.id}
-                className="card"
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  gap: 12,
-                  borderColor: isActive ? 'rgba(234, 179, 8, 0.55)' : undefined,
-                }}
-              >
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                    <h3 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--gold)' }}>{scn.meta.name}</h3>
-                    <span className="badge">v{scn.meta.version}</span>
+              return (
+                <div
+                  key={scn.meta.id}
+                  className="card"
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    borderColor: isActive ? 'rgba(234, 179, 8, 0.6)' : 'rgba(234, 179, 8, 0.25)',
+                  }}
+                >
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                      <h3 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--gold)' }}>{scn.meta.name}</h3>
+                      <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                        <span className="badge badge-gold">Official</span>
+                        <span className="badge">v{scn.meta.version}</span>
+                      </div>
+                    </div>
+                    <div style={{ fontSize: '0.76rem', color: 'var(--muted)', marginTop: 2 }}>
+                      by {scn.meta.author}
+                    </div>
+                    <p style={{ fontSize: '0.84rem', color: '#d0d7de', margin: '8px 0' }}>
+                      {scn.meta.summary || 'No summary provided.'}
+                    </p>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      <span className="badge badge-emerald">{scn.characters.length} Heroes</span>
+                      <span className="badge badge-crimson">{scn.enemies.length} Enemies</span>
+                      <span className="badge badge-purple">{areaCount} Map Area(s)</span>
+                      <span className="badge badge-cyan">{scn.chests.length} Chests</span>
+                    </div>
                   </div>
-                  <div style={{ fontSize: '0.76rem', color: 'var(--muted)', marginTop: 2 }}>
-                    by {scn.meta.author}
-                  </div>
-                  <p style={{ fontSize: '0.84rem', color: '#d0d7de', margin: '8px 0' }}>
-                    {scn.meta.summary || 'No summary provided.'}
-                  </p>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                    <span className="badge badge-emerald">{scn.characters.length} Heroes</span>
-                    <span className="badge badge-crimson">{scn.enemies.length} Enemies</span>
-                    <span className="badge badge-purple">{areaCount} Map Area(s)</span>
-                    <span className="badge badge-cyan">{scn.chests.length} Chests</span>
+
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => onStartPlay(scn)}>
+                      <Play size={13} /> Start
+                    </button>
+                    {onHostMultiplayer && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => onHostMultiplayer(scn)}
+                        title={`Host "${scn.meta.name}" as a P2P Multiplayer Room`}
+                      >
+                        <Users size={13} color="var(--purple)" /> Host Multiplayer
+                      </button>
+                    )}
+                    {onCloneOfficial && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => onCloneOfficial(scn)}
+                        title="Clone this official scenario into Custom Scenarios to edit it"
+                      >
+                        <CopyPlus size={13} /> Clone
+                      </button>
+                    )}
+                    <button type="button" className="btn btn-sm" onClick={() => onExportZip(scn)} title="Export VoyageScript Scenario (.vss)">
+                      <Download size={13} /> .vss
+                    </button>
                   </div>
                 </div>
-
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
-                  <button type="button" className="btn btn-primary btn-sm" onClick={() => onStartPlay(scn)}>
-                    <Play size={13} /> Start
-                  </button>
-                  <button type="button" className="btn btn-sm" onClick={() => onSelectStudio(scn)}>
-                    <Wrench size={13} /> Edit in Studio
-                  </button>
-                  <button type="button" className="btn btn-sm" onClick={() => onExportZip(scn)} title="Export VoyageScript Scenario (.vss)">
-                    <Download size={13} /> .vss
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-danger"
-                    onClick={() => onDelete(scn.meta.id)}
-                    title="Delete Scenario"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       )}
+
+      {/* Custom Scenarios */}
+      {(() => {
+        const officialIds = new Set(officialScenarios.map((s) => s.meta.id));
+        const customScenarios = scenarios.filter((s) => !officialIds.has(s.meta.id));
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <h2 style={{ margin: 0, fontSize: '1.05rem', color: '#e2e8f0' }}>Custom Scenarios</h2>
+              <span className="badge">{customScenarios.length}</span>
+            </div>
+            {customScenarios.length === 0 ? (
+              <div className="card" style={{ textAlign: 'center', padding: 32, color: 'var(--muted)' }}>
+                <Sparkles size={26} color="var(--gold)" style={{ marginBottom: 8 }} />
+                <div>
+                  No custom scenarios yet. Click <strong>New Blank Template</strong> above or <strong>Clone</strong> an Official Scenario!
+                </div>
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))', gap: 14 }}>
+                {customScenarios.map((scn) => {
+                  const areaCount = scn.maps?.length ?? (scn.map ? 1 : 0);
+                  const isActive = scn.meta.id === activeScenarioId;
+
+                  return (
+                    <div
+                      key={scn.meta.id}
+                      className="card"
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                        borderColor: isActive ? 'rgba(234, 179, 8, 0.55)' : undefined,
+                      }}
+                    >
+                      <div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                          <h3 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--gold)' }}>{scn.meta.name}</h3>
+                          <span className="badge">v{scn.meta.version}</span>
+                        </div>
+                        <div style={{ fontSize: '0.76rem', color: 'var(--muted)', marginTop: 2 }}>
+                          by {scn.meta.author}
+                        </div>
+                        <p style={{ fontSize: '0.84rem', color: '#d0d7de', margin: '8px 0' }}>
+                          {scn.meta.summary || 'No summary provided.'}
+                        </p>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          <span className="badge badge-emerald">{scn.characters.length} Heroes</span>
+                          <span className="badge badge-crimson">{scn.enemies.length} Enemies</span>
+                          <span className="badge badge-purple">{areaCount} Map Area(s)</span>
+                          <span className="badge badge-cyan">{scn.chests.length} Chests</span>
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+                        <button type="button" className="btn btn-primary btn-sm" onClick={() => onStartPlay(scn)}>
+                          <Play size={13} /> Start
+                        </button>
+                        {onHostMultiplayer && (
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => onHostMultiplayer(scn)}
+                            title={`Host "${scn.meta.name}" as a P2P Multiplayer Room`}
+                          >
+                            <Users size={13} color="var(--purple)" /> Host Multiplayer
+                          </button>
+                        )}
+                        <button type="button" className="btn btn-sm" onClick={() => onSelectStudio(scn)}>
+                          <Wrench size={13} /> Edit in Studio
+                        </button>
+                        <button type="button" className="btn btn-sm" onClick={() => onExportZip(scn)} title="Export VoyageScript Scenario (.vss)">
+                          <Download size={13} /> .vss
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-danger"
+                          onClick={() => onDelete(scn.meta.id)}
+                          title="Delete Scenario"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 };

@@ -45,6 +45,11 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v2.10.0-dev2 (2026-12-05)
+- **Lobby Skill Inspector**: Clicking the `N skills` badge on any hero card in the Multiplayer Lobby expands a list of that hero's skills, costs, targets, and descriptions.
+- **Per-Scenario Host Multiplayer**: Added a **Host Multiplayer** button right next to **Start** on every scenario card.
+- **Official vs. Custom Scenarios**: Separated **Official Scenarios** (with **Clone** to copy into Custom Scenarios) from **Custom Scenarios**.
+
 ### v2.10.0-dev1 (2026-12-05)
 - **Serverless P2P Multiplayer:** Host-authoritative WebRTC (`trystero`) rooms with shareable room codes / invite links, a 1-hero-per-player lobby, and reconnect recovery that re-binds your hero and teleports it to the Host tile.
 - **Proximity Combat Encounters:** Single-tile encounters pull heroes and enemies within `aggroRadius`; free-roam enemies chase free-roamers; mid-combat hero (SP coin-flip ambush) and enemy join-ins are buffered until the current action ends and inserted by advantage state.

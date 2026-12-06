@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev1';
+export const APP_VERSION = 'v2.10.0-dev2';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev2',
+    date: '2026-12-05',
+    type: 'mini',
+    title: 'Lobby Skill Inspector, Per-Scenario Host Multiplayer & Official Scenarios',
+    highlights: [
+      'Multiplayer Lobby: Clicking the "N skills" pill on any hero card now expands an inline skill list showing each skill’s name, SP/Mana cost, target scope, and description/outcome.',
+      'Scenario Cards: Added a Host Multiplayer button right next to Start on every Official and Custom scenario card.',
+      'Official vs. Custom Scenarios: Separated Official Scenarios (with Start, Host Multiplayer, Clone, and .vss export) from Custom Scenarios.',
+    ],
+  },
   {
     version: 'v2.10.0-dev1',
     date: '2026-12-05',

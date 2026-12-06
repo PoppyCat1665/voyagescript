@@ -1,18 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Crown,
   Lock,
   LogOut,
   Play,
   Shield,
+  Sparkles,
   UserCheck,
   Users,
   Wifi,
   WifiOff,
 } from 'lucide-react';
 import { buildInviteUrl, finalizeLobbyStart } from '../engine/p2pTransport';
+import { summarizeOutcomeRange } from '../engine/scriptCodec';
 import type { LobbyState } from '../types/multiplayer';
 import type { Character, Scenario } from '../types/scenario';
 
@@ -43,6 +47,7 @@ export function MultiplayerLobby({
   errorMessage,
 }: MultiplayerLobbyProps) {
   const [copiedInvite, setCopiedInvite] = useState(false);
+  const [expandedSkillsHeroId, setExpandedSkillsHeroId] = useState<string | null>(null);
 
   const resolvedInviteUrl = useMemo(
     () => inviteUrl ?? buildInviteUrl(lobbyState.roomCode),
@@ -327,8 +332,100 @@ export function MultiplayerLobby({
                       <span className="badge">
                         <Shield size={11} /> AC {character.ac}
                       </span>
-                      <span className="badge">{character.skills.length} skills</span>
+                      <button
+                        type="button"
+                        className={`badge ${expandedSkillsHeroId === character.id ? 'badge-purple' : ''}`}
+                        onClick={() =>
+                          setExpandedSkillsHeroId((cur) => (cur === character.id ? null : character.id))
+                        }
+                        title="Click to inspect hero skills"
+                        style={{
+                          cursor: 'pointer',
+                          border:
+                            expandedSkillsHeroId === character.id
+                              ? '1px solid var(--purple)'
+                              : '1px solid var(--border)',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                        }}
+                      >
+                        <Sparkles size={11} />
+                        {character.skills.length} skills
+                        {expandedSkillsHeroId === character.id ? (
+                          <ChevronUp size={11} />
+                        ) : (
+                          <ChevronDown size={11} />
+                        )}
+                      </button>
                     </div>
+
+                    {expandedSkillsHeroId === character.id && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 6,
+                          padding: 8,
+                          borderRadius: 8,
+                          background: 'rgba(15, 23, 42, 0.75)',
+                          border: '1px solid rgba(168, 85, 247, 0.35)',
+                        }}
+                      >
+                        {character.skills.length === 0 ? (
+                          <div style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
+                            No skills configured.
+                          </div>
+                        ) : (
+                          character.skills.map((skill) => (
+                            <div
+                              key={skill.id}
+                              style={{
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: 3,
+                                padding: '6px 8px',
+                                borderRadius: 6,
+                                background: 'rgba(255, 255, 255, 0.03)',
+                                border: '1px solid rgba(148, 163, 184, 0.16)',
+                              }}
+                            >
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  gap: 6,
+                                  flexWrap: 'wrap',
+                                }}
+                              >
+                                <strong style={{ fontSize: '0.8rem', color: 'var(--gold)' }}>
+                                  {skill.name}
+                                </strong>
+                                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                                  {(skill.spCost ?? 0) > 0 && (
+                                    <span className="badge badge-cyan" style={{ fontSize: '0.68rem' }}>
+                                      {skill.spCost} SP
+                                    </span>
+                                  )}
+                                  {(skill.manaCost ?? 0) > 0 && (
+                                    <span className="badge badge-purple" style={{ fontSize: '0.68rem' }}>
+                                      {skill.manaCost} MP
+                                    </span>
+                                  )}
+                                  <span className="badge" style={{ fontSize: '0.68rem' }}>
+                                    {skill.target}
+                                  </span>
+                                </div>
+                              </div>
+                              <div style={{ fontSize: '0.73rem', color: '#cbd5e1' }}>
+                                {skill.description || summarizeOutcomeRange(skill.blocks)}
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
 
                     {character.backstory && (
                       <div
