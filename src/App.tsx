@@ -220,12 +220,21 @@ export function App() {
   const folderInputRef = useRef<HTMLInputElement>(null);
   const idbReadyRef = useRef<boolean>(false);
 
-  const scenario = library.find((s) => s.meta.id === activeId) ?? library[0] ?? STARTER_SCENARIO;
+  const OFFICIAL_SCENARIOS: Scenario[] = [STARTER_SCENARIO, TCS_CAMPAIGN];
+
+  const scenario =
+    library.find((s) => s.meta.id === activeId) ??
+    OFFICIAL_SCENARIOS.find((s) => s.meta.id === activeId) ??
+    library[0] ??
+    STARTER_SCENARIO;
 
   const setScenario = (updater: Scenario | ((prev: Scenario) => Scenario)) => {
     setLibrary((prevLib) => {
       const idx = prevLib.findIndex((s) => s.meta.id === activeId);
-      const current = idx >= 0 ? prevLib[idx] : (prevLib[0] ?? STARTER_SCENARIO);
+      const current =
+        idx >= 0
+          ? prevLib[idx]
+          : (OFFICIAL_SCENARIOS.find((s) => s.meta.id === activeId) ?? prevLib[0] ?? STARTER_SCENARIO);
       const nextScn = typeof updater === 'function' ? updater(current) : updater;
       if (idx === -1) return [nextScn, ...prevLib];
       const copy = [...prevLib];
@@ -248,7 +257,9 @@ export function App() {
           idbPayload.updatedAt > localTs
         ) {
           idbReadyRef.current = true;
-          setLibrary(idbPayload.library);
+          const restoredIds = new Set(idbPayload.library.map((s) => s.meta?.id));
+          const missingOfficials = OFFICIAL_SCENARIOS.filter((o) => !restoredIds.has(o.meta.id));
+          setLibrary([...idbPayload.library, ...missingOfficials]);
           if (idbPayload.activeId) setActiveId(idbPayload.activeId);
           setAutosaveLabel('Restored from Autosave');
         }
@@ -407,13 +418,17 @@ export function App() {
   };
 
   const handleStartScenario = (target: Scenario = scenario) => {
+    const now = Date.now();
+    const nextLib = library.some((s) => s.meta.id === target.meta.id) ? library : [target, ...library];
     setActiveId(target.meta.id);
     try {
-      localStorage.setItem(LIBRARY_KEY, JSON.stringify(library));
+      localStorage.setItem(LIBRARY_KEY, JSON.stringify(nextLib));
       localStorage.setItem(ACTIVE_KEY, target.meta.id);
+      localStorage.setItem(UPDATED_AT_KEY, String(now));
     } catch {
       // ignore
     }
+    void idbSaveAutosave({ library: nextLib, activeId: target.meta.id, updatedAt: now });
     setMultiplayerRole('singleplayer');
     setRoomCode('');
     const url = new URL(window.location.href);
@@ -428,13 +443,17 @@ export function App() {
 
   const handleHostMultiplayer = (target: Scenario = scenario) => {
     const code = generateRoomCode(6);
+    const now = Date.now();
+    const nextLib = library.some((s) => s.meta.id === target.meta.id) ? library : [target, ...library];
     setActiveId(target.meta.id);
     try {
-      localStorage.setItem(LIBRARY_KEY, JSON.stringify(library));
+      localStorage.setItem(LIBRARY_KEY, JSON.stringify(nextLib));
       localStorage.setItem(ACTIVE_KEY, target.meta.id);
+      localStorage.setItem(UPDATED_AT_KEY, String(now));
     } catch {
       // ignore
     }
+    void idbSaveAutosave({ library: nextLib, activeId: target.meta.id, updatedAt: now });
     setPendingSave(null);
     setMultiplayerRole('host');
     setRoomCode(code);
@@ -568,7 +587,7 @@ export function App() {
         </div>
         <FileManager
           scenarios={library}
-          officialScenarios={[STARTER_SCENARIO, TCS_CAMPAIGN]}
+          officialScenarios={OFFICIAL_SCENARIOS}
           activeScenarioId={scenario.meta.id}
           onSelectStudio={(scn) => {
             setActiveId(scn.meta.id);
