@@ -18,6 +18,7 @@ import type {
   VariableState,
   ActiveNpcDialogueSession,
 } from './scenario';
+import type { LuckEvent } from '../engine/scriptRunner';
 
 export type MultiplayerRole = 'singleplayer' | 'host' | 'peer';
 export type LobbyPhase = 'lobby' | 'playing';
@@ -189,6 +190,14 @@ export interface WorldSnapshot {
     attackerId: string;
     targetId?: string;
     kind: 'melee' | 'ranged' | 'magic' | 'support';
+    at: number;
+  } | null;
+  lastLuckAnim?: {
+    id: string;
+    encounterId: string;
+    actorName: string;
+    skillName: string;
+    events: LuckEvent[];
     at: number;
   } | null;
 }

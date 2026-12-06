@@ -554,6 +554,10 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   const swordSwingsByHeroRef = useRef<Record<string, { facing: FacingDir; at: number }>>({});
   const lastCombatAnimRef = useRef<WorldSnapshot['lastCombatAnim']>(null);
   const lastSeenCombatAnimIdRef = useRef<string | null>(null);
+  const lastSeenLuckAnimIdRef = useRef<string | null>(null);
+  const playLuckAnimationRef = useRef<
+    ((actorName: string, skillName: string, events: LuckEvent[], onDone: () => void) => void) | null
+  >(null);
   const triggerCombatAnimationRef = useRef<
     ((
       attackerId: string,
@@ -1007,6 +1011,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     activeDialogues?: Record<string, ActiveNpcDialogueSession>;
     swordSwings?: Record<string, { facing: FacingDir; at: number }>;
     lastCombatAnim?: WorldSnapshot['lastCombatAnim'];
+    lastLuckAnim?: WorldSnapshot['lastLuckAnim'];
     includeStaticWorld?: boolean;
   }) => {
     const latest = latestWorldSnapshotDataRef.current;
@@ -1063,6 +1068,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       activeDialogues: overrides?.activeDialogues ?? activeDialoguesRef.current,
       ...(Object.keys(activeSwings).length > 0 ? { swordSwings: activeSwings } : {}),
       ...(overrides?.lastCombatAnim ? { lastCombatAnim: overrides.lastCombatAnim } : {}),
+      ...(overrides?.lastLuckAnim ? { lastLuckAnim: overrides.lastLuckAnim } : {}),
     };
     void latest.p2pSession.sendBroadcast({ type: 'WorldSnapshot', snapshot });
   };
@@ -1285,6 +1291,18 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       if (myEncId && anim.encounterId === myEncId) {
         lastSeenCombatAnimIdRef.current = anim.id;
         triggerCombatAnimationRef.current?.(anim.attackerId, anim.targetId, anim.kind, () => {});
+      }
+    }
+    if (
+      snap.lastLuckAnim &&
+      snap.lastLuckAnim.id !== lastSeenLuckAnimIdRef.current &&
+      Date.now() - snap.lastLuckAnim.at < 2500
+    ) {
+      const luck = snap.lastLuckAnim;
+      const myEncId = myHw?.encounterId ?? effectiveEncounterId;
+      if (myEncId && luck.encounterId === myEncId) {
+        lastSeenLuckAnimIdRef.current = luck.id;
+        playLuckAnimationRef.current?.(luck.actorName, luck.skillName, luck.events, () => {});
       }
     }
     if (snap.npcStates) {
@@ -3126,6 +3144,19 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     events: LuckEvent[],
     onDone: () => void
   ) => {
+    if (multiplayerRole === 'host' && effectiveEncounterId) {
+      broadcastWorldSnapshot({
+        lastLuckAnim: {
+          id: `luck_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          encounterId: effectiveEncounterId,
+          actorName,
+          skillName,
+          events,
+          at: Date.now(),
+        },
+        includeStaticWorld: false,
+      });
+    }
     const hasCoin = events.some((e) => e.kind === 'coin');
     const hasDice = events.some((e) => e.kind === 'dice');
     if (hasCoin) audioEngine.playSound('sfx_coin', scenario.mediaPool ?? []);
@@ -3139,6 +3170,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       }, 500);
     }, 520);
   };
+  playLuckAnimationRef.current = playLuckAnimation;
 
   const executeHeroSkillOnTarget = (skill: Skill, explicitTargetId?: string) => {
     if (!activeActor || activeActor.kind !== 'character' || battleAnim || luckAnim) return;

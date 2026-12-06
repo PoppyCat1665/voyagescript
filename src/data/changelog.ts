@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev42';
+export const APP_VERSION = 'v2.10.0-dev43';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev43',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Sync Combat Coin Toss & Dice Roll Animations Across Peers',
+    highlights: [
+      'Added `WorldSnapshot.lastLuckAnim` so Host and Peers see each other’s combat coin toss and dice roll animations in real time.',
+    ],
+  },
   {
     version: 'v2.10.0-dev42',
     date: '2026-12-06',
