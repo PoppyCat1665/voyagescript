@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev37';
+export const APP_VERSION = 'v2.10.0-dev38';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev38',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Fix Peer Movement Teleporting & WebRTC Snapshot Bloat',
+    highlights: [
+      'Stopped sending full `liveMaps`, `liveEnemiesCatalog`, `liveChests`, `liveCustomTerrains`, and `logs` on every Host movement/patrol `WorldSnapshot` tick (`includeStaticWorld: false` at 10Hz), eliminating WebRTC DataChannel congestion.',
+      'Updated peer `applyWorldSnapshot()` reconciliation in `PlayAdventure.tsx` so active peer movement is not snapped backwards by in-flight latency; only snaps on map change, combat entry, >4 tile desync, or >0.35 tile idle drift after 450ms.',
+      'Added trailing `MoveIntent` flush when a peer stops moving so the Host always receives the exact final resting position.',
+    ],
+  },
   {
     version: 'v2.10.0-dev37',
     date: '2026-12-06',

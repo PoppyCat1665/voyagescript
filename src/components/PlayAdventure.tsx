@@ -802,6 +802,13 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   const lastAppliedSeqRef = useRef(-1);
   const lastMoveSyncAtRef = useRef(0);
   const lastMoveIntentAtRef = useRef(0);
+  const lastLocalMoveAtRef = useRef(0);
+  const pendingMoveFlushRef = useRef<{
+    mapId: string;
+    x: number;
+    y: number;
+    facing: FacingDir;
+  } | null>(null);
 
   const [campaignResults, setCampaignResults] = useState<CampaignResultsPayload | null>(
     initialCampaignResults ?? null
@@ -972,9 +979,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     equippedGear?: Record<string, { weapon?: LootItem; armor?: LootItem }>;
     npcStates?: Record<string, NpcRuntimeState>;
     activeDialogues?: Record<string, ActiveNpcDialogueSession>;
+    includeStaticWorld?: boolean;
   }) => {
     const latest = latestWorldSnapshotDataRef.current;
     if (multiplayerRole !== 'host' || !latest.p2pSession) return;
+    const includeStatic = overrides?.includeStaticWorld !== false;
     const nextPlayerInventories =
       overrides?.playerInventories ?? playerBagsRef.current.inventories;
     const nextPlayerGold = overrides?.playerGold ?? playerBagsRef.current.gold;
@@ -998,11 +1007,15 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       defeatedPlacementIds: overrides?.defeatedPlacementIds ?? latest.defeatedPlacementIds,
       unlockedDoorIds: overrides?.unlockedDoorIds ?? latest.unlockedDoorIds,
       floorItems: overrides?.floorItems ?? latest.floorItems,
-      liveMaps: latest.liveMaps,
-      liveEnemiesCatalog: latest.liveEnemiesCatalog,
-      liveChests: latest.liveChests,
-      liveCustomTerrains: latest.liveCustomTerrains,
-      logs: latest.logs,
+      ...(includeStatic
+        ? {
+            liveMaps: latest.liveMaps,
+            liveEnemiesCatalog: latest.liveEnemiesCatalog,
+            liveChests: latest.liveChests,
+            liveCustomTerrains: latest.liveCustomTerrains,
+            logs: latest.logs,
+          }
+        : { logs: [] }),
       aiMessages: overrides?.aiMessages ?? latest.aiMessages,
       dmWorldNotes: overrides?.dmWorldNotes ?? latest.dmWorldNotes,
       ambushEvent: overrides?.ambushEvent ?? null,
@@ -1139,8 +1152,37 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     if (snap.seq <= lastAppliedSeqRef.current) return;
     lastAppliedSeqRef.current = snap.seq;
 
-    heroWorldsRef.current = snap.heroWorlds;
-    setHeroWorlds(snap.heroWorlds);
+    const myHero =
+      snap.heroes.find((h) => h.controllerId === localControllerId) ?? snap.heroes[0];
+    const myHw = myHero ? snap.heroWorlds[myHero.instanceId] : undefined;
+    const drift = myHw
+      ? Math.hypot(myHw.x - partyPosRef.current.x, myHw.y - partyPosRef.current.y)
+      : 0;
+    const timeSinceLocalMove = performance.now() - lastLocalMoveAtRef.current;
+    const shouldSnapLocalPos = Boolean(
+      myHw &&
+        (myHw.mapId !== currentMapId ||
+          myHw.encounterId !== null ||
+          drift > 4.0 ||
+          (timeSinceLocalMove > 450 && drift > 0.35))
+    );
+
+    const prevLocalHw = myHero ? heroWorldsRef.current[myHero.instanceId] : undefined;
+    const mergedHeroWorlds =
+      !shouldSnapLocalPos && myHero && myHw && prevLocalHw && prevLocalHw.mapId === myHw.mapId
+        ? {
+            ...snap.heroWorlds,
+            [myHero.instanceId]: {
+              ...myHw,
+              x: partyPosRef.current.x,
+              y: partyPosRef.current.y,
+              facing: playerFacingRef.current,
+            },
+          }
+        : snap.heroWorlds;
+
+    heroWorldsRef.current = mergedHeroWorlds;
+    setHeroWorlds(mergedHeroWorlds);
     heroesRef.current = snap.heroes;
     setHeroes(snap.heroes);
     liveEnemiesRef.current = snap.liveEnemies;
@@ -1192,13 +1234,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       onRestoreState?.(snap.partyGold, snap.inventory);
     }
 
-    const myHero =
-      snap.heroes.find((h) => h.controllerId === localControllerId) ?? snap.heroes[0];
-    const myHw = myHero ? snap.heroWorlds[myHero.instanceId] : undefined;
     if (myHw) {
       if (myHw.mapId !== currentMapId) setCurrentMapId(myHw.mapId);
-      const drift = Math.hypot(myHw.x - partyPosRef.current.x, myHw.y - partyPosRef.current.y);
-      if (drift > 1.5 || myHw.mapId !== currentMapId || myHw.encounterId !== null) {
+      if (shouldSnapLocalPos) {
         const nextPos = { x: myHw.x, y: myHw.y };
         partyPosRef.current = nextPos;
         setPartyPos(nextPos);
@@ -4722,17 +4760,28 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               heroWorldsRef.current = nextHwMap;
               setHeroWorlds(nextHwMap);
 
-              if (multiplayerRole === 'peer' && p2pSession && now - lastMoveIntentAtRef.current >= 60) {
-                lastMoveIntentAtRef.current = now;
-                void p2pSession.sendIntent({
-                  type: 'MoveIntent',
-                  controllerId: localControllerId,
-                  heroId: localHeroId,
-                  mapId: map.id,
-                  x: px,
-                  y: py,
-                  facing: curPlayerFacing,
-                });
+              if (multiplayerRole === 'peer' && p2pSession) {
+                lastLocalMoveAtRef.current = now;
+                if (now - lastMoveIntentAtRef.current >= 80) {
+                  lastMoveIntentAtRef.current = now;
+                  pendingMoveFlushRef.current = null;
+                  void p2pSession.sendIntent({
+                    type: 'MoveIntent',
+                    controllerId: localControllerId,
+                    heroId: localHeroId,
+                    mapId: map.id,
+                    x: px,
+                    y: py,
+                    facing: curPlayerFacing,
+                  });
+                } else {
+                  pendingMoveFlushRef.current = {
+                    mapId: map.id,
+                    x: px,
+                    y: py,
+                    facing: curPlayerFacing,
+                  };
+                }
               }
             }
 
@@ -4895,15 +4944,38 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         if (
           multiplayerRole === 'host' &&
           (playerMoved || enemiesChanged || encChanged) &&
-          now - lastMoveSyncAtRef.current >= 65
+          now - lastMoveSyncAtRef.current >= 100
         ) {
           lastMoveSyncAtRef.current = now;
           broadcastWorldSnapshot({
             heroWorlds: heroWorldsRef.current,
             liveEnemies: tickRes.liveEnemies,
             encounters: encountersRef.current,
+            includeStaticWorld: false,
           });
         }
+      }
+
+      if (
+        !playerMoved &&
+        multiplayerRole === 'peer' &&
+        p2pSession &&
+        localHeroId &&
+        pendingMoveFlushRef.current &&
+        now - lastMoveIntentAtRef.current >= 50
+      ) {
+        const flush = pendingMoveFlushRef.current;
+        pendingMoveFlushRef.current = null;
+        lastMoveIntentAtRef.current = now;
+        void p2pSession.sendIntent({
+          type: 'MoveIntent',
+          controllerId: localControllerId,
+          heroId: localHeroId,
+          mapId: flush.mapId,
+          x: flush.x,
+          y: flush.y,
+          facing: flush.facing,
+        });
       }
 
       rafId = requestAnimationFrame(tick);
@@ -5911,7 +5983,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       if (encUpdated) {
         encountersRef.current = curEncounters;
         setEncounters(curEncounters);
-        broadcastWorldSnapshot({ heroWorlds: nextHeroWorlds, encounters: curEncounters });
+        broadcastWorldSnapshot({
+          heroWorlds: nextHeroWorlds,
+          encounters: curEncounters,
+          includeStaticWorld: false,
+        });
       }
       return;
     }
