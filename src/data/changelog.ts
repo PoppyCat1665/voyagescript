@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev44';
+export const APP_VERSION = 'v2.10.0-dev45';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev45',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Remove Redundant Mid-Combat Join Dismiss Bar',
+    highlights: [
+      'Removed the redundant dismissible `activeAmbushEvent` bar above the combat skill bar now that join coin tosses display in the center-screen coin animation and top banner.',
+    ],
+  },
   {
     version: 'v2.10.0-dev44',
     date: '2026-12-06',

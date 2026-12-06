@@ -443,7 +443,6 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
     multiplayerRole === 'singleplayer' ? partyGold : getPlayerGold(playerBags, localControllerId);
   const [lootToasts, setLootToasts] = useState<LootToastPayload[]>([]);
   const [encounters, setEncounters] = useState<Record<string, CombatEncounter>>({});
-  const [activeAmbushEvent, setActiveAmbushEvent] = useState<AmbushEventPayload | null>(null);
   const [globalVars, setGlobalVars] = useState<Record<string, VariableState>>(() =>
     initialSave?.globalVars ?? buildInitialGlobalVars(scenario.variables)
   );
@@ -1247,7 +1246,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     if (snap.aiMessages) setAiMessages(snap.aiMessages);
     if (snap.dmWorldNotes) setDmWorldNotes(snap.dmWorldNotes);
     if (snap.ambushEvent) {
-      setActiveAmbushEvent(snap.ambushEvent);
       if (snap.ambushEvent.ambushTriggered) {
         setCombatEntryTag('ambush');
       }
@@ -2339,7 +2337,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
       if (drainRes.ambushEvents.length > 0) {
         latestAmbush = drainRes.ambushEvents[drainRes.ambushEvents.length - 1];
-        setActiveAmbushEvent(latestAmbush);
         for (const ev of drainRes.ambushEvents) {
           const evHero = nextHeroes.find((h) => h.instanceId === ev.heroId);
           recordCoinFlipTelemetry(runTelemetryRef.current, ev.coinResult, evHero);
@@ -8583,38 +8580,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 </div>
               )}
             </div>
-
-            {activeAmbushEvent && (
-              <div
-                style={{
-                  background: activeAmbushEvent.ambushTriggered
-                    ? 'rgba(250, 204, 21, 0.18)'
-                    : 'rgba(56, 189, 248, 0.14)',
-                  borderBottom: '1px solid rgba(255,255,255,0.12)',
-                  padding: '6px 12px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                  fontSize: '0.78rem',
-                  color: '#fef08a',
-                }}
-              >
-                <span>
-                  {activeAmbushEvent.ambushTriggered
-                    ? `⚡ AMBUSH! ${activeAmbushEvent.heroName} flipped Heads (${activeAmbushEvent.headsChancePct}%) vs ${activeAmbushEvent.targetEnemyName}`
-                    : `⚔️ ${activeAmbushEvent.heroName} joined (${activeAmbushEvent.coinResult}, ${activeAmbushEvent.headsChancePct}% Heads)`}
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  style={{ padding: '1px 6px', fontSize: '0.7rem' }}
-                  onClick={() => setActiveAmbushEvent(null)}
-                >
-                  Dismiss
-                </button>
-              </div>
-            )}
 
             {/* Dark Grey Bar: Usable Skills / Bag / Escape */}
             <div
