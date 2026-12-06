@@ -2074,6 +2074,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       nextIdx = cand;
       break;
     }
+    curCombatants = curCombatants.map((c, i) => {
+      if (i !== nextIdx || !c.skillCooldowns) return c;
+      const nextCds: Record<string, number> = {};
+      for (const [sid, rem] of Object.entries(c.skillCooldowns)) {
+        if (rem > 1) nextCds[sid] = rem - 1;
+      }
+      return { ...c, skillCooldowns: nextCds };
+    });
 
     const nextActor = curCombatants[nextIdx];
     if (nextActor && nextActor.currentHp > 0) {
@@ -2483,7 +2491,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const aliveAll = combatants.filter((c) => c.currentHp > 0);
     const curSp = activeActor.currentSp ?? 100;
     const curMana = activeActor.currentMana ?? 50;
-    const isAffordable = (s: Skill) => ((s.spCost ?? 0) <= 0 || curSp >= (s.spCost ?? 0)) && curMana >= (s.manaCost ?? 0);
+    const isAffordable = (s: Skill) =>
+      (activeActor.skillCooldowns?.[s.id] ?? 0) <= 0 &&
+      ((s.spCost ?? 0) <= 0 || curSp >= (s.spCost ?? 0)) &&
+      curMana >= (s.manaCost ?? 0);
 
     // 1) Try configured Skill Sequence (looping, skipping unaffordable steps)
     let chosenSkill: Skill | undefined;
@@ -2675,6 +2686,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               ...c,
               currentSp: Math.max(c.minSp ?? 0, (c.currentSp ?? 100) - spCost),
               currentMana: Math.max(0, (c.currentMana ?? 50) - manaCost),
+              ...(chosenSkill.cooldownTurns && chosenSkill.cooldownTurns > 0
+                ? { skillCooldowns: { ...(c.skillCooldowns ?? {}), [chosenSkill.id]: chosenSkill.cooldownTurns } }
+                : {}),
               ...(nextSeqIndex !== undefined ? { skillSeqIndex: nextSeqIndex } : {}),
             }
           : c
@@ -2797,6 +2811,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       setBanner(`Waiting for ${activeActor.name}'s player...`);
       return;
     }
+    const cdLeft = activeActor.skillCooldowns?.[skill.id] ?? 0;
+    if (cdLeft > 0) {
+      setBanner(`${skill.name} is on cooldown (${cdLeft}T remaining)!`);
+      return;
+    }
     const cost = skill.spCost ?? 0;
     const mCost = skill.manaCost ?? 0;
     const curSp = activeActor.currentSp ?? 100;
@@ -2854,6 +2873,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             ...c,
             currentSp: Math.max(c.minSp ?? 0, (c.currentSp ?? 100) - cost),
             currentMana: Math.max(0, (c.currentMana ?? 50) - mCost),
+            ...(skill.cooldownTurns && skill.cooldownTurns > 0
+              ? { skillCooldowns: { ...(c.skillCooldowns ?? {}), [skill.id]: skill.cooldownTurns } }
+              : {}),
           }
         : c
     );
@@ -2903,6 +2925,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
   const handleHeroSkill = (skill: Skill) => {
     if (!activeActor || activeActor.kind !== 'character' || battleAnim || luckAnim) return;
+    const cdLeft = activeActor.skillCooldowns?.[skill.id] ?? 0;
+    if (cdLeft > 0) {
+      setBanner(`${skill.name} is on cooldown (${cdLeft}T remaining)!`);
+      return;
+    }
     const cost = skill.spCost ?? 0;
     const mCost = skill.manaCost ?? 0;
     const curSp = activeActor.currentSp ?? 100;
@@ -5878,6 +5905,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           reject('Skill not found');
           return;
         }
+        const cdLeft = actor.skillCooldowns?.[skill.id] ?? 0;
+        if (cdLeft > 0) {
+          reject(`${skill.name} is on cooldown (${cdLeft}T remaining)`);
+          return;
+        }
         const cost = skill.spCost ?? 0;
         const mCost = skill.manaCost ?? 0;
         if ((cost > 0 && (actor.currentSp ?? 100) < cost) || (actor.currentMana ?? 50) < mCost) {
@@ -5891,6 +5923,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 ...c,
                 currentSp: Math.max(c.minSp ?? 0, (c.currentSp ?? 100) - cost),
                 currentMana: Math.max(0, (c.currentMana ?? 50) - mCost),
+                ...(skill.cooldownTurns && skill.cooldownTurns > 0
+                  ? { skillCooldowns: { ...(c.skillCooldowns ?? {}), [skill.id]: skill.cooldownTurns } }
+                  : {}),
               }
             : c
         );
@@ -8237,7 +8272,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       {activeActor.skills.map((skill) => {
                         const cost = skill.spCost ?? 0;
                         const mCost = skill.manaCost ?? 0;
+                        const cdLeft = activeActor.skillCooldowns?.[skill.id] ?? 0;
                         const canAfford =
+                          cdLeft <= 0 &&
                           (cost <= 0 || (activeActor.currentSp ?? 100) >= cost) &&
                           (activeActor.currentMana ?? 50) >= mCost;
                         const atkType =
@@ -8272,6 +8309,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                                   {!isCompactMobile && (
                                     <span className="badge badge-purple" style={{ fontSize: '0.65rem' }}>{atkType}</span>
                                   )}
+                                  {cdLeft > 0 ? (
+                                    <span className="badge badge-red" style={{ fontSize: '0.62rem' }}>CD {cdLeft}T</span>
+                                  ) : (skill.cooldownTurns ?? 0) > 0 ? (
+                                    <span className="badge badge-gold" style={{ fontSize: '0.62rem' }}>{skill.cooldownTurns}T CD</span>
+                                  ) : null}
                                   {cost > 0 && <span className="badge badge-cyan" style={{ fontSize: '0.62rem' }}>{cost} SP</span>}
                                   {mCost > 0 && <span className="badge badge-purple" style={{ fontSize: '0.62rem' }}>{mCost} MP</span>}
                                 </div>

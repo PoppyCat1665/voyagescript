@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev27';
+export const APP_VERSION = 'v2.10.0-dev28';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev28',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Implement Skill Cooldowns (cooldownTurns) in Combat Engine & UI',
+    highlights: [
+      'Added per-combatant `skillCooldowns` tracking (`CombatantState.skillCooldowns` in `scenario.ts`) and turn-based cooldown ticking in `PlayAdventure.tsx` so skills with `cooldownTurns` (e.g. `Field Dressing`, `Containment Net`, `Triage Protocol`) actually go on cooldown when cast.',
+      'Hero skill cards now display `XT CD` (gold) when ready and `CD XT` (red, disabled) while on cooldown, enforced across single-player, enemy AI, and P2P multiplayer.',
+    ],
+  },
   {
     version: 'v2.10.0-dev27',
     date: '2026-12-06',

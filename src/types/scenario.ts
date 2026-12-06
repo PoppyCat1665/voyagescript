@@ -730,6 +730,7 @@ export interface CombatantState {
   currentMana?: number;
   shield: number;
   skipTurns?: number;
+  skillCooldowns?: Record<string, number>;
   ac: number;
   initiative: number;
   buffs: CombatantBuff[];
