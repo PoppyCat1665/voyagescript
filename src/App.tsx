@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import type { AwardedItem, Scenario, ScenarioRules, SessionLogEntry, VoyageScriptSave } from './types/scenario';
 import type { MultiplayerRole } from './types/multiplayer';
-import { generateRoomCode, parseRoomCodeFromUrl } from './engine/p2pTransport';
+import { generateRoomCode, getSavedPlayerName, parseRoomCodeFromUrl, savePlayerName } from './engine/p2pTransport';
 import { STARTER_SCENARIO } from './data/starterScenario';
 import { SHOWCASE_CAMPAIGN } from './data/showcaseCampaign';
 import { AETHELGARD_CAMPAIGN } from './data/aethelgardCampaign';
@@ -203,13 +203,21 @@ export function App() {
   const [roomCode, setRoomCode] = useState<string>(() => parseRoomCodeFromUrl() ?? '');
   const [displayName, setDisplayName] = useState<string>(() => {
     const params = new URLSearchParams(window.location.search);
-    const name = params.get('name')?.trim();
-    if (name) return name;
+    const urlName = params.get('name')?.trim();
+    if (urlName) return urlName;
+    const saved = getSavedPlayerName();
+    if (saved) return saved;
     return parseRoomCodeFromUrl() ? 'Player' : 'Host';
   });
   const [joinRoomInput, setJoinRoomInput] = useState<string>('');
-  const [joinNameInput, setJoinNameInput] = useState<string>('Player');
+  const [joinNameInput, setJoinNameInput] = useState<string>(() => getSavedPlayerName() || 'Player');
   const [joinModalOpen, setJoinModalOpen] = useState<boolean>(false);
+  const [needsInviteNameConfirm, setNeedsInviteNameConfirm] = useState<boolean>(() => {
+    const room = parseRoomCodeFromUrl();
+    if (!room) return false;
+    const params = new URLSearchParams(window.location.search);
+    return params.get('role') !== 'host' && !params.get('name')?.trim();
+  });
 
   const [view, setView] = useState<'home' | 'studio'>('home');
   const [advancedMode, setAdvancedMode] = useState<boolean>(true);
@@ -477,7 +485,10 @@ export function App() {
     setPendingSave(null);
     setMultiplayerRole('host');
     setRoomCode(code);
-    setDisplayName(joinNameInput.trim() || 'Host');
+    const cleanHostName = joinNameInput.trim() || getSavedPlayerName() || 'Host';
+    savePlayerName(cleanHostName);
+    setDisplayName(cleanHostName);
+    setNeedsInviteNameConfirm(false);
     setJoinModalOpen(false);
     const url = new URL(window.location.href);
     url.searchParams.set('mode', 'play');
@@ -494,11 +505,14 @@ export function App() {
       setStatusMsg('Please enter a room code to join.');
       return;
     }
-    const cleanName = rawName.trim() || 'Player';
+    const cleanName = rawName.trim() || getSavedPlayerName() || 'Player';
+    savePlayerName(cleanName);
     setPendingSave(null);
     setMultiplayerRole('peer');
     setRoomCode(normalized);
     setDisplayName(cleanName);
+    setJoinNameInput(cleanName);
+    setNeedsInviteNameConfirm(false);
     setJoinModalOpen(false);
     const url = new URL(window.location.href);
     url.searchParams.set('mode', 'play');
@@ -525,8 +539,71 @@ export function App() {
     }
     setMultiplayerRole('singleplayer');
     setRoomCode('');
+    setNeedsInviteNameConfirm(false);
     setIsPlayerMode(false);
   };
+
+  if (isPlayerMode && needsInviteNameConfirm && multiplayerRole === 'peer' && roomCode) {
+    return (
+      <div
+        style={{
+          width: '100vw',
+          height: '100vh',
+          background: '#0b0e14',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: 20,
+          boxSizing: 'border-box',
+        }}
+      >
+        <form
+          className="card"
+          style={{
+            maxWidth: 400,
+            width: '100%',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 14,
+          }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleJoinRoom(roomCode, joinNameInput);
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <h2 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--gold)' }}>Join Co-op Room</h2>
+            <span className="badge badge-purple">
+              <Wifi size={12} /> Room {roomCode}
+            </span>
+          </div>
+          <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--muted)' }}>
+            Choose the display name other players will see in the lobby. It will be saved on this device.
+          </p>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.84rem', color: 'var(--muted)' }}>
+            Your Name
+            <input
+              type="text"
+              className="input"
+              placeholder="Player"
+              value={joinNameInput}
+              onChange={(e) => setJoinNameInput(e.target.value)}
+              autoFocus
+              maxLength={24}
+            />
+          </label>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+            <button type="button" className="btn btn-sm" onClick={handleExitPlayerMode}>
+              Back to Menu
+            </button>
+            <button type="submit" className="btn btn-sm btn-primary">
+              Join Room
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
 
   if (isPlayerMode) {
     return (
@@ -539,6 +616,13 @@ export function App() {
         multiplayerRole={multiplayerRole}
         roomCode={roomCode}
         displayName={displayName}
+        onUpdateDisplayName={(nextName) => {
+          const clean = nextName.trim();
+          if (!clean) return;
+          savePlayerName(clean);
+          setDisplayName(clean);
+          setJoinNameInput(clean);
+        }}
         onAwardLoot={handleAwardLoot}
         onConsumeItem={handleConsumeItem}
         onRestoreState={(gold, items) => {

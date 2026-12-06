@@ -33,6 +33,7 @@ interface PlayerWindowProps {
   multiplayerRole?: MultiplayerRole;
   roomCode?: string;
   displayName?: string;
+  onUpdateDisplayName?: (nextName: string) => void;
   transportFactory?: P2PTransportFactory;
   onAwardLoot: (gold: number, items: AwardedItem[]) => void;
   onConsumeItem: (itemId: string) => void;
@@ -52,6 +53,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
   multiplayerRole = 'singleplayer',
   roomCode = '',
   displayName = 'Player',
+  onUpdateDisplayName,
   transportFactory,
   onAwardLoot,
   onConsumeItem,
@@ -68,6 +70,9 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
     () => (multiplayerRole === 'singleplayer' ? 'local' : getOrCreateControllerId()),
     [multiplayerRole]
   );
+
+  const displayNameRef = useRef(displayName);
+  displayNameRef.current = displayName;
 
   const [p2pSession, setP2pSession] = useState<P2PRoomSession | null>(null);
   const [lobbyState, setLobbyState] = useState<LobbyState | null>(() =>
@@ -220,17 +225,18 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
           void session.sendScenario(scenario, peerId);
         } else {
           const curLobby = lobbyStateRef.current;
+          const currentName = displayNameRef.current || 'Player';
           if (curLobby?.phase === 'playing') {
             void session.sendIntent({
               type: 'RequestReconnectSyncIntent',
               controllerId: localControllerId,
-              displayName: displayName || 'Player',
+              displayName: currentName,
             });
           } else {
             void session.sendIntent({
               type: 'JoinLobbyIntent',
               controllerId: localControllerId,
-              displayName: displayName || 'Player',
+              displayName: currentName,
             });
           }
         }
@@ -388,7 +394,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
       void session.sendIntent({
         type: 'JoinLobbyIntent',
         controllerId: localControllerId,
-        displayName: displayName || 'Player',
+        displayName: displayNameRef.current || 'Player',
       });
     }
 
@@ -402,7 +408,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
       setP2pSession(null);
       void session.leave();
     };
-  }, [multiplayerRole, roomCode, localControllerId, displayName, scenario, transportFactory]);
+  }, [multiplayerRole, roomCode, localControllerId, scenario, transportFactory]);
 
   const handleClaimHero = (characterId: string | null) => {
     const session = sessionRef.current;
@@ -446,6 +452,35 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
       type: 'LobbySnapshot',
       lobby: finalizedLobby,
     });
+  };
+
+  const handleUpdateDisplayName = (rawName: string) => {
+    const clean = rawName.trim();
+    if (!clean) return;
+    displayNameRef.current = clean;
+    onUpdateDisplayName?.(clean);
+    const session = sessionRef.current;
+    if (!session) return;
+
+    if (multiplayerRole === 'host') {
+      const curLobby = lobbyStateRef.current;
+      if (!curLobby) return;
+      const nextLobby: LobbyState = {
+        ...curLobby,
+        players: curLobby.players.map((p) =>
+          p.controllerId === localControllerId ? { ...p, displayName: clean } : p
+        ),
+      };
+      lobbyStateRef.current = nextLobby;
+      setLobbyState(nextLobby);
+      void session.sendBroadcast({ type: 'LobbySnapshot', lobby: nextLobby });
+    } else {
+      void session.sendIntent({
+        type: 'JoinLobbyIntent',
+        controllerId: localControllerId,
+        displayName: clean,
+      });
+    }
   };
 
   const requestLandscape = async () => {
@@ -599,6 +634,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
               localControllerId={localControllerId}
               isHost={multiplayerRole === 'host'}
               onClaimHero={handleClaimHero}
+              onUpdateDisplayName={handleUpdateDisplayName}
               onStartMatch={handleStartMatch}
               onLeaveLobby={onExitToStudio}
               onLoadSaveFile={multiplayerRole === 'host' ? handleLoadSaveInLobby : undefined}

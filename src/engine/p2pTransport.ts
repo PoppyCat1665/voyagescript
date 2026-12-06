@@ -11,6 +11,7 @@ import type { CampaignResultsPayload, Character, Scenario } from '../types/scena
 export const TRYSTERO_APP_ID = 'voyagescript-p2p-v1';
 export const SCENARIO_CHUNK_SIZE = 16384;
 export const CONTROLLER_ID_STORAGE_KEY = 'voyagescript_controller_id';
+export const PLAYER_NAME_STORAGE_KEY = 'voyagescript_player_name';
 
 export type ScenarioChunkPacket = Extract<HostBroadcast, { type: 'ScenarioChunk' }>;
 
@@ -91,9 +92,43 @@ export function buildInviteUrl(roomCode: string, baseUrl?: string): string {
       ? window.location.href
       : 'https://localhost/';
   const url = new URL(baseUrl ?? fallbackBase);
+  url.searchParams.delete('role');
+  url.searchParams.delete('name');
   url.searchParams.set('mode', 'play');
   url.searchParams.set('room', normalizedCode);
   return url.toString();
+}
+
+export function getSavedPlayerName(storage?: StorageLike | null): string {
+  const targetStorage =
+    storage !== undefined
+      ? storage
+      : typeof localStorage !== 'undefined'
+        ? localStorage
+        : null;
+  if (!targetStorage) return '';
+  try {
+    return targetStorage.getItem(PLAYER_NAME_STORAGE_KEY)?.trim() ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function savePlayerName(name: string, storage?: StorageLike | null): void {
+  const trimmed = name.trim();
+  if (!trimmed) return;
+  const targetStorage =
+    storage !== undefined
+      ? storage
+      : typeof localStorage !== 'undefined'
+        ? localStorage
+        : null;
+  if (!targetStorage) return;
+  try {
+    targetStorage.setItem(PLAYER_NAME_STORAGE_KEY, trimmed);
+  } catch {
+    // Ignore storage write errors in restricted environments.
+  }
 }
 
 export function parseRoomCodeFromUrl(urlOrSearch?: string): string | null {

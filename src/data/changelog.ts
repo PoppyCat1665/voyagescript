@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev35';
+export const APP_VERSION = 'v2.10.0-dev36';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev36',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Fix P2P Invite Links & Add Saved Player Name / In-Lobby Rename',
+    highlights: [
+      'Fixed `buildInviteUrl()` in `p2pTransport.ts` to strip `role=host` and `name=` query params so invite links always join as a Peer instead of opening a separate 1-player Host room.',
+      'Added a pre-join "Join Co-op Room" name confirmation screen when opening an invite link, pre-filled from `localStorage` (`voyagescript_player_name`).',
+      'Added inline name editing in `MultiplayerLobby` (for both Host and Peers) without reconnecting the WebRTC session, and persisted player names across sessions.',
+    ],
+  },
   {
     version: 'v2.10.0-dev35',
     date: '2026-12-06',

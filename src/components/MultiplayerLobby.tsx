@@ -7,6 +7,7 @@ import {
   Crown,
   Lock,
   LogOut,
+  Pencil,
   Play,
   Shield,
   Sparkles,
@@ -29,6 +30,7 @@ export interface MultiplayerLobbyProps {
   localControllerId: string;
   isHost: boolean;
   onClaimHero: (characterId: string | null) => void;
+  onUpdateDisplayName?: (nextName: string) => void;
   onStartMatch: (
     lobbyState: LobbyState,
     claimedHeroes: Array<Character & { controllerId: string }>,
@@ -46,6 +48,7 @@ export function MultiplayerLobby({
   localControllerId,
   isHost,
   onClaimHero,
+  onUpdateDisplayName,
   onStartMatch,
   onLeaveLobby,
   onLoadSaveFile,
@@ -55,6 +58,8 @@ export function MultiplayerLobby({
 }: MultiplayerLobbyProps) {
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [expandedSkillsHeroId, setExpandedSkillsHeroId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState('');
   const vspInputRef = useRef<HTMLInputElement>(null);
   const isSaveLocked = Boolean(lobbyState.lockedSaveInfo);
 
@@ -291,12 +296,26 @@ export function MultiplayerLobby({
                       gap: 6,
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, minWidth: 0 }}>
                       {player.isHost && <Crown size={14} color="var(--gold)" />}
                       <span>
                         {player.displayName}
                         {isLocal ? ' (You)' : ''}
                       </span>
+                      {isLocal && onUpdateDisplayName && isLobbyPhase && !editingName && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          title="Change your display name"
+                          onClick={() => {
+                            setNameDraft(player.displayName);
+                            setEditingName(true);
+                          }}
+                          style={{ padding: '2px 5px', fontSize: '0.7rem', lineHeight: 1 }}
+                        >
+                          <Pencil size={11} />
+                        </button>
+                      )}
                     </div>
                     <span
                       className={`badge ${player.connected ? 'badge-emerald' : 'badge-crimson'}`}
@@ -305,6 +324,40 @@ export function MultiplayerLobby({
                       {player.connected ? 'Online' : 'Offline'}
                     </span>
                   </div>
+                  {isLocal && editingName && onUpdateDisplayName && (
+                    <form
+                      style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const clean = nameDraft.trim();
+                        if (clean) {
+                          onUpdateDisplayName(clean);
+                        }
+                        setEditingName(false);
+                      }}
+                    >
+                      <input
+                        type="text"
+                        className="input"
+                        value={nameDraft}
+                        onChange={(e) => setNameDraft(e.target.value)}
+                        maxLength={24}
+                        autoFocus
+                        style={{ flex: 1, minWidth: 0, padding: '3px 8px', fontSize: '0.78rem' }}
+                      />
+                      <button type="submit" className="btn btn-sm btn-primary" style={{ padding: '3px 8px', fontSize: '0.74rem' }}>
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        style={{ padding: '3px 7px', fontSize: '0.74rem' }}
+                        onClick={() => setEditingName(false)}
+                      >
+                        Cancel
+                      </button>
+                    </form>
+                  )}
                   <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
                     Hero: {claimedHero ? claimedHero.name : 'Unclaimed'}
                   </div>

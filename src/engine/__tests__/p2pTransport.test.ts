@@ -9,8 +9,10 @@ import {
   finalizeLobbyStart,
   generateRoomCode,
   getOrCreateControllerId,
+  getSavedPlayerName,
   markLobbyPeerDisconnected,
   parseRoomCodeFromUrl,
+  savePlayerName,
   splitScenarioIntoChunks,
   type P2PTransportAdapter,
   type P2PTransportFactory,
@@ -193,10 +195,33 @@ describe('p2pTransport helpers', () => {
     const invite = buildInviteUrl('ab12cd', 'https://example.github.io/voyagescript/');
     expect(invite).toBe('https://example.github.io/voyagescript/?mode=play&room=AB12CD');
 
+    const hostUrlInvite = buildInviteUrl(
+      'ab12cd',
+      'https://example.github.io/voyagescript/?mode=play&scenario=tcs-coop&room=OLD123&role=host&name=PoppyPC',
+    );
+    expect(hostUrlInvite).toBe(
+      'https://example.github.io/voyagescript/?mode=play&scenario=tcs-coop&room=AB12CD',
+    );
+    expect(hostUrlInvite).not.toContain('role=host');
+    expect(hostUrlInvite).not.toContain('name=');
+
     expect(parseRoomCodeFromUrl(invite)).toBe('AB12CD');
     expect(parseRoomCodeFromUrl('?mode=play&room=xyz789')).toBe('XYZ789');
     expect(parseRoomCodeFromUrl('mode=play')).toBeNull();
     expect(parseRoomCodeFromUrl('')).toBeNull();
+  });
+
+  it('saves and retrieves player display name in storage', () => {
+    const store = new Map<string, string>();
+    const mockStorage: StorageLike = {
+      getItem: (key) => store.get(key) ?? null,
+      setItem: (key, value) => {
+        store.set(key, value);
+      },
+    };
+    expect(getSavedPlayerName(mockStorage)).toBe('');
+    savePlayerName('  PoppyPad  ', mockStorage);
+    expect(getSavedPlayerName(mockStorage)).toBe('PoppyPad');
   });
 
   it('creates and persists controllerId in storage', () => {
