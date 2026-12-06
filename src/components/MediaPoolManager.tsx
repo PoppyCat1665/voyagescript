@@ -181,27 +181,46 @@ export const MediaPoolManager: React.FC<MediaPoolManagerProps> = ({
     onChange(mediaPool.map((m) => (m.id === id ? { ...m, name: nextName } : m)));
   };
 
-  const handleFileUpload = (files: FileList | null, targetKind: 'texture' | 'sfx' | 'music') => {
+  const handleFileUpload = async (files: FileList | null, targetKind: 'texture' | 'sfx' | 'music') => {
     if (!files || files.length === 0) return;
-    Array.from(files).forEach((file) => {
-      if (targetKind === 'texture' && !file.type.startsWith('image/')) return;
-      if ((targetKind === 'sfx' || targetKind === 'music') && !file.type.startsWith('audio/')) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result !== 'string') return;
-        const prefix = targetKind === 'texture' ? 'tex' : targetKind === 'sfx' ? 'sfx' : 'bgm';
-        const asset: MediaAsset = {
-          id: `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
-          name: file.name.replace(/\.[^.]+$/, ''),
-          kind: targetKind,
-          mimeType: file.type,
-          dataUrl: reader.result,
-          createdAt: new Date().toISOString(),
+    const isValid = (file: File) => {
+      if (targetKind === 'texture') {
+        return file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(file.name);
+      }
+      return file.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|flac|aac|webm)$/i.test(file.name);
+    };
+
+    const readOne = (file: File, index: number): Promise<MediaAsset | null> =>
+      new Promise((resolve) => {
+        if (!isValid(file)) {
+          resolve(null);
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result !== 'string') {
+            resolve(null);
+            return;
+          }
+          const prefix = targetKind === 'texture' ? 'tex' : targetKind === 'sfx' ? 'sfx' : 'bgm';
+          resolve({
+            id: `${prefix}_${Date.now().toString(36)}_${index}_${Math.random().toString(36).slice(2, 5)}`,
+            name: file.name.replace(/\.[^.]+$/, ''),
+            kind: targetKind,
+            mimeType: file.type || (targetKind === 'texture' ? 'image/png' : 'audio/mpeg'),
+            dataUrl: reader.result,
+            createdAt: new Date().toISOString(),
+          });
         };
-        onChange([...mediaPool, asset]);
-      };
-      reader.readAsDataURL(file);
-    });
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(file);
+      });
+
+    const results = await Promise.all(Array.from(files).map((f, i) => readOne(f, i)));
+    const added = results.filter((a): a is MediaAsset => a !== null);
+    if (added.length > 0) {
+      onChange([...mediaPool, ...added]);
+    }
   };
 
   const handleReplaceAudio = (files: FileList | null) => {
@@ -420,19 +439,19 @@ export const MediaPoolManager: React.FC<MediaPoolManagerProps> = ({
                   e.target.value = '';
                 }}
               />
-              <button type="button" className="btn btn-sm" onClick={() => texInputRef.current?.click()}>
-                <Upload size={12} /> + Texture
+              <button type="button" className="btn btn-sm" onClick={() => texInputRef.current?.click()} title="Upload one or more image textures">
+                <Upload size={12} /> + Textures
               </button>
-              <button type="button" className="btn btn-sm" onClick={() => sfxInputRef.current?.click()}>
+              <button type="button" className="btn btn-sm" onClick={() => sfxInputRef.current?.click()} title="Upload one or more SFX audio files">
                 <Volume2 size={12} color="var(--cyan)" /> + SFX
               </button>
-              <button type="button" className="btn btn-sm btn-primary" onClick={() => musicInputRef.current?.click()}>
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => musicInputRef.current?.click()} title="Upload one or more Music / BGM tracks">
                 <Music size={12} /> + Music
               </button>
             </div>
           </div>
           <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--muted)' }}>
-            Rename or edit textures anytime, upload SFX &amp; Music separately, and replace audio files without breaking references.
+            Select multiple files at once to batch upload Textures, SFX, or Music, rename/edit anytime, and replace audio files without breaking references.
           </p>
 
           <div>

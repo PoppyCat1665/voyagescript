@@ -45,6 +45,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v2.10.0-dev8 (2026-12-06)
+- **Batch Media Upload Fix**: Fixed multi-file upload in `MediaPoolManager` so batch-uploading multiple **Textures**, **SFX**, or **Music** files at once adds all selected files cleanly.
+
 ### v2.10.0-dev7 (2026-12-06)
 - **2D Particle Editor & Engine**: Added an object-pooled Canvas 2D particle engine (`src/engine/particleEngine.ts`), Studio **2D Particle Editor Modal** with a live mini grid preview, 5 starter presets, and Motion/Visuals/Color tabs saved in `.vss` `particles.json` (with lightweight runtime emitter/hazard state in `.vsp`), plus emitter pickers on Map Props, Custom Tiles, and Skills.
 - **Lobby `.vsp` Savepoint Matching & Lock**: Added `worldChecksum` validation for `.vsp` savepoints in the Multiplayer Lobby, a *"Savepoint Loaded — Heroes & Loadouts Locked"* mode that auto-maps joining P2P peers to saved hero slots, and an **Unload Savepoint** option for fresh runs.

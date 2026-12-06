@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev7';
+export const APP_VERSION = 'v2.10.0-dev8';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev8',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Batch Upload Fix for Textures, SFX & Music',
+    highlights: [
+      'Media Pool Batch Upload: Fixed multi-file upload in MediaPoolManager so selecting multiple Textures, SFX, or Music files at once reads and adds every file in the batch instead of overwriting earlier files.',
+    ],
+  },
   {
     version: 'v2.10.0-dev7',
     date: '2026-12-06',
