@@ -367,6 +367,9 @@ export function blocksToScript(blocks: EffectBlock[], indent = 0): string {
       case 'log':
         lines.push(`${pad}log("${b.message.replace(/"/g, '\\"')}")`);
         break;
+      case 'teach_skill':
+        lines.push(`${pad}teach_skill("${b.skill.name.replace(/"/g, '\\"')}", ${formatScope(b.scope)})`);
+        break;
       case 'repeat':
         lines.push(`${pad}for _ in range(${b.times}):`);
         if (b.children.length > 0) {

@@ -626,6 +626,26 @@ export function executeEffectBlocks(
           }
           break;
         }
+        case 'teach_skill': {
+          const targets = resolveTargets(block.scope, actor, target, allList, rng, savedTargets);
+          for (const t of targets) {
+            if (t.kind !== 'character') continue;
+            if (block.allowedHeroIds && block.allowedHeroIds.length > 0 && !block.allowedHeroIds.includes(t.sourceId)) {
+              logs.push(`${t.name} cannot learn "${block.skill.name}" (incompatible hero).`);
+              continue;
+            }
+            const alreadyKnown = t.skills.some(
+              (s) => s.id === block.skill.id || s.name.toLowerCase() === block.skill.name.toLowerCase()
+            );
+            if (alreadyKnown) {
+              logs.push(`${t.name} already knows "${block.skill.name}".`);
+              continue;
+            }
+            t.skills = [...t.skills, JSON.parse(JSON.stringify(block.skill))];
+            logs.push(`${t.name} learned "${block.skill.name}"!`);
+          }
+          break;
+        }
         case 'revive': {
           const allUnits = Array.from(stateMap.values());
           let fallen: CombatantState[] = [];

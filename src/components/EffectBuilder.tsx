@@ -294,6 +294,22 @@ function makeDefaultBlock(type: EffectBlock['type'], variableDefs: VariableDef[]
       return { id: nextBlockId('cur'), type: 'cure', varName: 'Burn', scope: 'all_heroes' };
     case 'revive':
       return { id: nextBlockId('rev'), type: 'revive', hp: 15, scope: 'all_heroes' };
+    case 'teach_skill':
+      return {
+        id: nextBlockId('tsk'),
+        type: 'teach_skill',
+        scope: 'self',
+        skill: {
+          id: `sk_${Date.now().toString(36)}`,
+          name: 'Secret Technique',
+          description: 'Learned during adventure.',
+          target: 'single_monster',
+          attackType: 'melee',
+          spCost: 5,
+          manaCost: 0,
+          blocks: [{ id: nextBlockId('dmg'), type: 'damage', min: 10, max: 14, scope: 'target' }],
+        },
+      };
     case 'coin_flip':
       return {
         id: nextBlockId('coin'),
@@ -412,6 +428,7 @@ const AddBlockSelect: React.FC<{
       <option value="heal_mana">Heal Mana</option>
       <option value="item_mod">Item (give / take)</option>
       <option value="gold_mod">Gold (give / take)</option>
+      <option value="teach_skill">Teach Skill (Hero)</option>
     </optgroup>
     <optgroup label="Control Flow &amp; Luck">
       <option value="if">If / Elif / Else</option>
@@ -1076,6 +1093,47 @@ const BlockListEditor: React.FC<BlockListEditorProps> = ({ blocks, onChange, dep
                     <ScopeOptions prefix="on" targetVars={targetVars} />
                   </select>
                 </>
+              )}
+              {block.type === 'teach_skill' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: '100%' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                    <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#e9d5ff' }}>Teach Skill</span>
+                    <input
+                      style={{ flex: '1 1 130px' }}
+                      value={block.skill.name}
+                      onChange={(e) =>
+                        updateAt(idx, { ...block, skill: { ...block.skill, name: e.target.value } })
+                      }
+                      placeholder="Skill name"
+                    />
+                    <select
+                      value={block.skill.target}
+                      onChange={(e) =>
+                        updateAt(idx, { ...block, skill: { ...block.skill, target: e.target.value as any } })
+                      }
+                    >
+                      <option value="single_monster">Single Monster</option>
+                      <option value="all_monsters">All Monsters</option>
+                      <option value="self">Self</option>
+                      <option value="single_hero">Single Hero</option>
+                      <option value="all_heroes">All Heroes</option>
+                    </select>
+                    <select
+                      value={block.scope}
+                      onChange={(e) => updateAt(idx, { ...block, scope: e.target.value as TargetScope })}
+                    >
+                      <ScopeOptions prefix="to" targetVars={targetVars} />
+                    </select>
+                  </div>
+                  <EffectBuilder
+                    blocks={block.skill.blocks}
+                    onChange={(blocks) =>
+                      updateAt(idx, { ...block, skill: { ...block.skill, blocks } })
+                    }
+                    variableDefs={variableDefs}
+                    title={`Taught Skill Effects (${block.skill.name})`}
+                  />
+                </div>
               )}
 
               {block.type === 'coin_flip' && (

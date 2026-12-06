@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { Coins, Lock, PackageOpen, Plus, Sparkles, Trash2, Unlock } from 'lucide-react';
-import type { AwardedItem, Chest, ItemRarity, ItemType, LootItem, SessionLogEntry } from '../types/scenario';
+import type { AwardedItem, Character, Chest, ItemRarity, ItemType, LootItem, SessionLogEntry, Skill, SkillAttackType, SkillTarget } from '../types/scenario';
 import { openChest } from '../engine/loot';
 import { rollDice } from '../engine/dice';
 import { EffectBuilder } from './EffectBuilder';
+import { nextBlockId } from '../engine/scriptCodec';
 
 interface ChestManagerProps {
   chests: Chest[];
+  characters?: Character[];
   partyGold: number;
   inventory: AwardedItem[];
   onChangeChests: (chests: Chest[]) => void;
@@ -28,8 +30,22 @@ function makeBlankItem(): LootItem {
   };
 }
 
+function makeDefaultScrollSkill(): Skill {
+  return {
+    id: `sk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+    name: 'Arcane Surge',
+    description: 'Learned from a Skill Scroll.',
+    target: 'single_monster',
+    attackType: 'magic',
+    spCost: 0,
+    manaCost: 10,
+    blocks: [{ id: nextBlockId('dmg'), type: 'damage', min: 10, max: 16, scope: 'target' }],
+  };
+}
+
 export const ChestManager: React.FC<ChestManagerProps> = ({
   chests,
+  characters = [],
   partyGold,
   inventory,
   onChangeChests,
@@ -255,9 +271,20 @@ export const ChestManager: React.FC<ChestManagerProps> = ({
                       />
                       <select
                         value={item.type}
-                        onChange={(e) => updateItem({ ...item, type: e.target.value as ItemType })}
+                        onChange={(e) => {
+                          const nextType = e.target.value as ItemType;
+                          updateItem({
+                            ...item,
+                            type: nextType,
+                            teachesSkill:
+                              nextType === 'scroll'
+                                ? item.teachesSkill ?? makeDefaultScrollSkill()
+                                : item.teachesSkill,
+                          });
+                        }}
                       >
                         <option value="consumable">Consumable</option>
+                        <option value="scroll">Skill Scroll</option>
                         <option value="weapon">Weapon</option>
                         <option value="armor">Armor</option>
                         <option value="treasure">Treasure</option>
@@ -339,11 +366,155 @@ export const ChestManager: React.FC<ChestManagerProps> = ({
                     placeholder="Item description..."
                   />
 
-                  <EffectBuilder
-                    blocks={item.useBlocks ?? []}
-                    onChange={(useBlocks) => updateItem({ ...item, useBlocks })}
-                    title="Item Use Effect (Optional Visual / Scripted Logic)"
-                  />
+                  {item.type === 'scroll' && (() => {
+                    const sk = item.teachesSkill ?? makeDefaultScrollSkill();
+                    const updateScrollSkill = (nextSk: Skill) =>
+                      updateItem({ ...item, teachesSkill: nextSk });
+                    const allHeroSkills = characters.flatMap((ch) =>
+                      ch.skills.map((s) => ({ heroName: ch.name, skill: s }))
+                    );
+                    const allowed = item.allowedHeroIds ?? [];
+                    return (
+                      <div
+                        style={{
+                          marginTop: 10,
+                          padding: 10,
+                          borderRadius: 8,
+                          background: 'rgba(168, 85, 247, 0.08)',
+                          border: '1px solid rgba(168, 85, 247, 0.4)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 8,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                          <strong style={{ fontSize: '0.82rem', color: '#e9d5ff' }}>
+                            Skill Scroll — Teaches Skill
+                          </strong>
+                          {allHeroSkills.length > 0 && (
+                            <select
+                              value=""
+                              onChange={(e) => {
+                                const picked = allHeroSkills.find((x) => x.skill.id === e.target.value);
+                                if (picked) {
+                                  updateScrollSkill(JSON.parse(JSON.stringify(picked.skill)));
+                                }
+                              }}
+                              style={{ fontSize: '0.76rem' }}
+                            >
+                              <option value="">Copy from Hero Skill...</option>
+                              {allHeroSkills.map((x) => (
+                                <option key={`${x.heroName}_${x.skill.id}`} value={x.skill.id}>
+                                  {x.heroName}: {x.skill.name}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </div>
+
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          <input
+                            style={{ flex: '1 1 150px', fontWeight: 600 }}
+                            value={sk.name}
+                            onChange={(e) => updateScrollSkill({ ...sk, name: e.target.value })}
+                            placeholder="Taught Skill Name"
+                          />
+                          <select
+                            value={sk.target}
+                            onChange={(e) => updateScrollSkill({ ...sk, target: e.target.value as SkillTarget })}
+                          >
+                            <option value="single_monster">Single Monster</option>
+                            <option value="random_monster">Random Monster</option>
+                            <option value="all_monsters">All Monsters</option>
+                            <option value="self">Self</option>
+                            <option value="single_hero">Single Hero</option>
+                            <option value="random_hero">Random Hero</option>
+                            <option value="all_heroes">All Heroes</option>
+                            <option value="random_all">Random Any</option>
+                          </select>
+                          <select
+                            value={sk.attackType ?? 'magic'}
+                            onChange={(e) => updateScrollSkill({ ...sk, attackType: e.target.value as SkillAttackType })}
+                          >
+                            <option value="melee">Melee</option>
+                            <option value="ranged">Ranged</option>
+                            <option value="magic">Magic</option>
+                            <option value="support">Support</option>
+                          </select>
+                          <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.74rem', color: 'var(--muted)' }}>
+                            SP:
+                            <input
+                              type="number"
+                              min={0}
+                              style={{ width: 52 }}
+                              value={sk.spCost ?? 0}
+                              onChange={(e) => updateScrollSkill({ ...sk, spCost: Math.max(0, Number(e.target.value)) })}
+                            />
+                          </label>
+                          <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.74rem', color: 'var(--muted)' }}>
+                            MP:
+                            <input
+                              type="number"
+                              min={0}
+                              style={{ width: 52 }}
+                              value={sk.manaCost ?? 0}
+                              onChange={(e) => updateScrollSkill({ ...sk, manaCost: Math.max(0, Number(e.target.value)) })}
+                            />
+                          </label>
+                        </div>
+
+                        <input
+                          style={{ width: '100%' }}
+                          value={sk.description}
+                          onChange={(e) => updateScrollSkill({ ...sk, description: e.target.value })}
+                          placeholder="Skill description..."
+                        />
+
+                        {characters.length > 0 && (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                            <span style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
+                              Hero Restriction ({allowed.length === 0 ? 'Any Hero' : `${allowed.length} selected`}):
+                            </span>
+                            {characters.map((ch) => {
+                              const checked = allowed.includes(ch.id);
+                              return (
+                                <label key={ch.id} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.76rem', cursor: 'pointer' }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={(e) => {
+                                      const next = e.target.checked
+                                        ? [...allowed, ch.id]
+                                        : allowed.filter((id) => id !== ch.id);
+                                      updateItem({
+                                        ...item,
+                                        allowedHeroIds: next.length > 0 ? next : undefined,
+                                      });
+                                    }}
+                                  />
+                                  <span>{ch.name}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        <EffectBuilder
+                          blocks={sk.blocks}
+                          onChange={(blocks) => updateScrollSkill({ ...sk, blocks })}
+                          title={`Taught Skill Effects (${sk.name})`}
+                        />
+                      </div>
+                    );
+                  })()}
+
+                  {item.type !== 'scroll' && (
+                    <EffectBuilder
+                      blocks={item.useBlocks ?? []}
+                      onChange={(useBlocks) => updateItem({ ...item, useBlocks })}
+                      title="Item Use Effect (Optional Visual / Scripted Logic)"
+                    />
+                  )}
                 </div>
               );
             })}

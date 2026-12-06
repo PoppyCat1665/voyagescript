@@ -999,6 +999,7 @@ export function App() {
           {tab === 'chests' && (
             <ChestManager
               chests={scenario.chests}
+              characters={scenario.characters}
               partyGold={partyGold}
               inventory={inventory}
               onChangeChests={(chests) => setScenario((s) => ({ ...s, chests }))}

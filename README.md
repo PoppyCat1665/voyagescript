@@ -45,6 +45,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v2.10.0-dev9 (2026-12-06)
+- **Skill Scrolls & `teach_skill` Script Block**: Added **Skill Scroll** items (`LootItem.teachesSkill` + `allowedHeroIds`) in `ChestManager` and Party Bag (`Learn` button with hero compatibility & duplicate checks) plus a `teach_skill` `EffectBlock` in `EffectBuilder` / `scriptRunner` to teach new skills to specific heroes mid-adventure.
+
 ### v2.10.0-dev8 (2026-12-06)
 - **Batch Media Upload Fix**: Fixed multi-file upload in `MediaPoolManager` so batch-uploading multiple **Textures**, **SFX**, or **Music** files at once adds all selected files cleanly.
 

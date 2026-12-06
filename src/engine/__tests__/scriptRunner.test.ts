@@ -193,4 +193,40 @@ describe('scriptRunner', () => {
     expect(updatedActor.localVars?.Charge.value).toBe(1);
     expect(updatedEnemy.localVars?.Marked.value).toBe(1);
   });
+
+  it('teaches a skill to compatible heroes via teach_skill and prevents duplicates', () => {
+    const hero2: CombatantState = {
+      ...actor,
+      instanceId: 'a2',
+      sourceId: 'src_lyra',
+      name: 'Lyra',
+      skills: [],
+    };
+    const blocks: EffectBlock[] = [
+      {
+        id: 'tsk1',
+        type: 'teach_skill',
+        scope: 'all_heroes',
+        allowedHeroIds: ['src_lyra'],
+        skill: {
+          id: 'sk_meteor',
+          name: 'Meteor Strike',
+          description: 'Calls down a meteor.',
+          target: 'single_monster',
+          blocks: [{ id: 'd_m', type: 'damage', min: 18, max: 18, scope: 'target' }],
+        },
+      },
+    ];
+
+    const res1 = executeEffectBlocks(blocks, 'a1', 'e1', [actor, hero2, enemy]);
+    const updatedActor1 = res1.updatedCombatants.find((c) => c.instanceId === 'a1')!;
+    const updatedHero2 = res1.updatedCombatants.find((c) => c.instanceId === 'a2')!;
+    expect(updatedActor1.skills.some((s) => s.id === 'sk_meteor')).toBe(false);
+    expect(updatedHero2.skills.some((s) => s.id === 'sk_meteor')).toBe(true);
+
+    // Running again should not duplicate the skill
+    const res2 = executeEffectBlocks(blocks, 'a1', 'e1', res1.updatedCombatants);
+    const updatedHero2Again = res2.updatedCombatants.find((c) => c.instanceId === 'a2')!;
+    expect(updatedHero2Again.skills.filter((s) => s.id === 'sk_meteor').length).toBe(1);
+  });
 });

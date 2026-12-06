@@ -335,6 +335,7 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   );
   const [pendingBagItem, setPendingBagItem] = useState<AwardedItem | null>(null);
   const [pendingEquipItem, setPendingEquipItem] = useState<AwardedItem | null>(null);
+  const [pendingScrollItem, setPendingScrollItem] = useState<AwardedItem | null>(null);
   const [pendingTargetAction, setPendingTargetAction] = useState<
     | { kind: 'skill'; skill: Skill; targetSide: 'enemy' | 'ally' }
     | { kind: 'item'; awarded: AwardedItem; targetSide: 'enemy' | 'ally' }
@@ -2215,6 +2216,46 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       category: 'item_use',
       title: `Equipped ${item.name}`,
       details: [`${targetHero.name} equipped ${item.name} (${statMsg})`],
+    });
+  };
+
+  const learnScrollForHero = (awarded: AwardedItem, heroInstanceId: string) => {
+    const item = awarded.item;
+    const sk = item.teachesSkill;
+    if (!sk) return;
+    setPendingScrollItem(null);
+    const targetHero = heroes.find((h) => h.instanceId === heroInstanceId);
+    if (!targetHero) return;
+
+    if (item.allowedHeroIds && item.allowedHeroIds.length > 0 && !item.allowedHeroIds.includes(targetHero.sourceId)) {
+      setBanner(`${targetHero.name} cannot learn "${sk.name}" from ${item.name}.`);
+      return;
+    }
+    const alreadyKnown = targetHero.skills.some(
+      (s) => s.id === sk.id || s.name.toLowerCase() === sk.name.toLowerCase()
+    );
+    if (alreadyKnown) {
+      setBanner(`${targetHero.name} already knows "${sk.name}"!`);
+      return;
+    }
+
+    const clonedSkill: Skill = JSON.parse(JSON.stringify(sk));
+    const applySkill = (list: CombatantState[]) =>
+      list.map((c) =>
+        c.sourceId === targetHero.sourceId
+          ? { ...c, skills: [...c.skills, clonedSkill] }
+          : c
+      );
+    setHeroes(applySkill);
+    if (combatants.length > 0) setCombatants(applySkill);
+
+    onConsumeItem(item.id);
+    audioEngine.playSound('sfx_magic', scenario.mediaPool ?? []);
+    setBanner(`${targetHero.name} learned "${sk.name}"!`);
+    onLog({
+      category: 'item_use',
+      title: `Learned Skill: ${sk.name}`,
+      details: [`${targetHero.name} used ${item.name} and learned "${sk.name}"!`],
     });
   };
 
@@ -5246,11 +5287,56 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     </div>
                   </div>
                 )}
+                {pendingScrollItem && pendingScrollItem.item.teachesSkill && (
+                  <div
+                    style={{
+                      padding: 8,
+                      borderRadius: 6,
+                      background: 'rgba(168, 85, 247, 0.14)',
+                      border: '1px solid var(--purple)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 6,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#e9d5ff' }}>
+                        Learn &quot;{pendingScrollItem.item.teachesSkill.name}&quot; on:
+                      </span>
+                      <button type="button" className="btn btn-sm" onClick={() => setPendingScrollItem(null)}>
+                        Cancel
+                      </button>
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                      {heroes.map((h) => {
+                        const allowed = pendingScrollItem.item.allowedHeroIds;
+                        const compatible = !allowed || allowed.length === 0 || allowed.includes(h.sourceId);
+                        const sk = pendingScrollItem.item.teachesSkill!;
+                        const known = h.skills.some(
+                          (s) => s.id === sk.id || s.name.toLowerCase() === sk.name.toLowerCase()
+                        );
+                        return (
+                          <button
+                            key={h.instanceId}
+                            type="button"
+                            className="btn btn-sm btn-primary"
+                            disabled={!compatible || known}
+                            onClick={() => learnScrollForHero(pendingScrollItem, h.instanceId)}
+                          >
+                            {h.name}
+                            {!compatible ? ' (Incompatible)' : known ? ' (Already Known)' : ''}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
                 {inventory.length === 0 ? (
                   <span style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>No items collected yet.</span>
                 ) : (
                   inventory.map((entry) => {
                     const isGear = entry.item.type === 'weapon' || entry.item.type === 'armor';
+                    const isScroll = entry.item.type === 'scroll' || Boolean(entry.item.teachesSkill);
                     return (
                       <div
                         key={entry.item.id}
@@ -5277,12 +5363,21 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                                 +{entry.item.acBonus ?? 2} AC
                               </span>
                             )}
+                            {isScroll && entry.item.teachesSkill && (
+                              <span className="badge badge-purple" style={{ marginLeft: 6, fontSize: '0.65rem' }}>
+                                Teaches: {entry.item.teachesSkill.name}
+                              </span>
+                            )}
                           </div>
                           <div style={{ fontSize: '0.7rem', color: 'var(--muted)' }}>{entry.item.description}</div>
                         </div>
                         {isGear ? (
                           <button type="button" className="btn btn-sm btn-primary" onClick={() => setPendingEquipItem(entry)}>
                             Equip
+                          </button>
+                        ) : isScroll && entry.item.teachesSkill ? (
+                          <button type="button" className="btn btn-sm btn-primary" onClick={() => setPendingScrollItem(entry)}>
+                            Learn
                           </button>
                         ) : (
                           <button type="button" className="btn btn-sm btn-primary" onClick={() => handleUseItem(entry)}>

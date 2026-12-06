@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev8';
+export const APP_VERSION = 'v2.10.0-dev9';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev9',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Skill Scrolls & teach_skill Script Block',
+    highlights: [
+      'Skill Scrolls (LootItem): Added a Skill Scroll item type in Chests & Loot with an inline skill editor (plus "Copy from Hero Skill"), optional hero restrictions (allowedHeroIds), duplicate-learning prevention, and a "Learn" button in the Party Bag.',
+      'teach_skill EffectBlock: Added a Teach Skill script block in EffectBuilder & scriptRunner so Events, Dialogs, and Quests can grant new skills to specific heroes mid-adventure (persisted in .vsp saves).',
+    ],
+  },
   {
     version: 'v2.10.0-dev8',
     date: '2026-12-06',

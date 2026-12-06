@@ -321,7 +321,14 @@ export type EffectBlock =
       elseBlocks: EffectBlock[];
     }
   | { id: string; type: 'play_sound'; soundId: string; volume?: number }
-  | { id: string; type: 'log'; message: string };
+  | { id: string; type: 'log'; message: string }
+  | {
+      id: string;
+      type: 'teach_skill';
+      skill: Skill;
+      scope: TargetScope;
+      allowedHeroIds?: string[];
+    };
 
 export type SkillAttackType = 'melee' | 'ranged' | 'magic' | 'support';
 
@@ -392,7 +399,7 @@ export interface Enemy {
   onCombatEnd?: EffectBlock[];
 }
 
-export type ItemType = 'weapon' | 'armor' | 'consumable' | 'treasure' | 'quest';
+export type ItemType = 'weapon' | 'armor' | 'consumable' | 'scroll' | 'treasure' | 'quest';
 export type ItemRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
 
 export interface LootItem {
@@ -407,6 +414,8 @@ export interface LootItem {
   atkBonus?: number;
   acBonus?: number;
   useBlocks?: EffectBlock[];
+  teachesSkill?: Skill;
+  allowedHeroIds?: string[];
 }
 
 export interface Chest {
