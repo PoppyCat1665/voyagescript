@@ -138,6 +138,25 @@ export function buildTcsCoopScenario(base?: Partial<Scenario>): Scenario {
       version: '1.0.2',
       summary:
         '2-Player Co-op edition of TCS! Team up as Breach Vanguard (Attacker) & Threshold Medic (Support) across all 5 pocket-dimension breaches.',
+      changelog: [
+        {
+          version: '1.0.2',
+          date: '2026-12-06',
+          title: 'Unique & Progressively Longer Portal Layouts',
+          changes: [
+            'Updated Portals 2–5 to the new unique, progressively longer floorplans (56×32 up to 80×44) while keeping Basement (44×30) unchanged.',
+            'Synced boss-clear spawn zone cleanup across all 5 portals.',
+          ],
+        },
+        {
+          version: '1.0.0',
+          date: '2026-12-06',
+          title: 'Initial Co-op Squad Release',
+          changes: [
+            'Released 2-Player Co-op Squad edition featuring Breach Vanguard (Attacker) and Threshold Medic (Support).',
+          ],
+        },
+      ],
     },
     characters: [HERO_VANGUARD, HERO_SUPPORT],
     maps,

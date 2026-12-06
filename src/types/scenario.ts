@@ -513,12 +513,20 @@ export interface SceneNode {
   choices: SceneChoice[];
 }
 
+export interface ScenarioChangelogEntry {
+  version: string;
+  date: string;
+  title?: string;
+  changes: string[];
+}
+
 export interface ScenarioMeta {
   id: string;
   name: string;
   author: string;
   version: string;
   summary: string;
+  changelog?: ScenarioChangelogEntry[];
 }
 
 export interface ScenarioRules {

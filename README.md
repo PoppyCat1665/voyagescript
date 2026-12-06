@@ -50,6 +50,16 @@ npm run build    # TypeScript check + production build
 npm test         # Run Vitest suite
 ```
 
+### Versioning Guide (App & Scenarios)
+- **App Version** (`vMajor.Minor.Patch` or `vMajor.Minor.Patch-devN`):
+  1. Update `"version"` in `package.json`.
+  2. Update `APP_VERSION` and prepend an entry to `CHANGELOG` in `src/data/changelog.ts`.
+  3. Add the matching release notes under `## Changelog` below.
+- **Scenario Versions** (always bump on every scenario/campaign change):
+  1. **TCS Solo & Co-op** (`src/data/tcs/index.ts`): Bump `meta.version` and prepend a `ScenarioChangelogEntry` to `meta.changelog` for **both** `scn_tcs_field_trainee` (Solo) and `scn_tcs_coop_squad` (Co-op).
+  2. **Veridian Campaign** (`src/data/veridianCampaign.ts`): Bump `meta.version` (and optional `meta.changelog`).
+  3. **Custom Scenarios**: Edit the **Version** field in Studio → **World Settings** (`src/components/WorldEditor.tsx`). Tapping any scenario's `vX.Y.Z` badge in the Lobby opens its Scenario Changelog.
+
 ---
 
 ## Changelog

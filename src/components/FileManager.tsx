@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   BookOpen,
   CopyPlus,
@@ -12,6 +12,7 @@ import {
   Upload,
   Users,
   Wrench,
+  X,
 } from 'lucide-react';
 import type { Scenario } from '../types/scenario';
 import { APP_VERSION } from '../data/changelog';
@@ -56,6 +57,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
   const zipRef = useRef<HTMLInputElement>(null);
   const folderRef = useRef<HTMLInputElement>(null);
   const vspRef = useRef<HTMLInputElement>(null);
+  const [changelogScenario, setChangelogScenario] = useState<Scenario | null>(null);
 
   return (
     <div style={{ maxWidth: 1080, margin: '0 auto', padding: '14px 12px', display: 'flex', flexDirection: 'column', gap: 14, width: '100%', boxSizing: 'border-box' }}>
@@ -213,7 +215,15 @@ export const FileManager: React.FC<FileManagerProps> = ({
                       <h3 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--gold)' }}>{scn.meta.name}</h3>
                       <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
                         <span className="badge badge-gold">Official</span>
-                        <span className="badge">v{scn.meta.version}</span>
+                        <button
+                          type="button"
+                          className="badge"
+                          onClick={() => setChangelogScenario(scn)}
+                          title="View scenario changelog"
+                          style={{ cursor: 'pointer', border: '1px solid var(--border)' }}
+                        >
+                          v{scn.meta.version}
+                        </button>
                       </div>
                     </div>
                     <div style={{ fontSize: '0.76rem', color: 'var(--muted)', marginTop: 2 }}>
@@ -303,7 +313,15 @@ export const FileManager: React.FC<FileManagerProps> = ({
                       <div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                           <h3 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--gold)' }}>{scn.meta.name}</h3>
-                          <span className="badge">v{scn.meta.version}</span>
+                          <button
+                            type="button"
+                            className="badge"
+                            onClick={() => setChangelogScenario(scn)}
+                            title="View scenario changelog"
+                            style={{ cursor: 'pointer', border: '1px solid var(--border)', flexShrink: 0 }}
+                          >
+                            v{scn.meta.version}
+                          </button>
                         </div>
                         <div style={{ fontSize: '0.76rem', color: 'var(--muted)', marginTop: 2 }}>
                           by {scn.meta.author}
@@ -356,6 +374,64 @@ export const FileManager: React.FC<FileManagerProps> = ({
           </div>
         );
       })()}
+
+      {changelogScenario && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.75)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 90,
+            padding: 20,
+          }}
+          onClick={() => setChangelogScenario(null)}
+        >
+          <div
+            className="card"
+            style={{ maxWidth: 560, width: '100%', maxHeight: '82vh', overflowY: 'auto', borderColor: 'var(--gold)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <History size={18} color="var(--gold)" />
+                <h3 style={{ margin: 0 }}>{changelogScenario.meta.name}</h3>
+                <span className="badge badge-gold">v{changelogScenario.meta.version}</span>
+              </div>
+              <button type="button" className="btn btn-sm" onClick={() => setChangelogScenario(null)}>
+                <X size={14} /> Close
+              </button>
+            </div>
+
+            {changelogScenario.meta.changelog && changelogScenario.meta.changelog.length > 0 ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {changelogScenario.meta.changelog.map((entry) => (
+                  <div key={`${entry.version}-${entry.date}`} className="card" style={{ background: 'var(--surface-2)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 8, flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span className="badge badge-cyan">v{entry.version}</span>
+                        {entry.title && <strong>{entry.title}</strong>}
+                      </div>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>{entry.date}</span>
+                    </div>
+                    <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.83rem', color: '#d0d7de' }}>
+                      {entry.changes.map((c, idx) => (
+                        <li key={idx} style={{ marginBottom: 4 }}>{c}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="card" style={{ background: 'var(--surface-2)', color: 'var(--muted)', fontSize: '0.85rem' }}>
+                Current version: <strong style={{ color: 'var(--text)' }}>v{changelogScenario.meta.version}</strong>. No scenario changelog entries recorded yet.
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
