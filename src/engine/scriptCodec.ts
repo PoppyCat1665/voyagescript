@@ -1074,8 +1074,8 @@ export function formatEffectBlockTree(blocks: EffectBlock[]): SkillBlockLine[] {
           break;
         case 'var_apply': {
           if (b.dictValues) {
-            const parts = Object.entries(b.dictValues).map(([k, v]) => `${k}: ${v}`).join(', ');
-            push(depth, '🔥', `Apply ${b.varName} (${parts}) to ${fmtScopeLabel(b.targetScope)}`);
+            const parts = Object.entries(b.dictValues).map(([k, v]) => `${k}: ${b.op === 'add' ? `+${v}` : v}`).join(', ');
+            push(depth, '🔥', `${b.op === 'set' ? 'Set' : 'Add'} ${b.varName} (${parts}) on ${fmtScopeLabel(b.targetScope)}`);
           } else {
             push(depth, '🏷️', `${b.op === 'set' ? 'Set' : 'Add'} ${b.varName} (${b.amount ?? 0}) on ${fmtScopeLabel(b.targetScope)}`);
           }

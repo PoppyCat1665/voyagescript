@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev28';
+export const APP_VERSION = 'v2.10.0-dev29';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev29',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Remove Luck Strike Button & Clarify Additive Burn/Bleed Labels',
+    highlights: [
+      'Removed the standalone `Luck Strike` button from the combat action bar in `PlayAdventure.tsx`.',
+      'Updated `formatEffectBlockTree` (`scriptCodec.ts`) to clearly label additive status effects (e.g. `Add Burn (dmg: +2, count: +2)`) vs `Set`, matching the engine’s additive stacking behavior.',
+    ],
+  },
   {
     version: 'v2.10.0-dev28',
     date: '2026-12-06',

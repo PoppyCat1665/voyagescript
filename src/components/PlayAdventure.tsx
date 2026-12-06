@@ -5600,59 +5600,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     }
   };
 
-  const handleLuckStrike = () => {
-    if (!activeActor || activeActor.kind !== 'character') return;
-    if (!isLocalPlayersTurn) {
-      setBanner(`Waiting for ${activeActor.name}'s player...`);
-      return;
-    }
-    if (multiplayerRole === 'peer') {
-      const firstSkill = activeActor.skills[0];
-      if (firstSkill && p2pSession && localEncounterId) {
-        void p2pSession.sendIntent({
-          type: 'CombatActionIntent',
-          controllerId: localControllerId,
-          encounterId: localEncounterId,
-          actorInstanceId: activeActor.instanceId,
-          action: { kind: 'skill', skillId: firstSkill.id, targetInstanceId: selectedTargetId || undefined },
-        });
-      }
-      return;
-    }
-    const target =
-      combatants.find((c) => c.instanceId === selectedTargetId && c.currentHp > 0) ??
-      livingEnemies[0];
-    if (!target) return;
-
-    const roll = rollDice(20, 1, 0, 'normal', 11);
-    const dmg = roll.success ? randomInt(10, 16) : randomInt(3, 5);
-    if (activeActor.kind === 'character') {
-      const ht = ensureHeroTelemetry(runTelemetryRef.current, activeActor);
-      ht.damageDealt += dmg;
-      runTelemetryRef.current.damageDealt += dmg;
-    }
-    const updated = combatants.map((c) => {
-      if (c.instanceId !== target.instanceId) return c;
-      let rem = dmg;
-      const abs = Math.min(c.shield, rem);
-      rem -= abs;
-      return { ...c, shield: c.shield - abs, currentHp: Math.max(0, c.currentHp - rem) };
-    });
-    onLog({
-      category: 'dice_luck',
-      title: `${activeActor.name} Luck Strike (d20 vs DC 11)`,
-      details: [`Rolled ${roll.total} -> ${roll.success ? 'CRITICAL HIT!' : 'GRAZE'} (${dmg} DMG to ${target.name})`],
-    });
-    triggerAnimatedCheck(
-      'dice',
-      'Critical Luck Strike',
-      String(roll.total),
-      `${roll.success ? 'CRITICAL HIT!' : 'GRAZE!'} Dealt ${dmg} DMG to ${target.name}`,
-      Boolean(roll.success),
-      () => runLifecycleAndAdvance(activeActor, updated, globalVars)
-    );
-  };
-
   const activeCombatPlacement = localEncounter?.placementId
     ? activeMap?.placements.find((p) => p.id === localEncounter.placementId)
     : undefined;
@@ -8174,9 +8121,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       onClick={() => setBattleSubMenu('skills')}
                     >
                       <Swords size={12} /> Skills
-                    </button>
-                    <button type="button" className="btn btn-sm" onClick={handleLuckStrike}>
-                      <Trophy size={12} /> Luck Strike
                     </button>
                     <button
                       type="button"
