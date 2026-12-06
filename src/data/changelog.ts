@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev30';
+export const APP_VERSION = 'v2.10.0-dev31';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev31',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Show All 3 Bars (HP, SP, MP) in Bag Use-on-Hero Picker',
+    highlights: [
+      'Updated the `Use on Hero` consumable picker in `PartyMenuModal.tsx` to display HP, SP (with signed `minSp` scaling via `computeSpBarPct`), and MP values alongside all 3 resource bars.',
+    ],
+  },
   {
     version: 'v2.10.0-dev30',
     date: '2026-12-06',

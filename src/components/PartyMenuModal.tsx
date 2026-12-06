@@ -25,6 +25,7 @@ import {
   type EquippedSlots,
   type GearSlot,
 } from '../engine/equipmentEngine';
+import { computeSpBarPct } from '../engine/encounterEngine';
 
 export interface TransferRecipient {
   controllerId: string;
@@ -785,6 +786,12 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
                             </div>
                             {heroes.map((h) => {
                               const hpPct = h.maxHp > 0 ? Math.max(0, Math.min(100, (h.currentHp / h.maxHp) * 100)) : 0;
+                              const spMax = h.maxSp ?? 100;
+                              const spCur = h.currentSp ?? spMax;
+                              const spPct = computeSpBarPct(spCur, spMax, h.minSp ?? 0);
+                              const manaMax = h.maxMana ?? 50;
+                              const manaCur = h.currentMana ?? manaMax;
+                              const manaPct = manaMax > 0 ? Math.max(0, Math.min(100, (manaCur / manaMax) * 100)) : 0;
                               return (
                                 <div
                                   key={h.instanceId}
@@ -800,14 +807,22 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
                                   }}
                                 >
                                   <div style={{ flex: 1, minWidth: 0 }}>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, fontSize: '0.78rem' }}>
                                       <strong>{h.name}</strong>
-                                      <span style={{ color: '#cbd5e1' }}>
-                                        HP {h.currentHp}/{h.maxHp} • SP {h.currentSp ?? h.maxSp ?? 100}
+                                      <span style={{ color: '#cbd5e1', fontSize: '0.73rem' }}>
+                                        HP {h.currentHp}/{h.maxHp} • SP {spCur}/{spMax} • MP {manaCur}/{manaMax}
                                       </span>
                                     </div>
-                                    <div className="hp-bar-bg" style={{ height: 4, marginTop: 3 }}>
-                                      <div className="hp-bar-fill" style={{ width: `${hpPct}%` }} />
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 4 }}>
+                                      <div className="hp-bar-bg" style={{ height: 4 }}>
+                                        <div className="hp-bar-fill" style={{ width: `${hpPct}%` }} />
+                                      </div>
+                                      <div className="hp-bar-bg" style={{ height: 4 }}>
+                                        <div className="sp-bar-fill" style={{ width: `${spPct}%` }} />
+                                      </div>
+                                      <div className="hp-bar-bg" style={{ height: 4 }}>
+                                        <div style={{ width: `${manaPct}%`, height: '100%', background: '#a855f7', borderRadius: 999 }} />
+                                      </div>
                                     </div>
                                   </div>
                                   <button
