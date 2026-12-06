@@ -33,7 +33,13 @@ const NpcDialogueCard: React.FC<NpcDialogueOverlayProps> = ({
     () => (node.kind === 'line' ? node.text ?? '' : node.promptText ?? 'What would you like to say?'),
     [node]
   );
-  const [revealedCount, setRevealedCount] = useState<number>(fullText.length === 0 ? 0 : 1);
+  const [revealedCount, setRevealedCount] = useState<number>(() => {
+    if (fullText.length === 0) return 0;
+    const startedAt = Number(view.session.updatedAt);
+    if (!Number.isFinite(startedAt)) return 1;
+    const elapsedChars = Math.max(1, Math.floor((Date.now() - startedAt) / TYPEWRITER_MS));
+    return Math.min(fullText.length, elapsedChars);
+  });
   const blipTickRef = useRef<number>(0);
 
   const portraitUrl = useMemo(() => {
@@ -80,17 +86,19 @@ const NpcDialogueCard: React.FC<NpcDialogueOverlayProps> = ({
   }, [node, evalCtx]);
 
   const handlePrimaryTap = () => {
+    if (!view.canControl) return;
     if (isTyping) {
       setRevealedCount(fullText.length);
       return;
     }
-    if (view.canControl && node.kind === 'line') {
+    if (node.kind === 'line') {
       onAdvance();
     }
   };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!view.canControl) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
@@ -98,19 +106,19 @@ const NpcDialogueCard: React.FC<NpcDialogueOverlayProps> = ({
         e.preventDefault();
         if (revealedCount < fullText.length) {
           setRevealedCount(fullText.length);
-        } else if (view.canControl && node.kind === 'line') {
+        } else if (node.kind === 'line') {
           onAdvance();
         }
         return;
       }
 
-      if (e.key === 'Escape' && view.canControl) {
+      if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
         return;
       }
 
-      if (view.canControl && node.kind === 'choice' && revealedCount >= fullText.length) {
+      if (node.kind === 'choice' && revealedCount >= fullText.length) {
         const idx = Number(e.key) - 1;
         if (Number.isInteger(idx) && idx >= 0 && idx < choiceEntries.length) {
           const picked = choiceEntries[idx];
@@ -252,13 +260,13 @@ const NpcDialogueCard: React.FC<NpcDialogueOverlayProps> = ({
           ) : (
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <span style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
-                {isTyping
+                {!view.canControl
+                  ? 'Spectating dialogue • Walk away to close'
+                  : isTyping
                   ? 'Tap text or press Space to complete line'
-                  : view.canControl
-                  ? 'Tap text, Continue, or press Space'
-                  : 'Waiting for initiator to advance...'}
+                  : 'Tap text, Continue, or press Space'}
               </span>
-              {view.canControl ? (
+              {view.canControl && (
                 <button
                   type="button"
                   className="btn btn-primary npc-dialogue-advance-btn"
@@ -267,15 +275,7 @@ const NpcDialogueCard: React.FC<NpcDialogueOverlayProps> = ({
                   {isTyping ? 'Finish' : node.nextNodeId ? 'Continue' : 'Close'}
                   <ChevronRight size={15} />
                 </button>
-              ) : isTyping ? (
-                <button
-                  type="button"
-                  className="btn npc-dialogue-advance-btn"
-                  onClick={() => setRevealedCount(fullText.length)}
-                >
-                  Skip Text
-                </button>
-              ) : null}
+              )}
             </div>
           )}
         </div>

@@ -1548,6 +1548,28 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     }, 950);
   };
 
+  const pickSpreadCandidate = (
+    candidates: Array<{ x: number; y: number }>,
+    occupied: Array<{ x: number; y: number }>
+  ): { x: number; y: number } => {
+    if (occupied.length === 0) {
+      const idx = Math.floor(Math.random() * candidates.length);
+      return candidates.splice(idx, 1)[0];
+    }
+    const scored = candidates.map((cand, idx) => {
+      let minDist = Infinity;
+      for (const occ of occupied) {
+        const d = Math.hypot(cand.x - occ.x, cand.y - occ.y);
+        if (d < minDist) minDist = d;
+      }
+      return { idx, minDist };
+    });
+    scored.sort((a, b) => b.minDist - a.minDist);
+    const poolSize = Math.min(3, scored.length);
+    const chosen = scored[Math.floor(Math.random() * poolSize)].idx;
+    return candidates.splice(chosen, 1)[0];
+  };
+
   const buildLiveEnemiesForMap = (
     targetMap: ScenarioMap,
     safeOrigin: { x: number; y: number }
@@ -1601,8 +1623,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         for (let i = 0; i < count && candidates.length > 0; i++) {
           const spawnId = `${p.id}_sp_${i}`;
           if (respawnSec <= 0 && defeatedPlacementIds.includes(spawnId)) continue;
-          const pickIdx = Math.floor(Math.random() * candidates.length);
-          const cell = candidates.splice(pickIdx, 1)[0];
+          const cell = pickSpreadCandidate(candidates, result);
           const group = groups[i % groups.length];
           const leadTmpl = liveEnemiesCatalog.find((e) => e.id === group[0]);
           const ambushable = group.every(
@@ -1747,7 +1768,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         while (freeSlot < count && activeForZone.some((e) => e.id === `${p.id}_sp_${freeSlot}`)) {
           freeSlot++;
         }
-        const cell = candidates[Math.floor(Math.random() * candidates.length)];
+        const activeOnMap = [
+          ...curEnemies.filter((e) => (!e.mapId || e.mapId === targetMap.id) && !defeatedSet.has(e.id)),
+          ...added.filter((e) => e.mapId === targetMap.id),
+        ];
+        const cell = pickSpreadCandidate(candidates, activeOnMap);
         const group = groups[freeSlot % groups.length];
         const leadTmpl = liveEnemiesCatalog.find((e) => e.id === group[0]);
         const ambushable = group.every(
@@ -6659,6 +6684,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   // Map camera math (fixed 52px tile size, smoothly centered on local hero)
   const camPos = localHeroWorld ? { x: localHeroWorld.x, y: localHeroWorld.y } : partyPos;
   const isCompactMobile = viewportSize.h <= 520;
+  const isCompactTouch = isCompactMobile || showTouchControls;
   const TILE_PX = isCompactMobile ? 38 : 52;
   const mapPixelW = (activeMap?.width ?? 10) * TILE_PX;
   const mapPixelH = (activeMap?.height ?? 8) * TILE_PX;
@@ -8149,7 +8175,26 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             )}
 
             {/* Right Side: Enemy Tokens */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: isCompactMobile ? 8 : 28, zIndex: 5 }}>
+            <div
+              style={
+                battleEnemies.length > 3
+                  ? {
+                      display: 'grid',
+                      gridTemplateRows: 'repeat(3, auto)',
+                      gridAutoFlow: 'column',
+                      columnGap: isCompactTouch ? 10 : 20,
+                      rowGap: isCompactTouch ? 6 : 14,
+                      zIndex: 5,
+                      alignItems: 'center',
+                    }
+                  : {
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: isCompactTouch ? 8 : 28,
+                      zIndex: 5,
+                    }
+              }
+            >
               {battleEnemies.map((c) => {
                 const isTarget = selectedTargetId === c.instanceId;
                 const isTurn = activeActor?.instanceId === c.instanceId;
@@ -8616,10 +8661,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     <div
                       style={{
                         display: 'grid',
-                        gridTemplateColumns: isCompactMobile
+                        gridTemplateColumns: isCompactTouch
                           ? 'repeat(auto-fit, minmax(150px, 1fr))'
                           : 'repeat(auto-fit, minmax(210px, 1fr))',
-                        gap: isCompactMobile ? 5 : 8,
+                        gap: isCompactTouch ? 5 : 8,
                       }}
                     >
                       {activeActor.skills.map((skill) => {
@@ -8644,7 +8689,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                               style={{
                                 flex: 1,
                                 textAlign: 'left',
-                                padding: isCompactMobile ? '5px 26px 5px 7px' : '8px 30px 8px 10px',
+                                padding: isCompactTouch ? '5px 26px 5px 7px' : '8px 30px 8px 10px',
                                 borderRadius: 8,
                                 border: '1px solid var(--border)',
                                 background: canAfford ? 'var(--surface-2)' : 'rgba(15, 23, 42, 0.5)',
@@ -8653,13 +8698,13 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                                 opacity: canAfford ? 1 : 0.5,
                                 display: 'flex',
                                 flexDirection: 'column',
-                                gap: isCompactMobile ? 1 : 3,
+                                gap: isCompactTouch ? 1 : 3,
                               }}
                             >
                               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
-                                <strong style={{ fontSize: isCompactMobile ? '0.74rem' : '0.84rem' }}>{skill.name}</strong>
+                                <strong style={{ fontSize: isCompactTouch ? '0.74rem' : '0.84rem' }}>{skill.name}</strong>
                                 <div style={{ display: 'flex', gap: 3 }}>
-                                  {!isCompactMobile && (
+                                  {!isCompactTouch && (
                                     <span className="badge badge-purple" style={{ fontSize: '0.65rem' }}>{atkType}</span>
                                   )}
                                   {cdLeft > 0 ? (
@@ -8671,10 +8716,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                                   {mCost > 0 && <span className="badge badge-purple" style={{ fontSize: '0.62rem' }}>{mCost} MP</span>}
                                 </div>
                               </div>
-                              <div style={{ fontSize: isCompactMobile ? '0.66rem' : '0.72rem', color: 'var(--gold)' }}>
+                              <div style={{ fontSize: isCompactTouch ? '0.66rem' : '0.72rem', color: 'var(--gold)' }}>
                                 {summarizeOutcomeRange(skill.blocks)}
                               </div>
-                              {!isCompactMobile && skill.description && (
+                              {!isCompactTouch && skill.description && (
                                 <div style={{ fontSize: '0.7rem', color: 'var(--muted)' }}>{skill.description}</div>
                               )}
                             </button>

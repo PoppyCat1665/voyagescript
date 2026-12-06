@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev41';
+export const APP_VERSION = 'v2.10.0-dev42';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev42',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Dialogue Peeker Sync/Lock, Spread Enemy Spawns, & iPad Combat Layout',
+    highlights: [
+      'Synced `NpcDialogueOverlay` typewriter progress to `session.updatedAt` so re-entering proximity resumes where the initiator is, and removed all peeker skip/control actions.',
+      'Added `pickSpreadCandidate()` for `spawn_zone` placement and respawns so enemies spread evenly instead of clustering on the same spot.',
+      'Wrapped combat enemies into multi-column grids when >3 enemies are present and used compact skill buttons (`isCompactTouch`) across all touch/iPad devices.',
+    ],
+  },
   {
     version: 'v2.10.0-dev41',
     date: '2026-12-06',
