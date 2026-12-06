@@ -14,9 +14,9 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: 'v2.10.0-dev47',
     date: '2026-12-06',
     type: 'fix',
-    title: 'Sequence Peer Coin Toss Before Attack Animation',
+    title: 'Wait for Coin Toss Before Executing Peer Attack Animation',
     highlights: [
-      'Sequenced `CombatActionIntent` and background Auto-AI so the attack animation and turn advance wait for the coin toss / dice roll animation to finish before playing.',
+      'Chained `playLuckAnimation` -> `playSkillAnimation` -> `runLifecycleAndAdvance` sequentially for Peer `CombatActionIntent` skills and background Auto-AI so the coin toss finishes before the attack animation and damage apply.',
     ],
   },
   {

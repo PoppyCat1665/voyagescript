@@ -3174,7 +3174,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         (chosenSkill.target === 'single_monster' || chosenSkill.target === 'random_monster' || chosenSkill.target === 'all_monsters' || chosenSkill.target === 'random_all'
           ? 'melee'
           : 'support');
-      const runBgAfterLuck = () => {
+      const finishBgSkill = () => {
         broadcastWorldSnapshot({
           lastCombatAnim: {
             id: `anim_bg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -3190,6 +3190,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           runLifecycleAndAdvance(actor, res.updatedCombatants, res.updatedGlobalVars, latestEnc.encounterId);
         }, 220);
       };
+
       if (res.luckEvents && res.luckEvents.length > 0) {
         broadcastWorldSnapshot({
           lastLuckAnim: {
@@ -3202,9 +3203,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           },
           includeStaticWorld: false,
         });
-        window.setTimeout(runBgAfterLuck, 1020);
+        window.setTimeout(finishBgSkill, 1020);
       } else {
-        runBgAfterLuck();
+        finishBgSkill();
       }
     }, 650);
     return () => clearTimeout(timer);
@@ -6488,7 +6489,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           (skill.target === 'single_monster' || skill.target === 'random_monster' || skill.target === 'all_monsters' || skill.target === 'random_all'
             ? 'melee'
             : 'support');
-        const runPeerAfterLuck = () => {
+        const finishPeerSkill = () => {
           if (enc.encounterId === effectiveEncounterId) {
             playSkillAnimation(
               actor.instanceId,
@@ -6516,9 +6517,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             }, 220);
           }
         };
+
         if (res.luckEvents && res.luckEvents.length > 0) {
           if (enc.encounterId === effectiveEncounterId) {
-            playLuckAnimation(actor.name, skill.name, res.luckEvents, runPeerAfterLuck);
+            playLuckAnimation(actor.name, skill.name, res.luckEvents, finishPeerSkill);
           } else {
             broadcastWorldSnapshot({
               lastLuckAnim: {
@@ -6531,10 +6533,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               },
               includeStaticWorld: false,
             });
-            window.setTimeout(runPeerAfterLuck, 1020);
+            window.setTimeout(finishPeerSkill, 1020);
           }
         } else {
-          runPeerAfterLuck();
+          finishPeerSkill();
         }
         return;
       }
