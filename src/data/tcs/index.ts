@@ -10,8 +10,11 @@ import {
   buildTcsRules,
   TCS_VARIABLES,
 } from './core';
+import { HUB_HERO_SPAWN, HUB_ID } from './contract';
+import { HERO_SUPPORT, HERO_VANGUARD } from './coopHeroes';
 import { HERO_TRAINEE } from './hero';
 import { buildHubMap, HUB_CHESTS, HUB_DIALOGUES, HUB_NPCS } from './hub';
+import { P } from './lib';
 import { buildPortal1 } from './portal1';
 import { buildPortal2 } from './portal2';
 import { buildPortal3 } from './portal3';
@@ -111,3 +114,34 @@ export function buildTcsScenario(base?: Partial<Scenario>): Scenario {
 }
 
 export const TCS_CAMPAIGN: Scenario = buildTcsScenario();
+
+export function buildTcsCoopScenario(base?: Partial<Scenario>): Scenario {
+  const solo = buildTcsScenario(base);
+  const maps = (solo.maps ?? []).map((m) => {
+    if (m.id !== HUB_ID) return m;
+    const updatedPlacements = m.placements.map((pl) =>
+      pl.kind === 'hero' ? { ...pl, refId: HERO_VANGUARD.id, label: HERO_VANGUARD.name } : pl
+    );
+    updatedPlacements.push(
+      P.hero('hub_hero_2', HERO_SUPPORT.id, HUB_HERO_SPAWN.x + 1, HUB_HERO_SPAWN.y)
+    );
+    updatedPlacements[updatedPlacements.length - 1].label = HERO_SUPPORT.name;
+    return { ...m, placements: updatedPlacements };
+  });
+
+  return {
+    ...solo,
+    meta: {
+      id: 'scn_tcs_coop_squad',
+      name: 'Threshold Containment Services: Co-op Squad',
+      author: solo.meta.author,
+      version: '1.0.0',
+      summary:
+        '2-Player Co-op edition of TCS! Team up as Breach Vanguard (Attacker) & Threshold Medic (Support) across all 5 pocket-dimension breaches.',
+    },
+    characters: [HERO_VANGUARD, HERO_SUPPORT],
+    maps,
+  };
+}
+
+export const TCS_COOP_CAMPAIGN: Scenario = buildTcsCoopScenario();

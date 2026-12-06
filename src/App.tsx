@@ -27,7 +27,7 @@ import { STARTER_SCENARIO } from './data/starterScenario';
 import { SHOWCASE_CAMPAIGN } from './data/showcaseCampaign';
 import { AETHELGARD_CAMPAIGN } from './data/aethelgardCampaign';
 import { VERIDIAN_CAMPAIGN } from './data/veridianCampaign';
-import { TCS_CAMPAIGN } from './data/tcs';
+import { TCS_CAMPAIGN, TCS_COOP_CAMPAIGN } from './data/tcs';
 import { APP_VERSION } from './data/changelog';
 import { exportScenarioVss, importSaveVsp, importScenarioFile, importScenarioFolder } from './engine/scenarioIO';
 import { idbLoadAutosave, idbSaveAutosave } from './engine/autosave';
@@ -154,6 +154,13 @@ export function App() {
           } else {
             localStorage.setItem('voyagescript_tcs_seeded_v1', '1');
           }
+          const tcsCoopSeeded = localStorage.getItem('voyagescript_tcs_coop_seeded_v1');
+          if (!tcsCoopSeeded) {
+            localStorage.setItem('voyagescript_tcs_coop_seeded_v1', '1');
+            list = [...list.filter((s: Scenario) => s.meta?.id !== TCS_COOP_CAMPAIGN.meta.id), TCS_COOP_CAMPAIGN];
+          } else {
+            localStorage.setItem('voyagescript_tcs_coop_seeded_v1', '1');
+          }
           return list;
         }
       }
@@ -164,7 +171,8 @@ export function App() {
     localStorage.setItem('voyagescript_aethelgard_seeded_v2', '1');
     localStorage.setItem('voyagescript_veridian_seeded_v1', '1');
     localStorage.setItem('voyagescript_tcs_seeded_v1', '1');
-    return [STARTER_SCENARIO, SHOWCASE_CAMPAIGN, AETHELGARD_CAMPAIGN, VERIDIAN_CAMPAIGN, TCS_CAMPAIGN];
+    localStorage.setItem('voyagescript_tcs_coop_seeded_v1', '1');
+    return [STARTER_SCENARIO, SHOWCASE_CAMPAIGN, AETHELGARD_CAMPAIGN, VERIDIAN_CAMPAIGN, TCS_CAMPAIGN, TCS_COOP_CAMPAIGN];
   });
 
   const [activeId, setActiveId] = useState<string>(() => {
@@ -222,7 +230,7 @@ export function App() {
   const folderInputRef = useRef<HTMLInputElement>(null);
   const idbReadyRef = useRef<boolean>(false);
 
-  const OFFICIAL_SCENARIOS: Scenario[] = [STARTER_SCENARIO, TCS_CAMPAIGN];
+  const OFFICIAL_SCENARIOS: Scenario[] = [STARTER_SCENARIO, TCS_CAMPAIGN, TCS_COOP_CAMPAIGN];
 
   const scenario =
     OFFICIAL_SCENARIOS.find((s) => s.meta.id === activeId) ??

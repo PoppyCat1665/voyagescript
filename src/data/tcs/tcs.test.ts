@@ -208,4 +208,18 @@ describe('TCS Campaign structural & balance validation', () => {
       expect(rBoss.avgHeroTurns, `${rBoss.label} turns=${rBoss.avgHeroTurns}`).toBeLessThanOrEqual(11);
     }
   });
+
+  it('provides a 2-hero Co-op Squad variant with Attacker & Support heroes and 2 Hub spawns', async () => {
+    const { TCS_COOP_CAMPAIGN } = await import('./index');
+    expect(TCS_COOP_CAMPAIGN.characters.map((c) => c.id)).toEqual(['ch_vanguard', 'ch_support']);
+    const hub = TCS_COOP_CAMPAIGN.maps!.find((m) => m.id === HUB_ID)!;
+    const heroSpawns = hub.placements.filter((p) => p.kind === 'hero');
+    expect(heroSpawns.length).toBe(2);
+    for (const ch of TCS_COOP_CAMPAIGN.characters) {
+      expect(ch.skills.length).toBe(4);
+      expect((ch.levelUpRewards ?? []).length).toBe(7);
+      expect(ch.minSp).toBe(SP_MIN);
+      expect(ch.maxSp).toBe(SP_MAX);
+    }
+  });
 });

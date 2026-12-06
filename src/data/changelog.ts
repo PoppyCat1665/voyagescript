@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev33';
+export const APP_VERSION = 'v2.10.0-dev34';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev34',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'New Official 2-Player Co-op Scenario: TCS Co-op Squad',
+    highlights: [
+      'Added **Threshold Containment Services: Co-op Squad** (`TCS_COOP_CAMPAIGN`, `src/data/tcs/coopHeroes.ts`) to Official Scenarios with 2 specialized heroes and 2 Hub spawns:',
+      '**Breach Vanguard** (Attacker): Multi-coin kinetic baton combos (`Overdrive Combo`), `Thermite Charge` / `Napalm Breach` Burn pressure, `Rending Sweep` / `Executioner Cleave` AoE Bleed, and `+ATK` stances.',
+      '**Threshold Medic** (Support): `Field Triage` / `Trauma Surge` ally heals + status cures + SP restoration, `Aegis Ward` / `Threshold Bastion` squad shields + Resonance buffs, `Stabilizing Pulse` / `Sanctuary Beacon` party healing, and `Dampening Field` / `Containment Lockdown` enemy ATK/SP debuffs.',
+    ],
+  },
   {
     version: 'v2.10.0-dev33',
     date: '2026-12-06',
