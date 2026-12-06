@@ -10,6 +10,10 @@ import type {
 import { randomInt, rollDice, tossCoin } from './dice';
 import { evaluateDiceFormula } from './formula';
 
+export type LuckEvent =
+  | { kind: 'coin'; result: 'Heads' | 'Tails'; chancePct: number; label: string }
+  | { kind: 'dice'; sides: number; roll: number; threshold?: number; pass?: boolean; label: string };
+
 export interface ScriptExecutionResult {
   updatedCombatants: CombatantState[];
   updatedGlobalVars: Record<string, VariableState>;
@@ -17,6 +21,7 @@ export interface ScriptExecutionResult {
   goldDelta: number;
   logs: string[];
   soundTriggers?: Array<{ soundId: string; volume?: number }>;
+  luckEvents?: LuckEvent[];
 }
 
 function getVarEntry(
@@ -66,6 +71,7 @@ function resolveTargets(
   rng: () => number,
   savedTargets: Record<string, string | undefined> = {}
 ): CombatantState[] {
+  const livingAllies = () => allCombatants.filter((c) => c.kind === actor.kind && c.currentHp > 0);
   switch (scope) {
     case 'self':
       return [actor];
@@ -94,7 +100,42 @@ function resolveTargets(
     case 'all_enemies':
       return allCombatants.filter((c) => c.kind !== actor.kind && c.currentHp > 0);
     case 'all_allies':
-      return allCombatants.filter((c) => c.kind === actor.kind && c.currentHp > 0);
+      return livingAllies();
+    case 'lowest_hp_ally': {
+      const allies = livingAllies();
+      if (allies.length === 0) return [];
+      const sorted = [...allies].sort((a, b) => {
+        const pctDiff = (a.maxHp > 0 ? a.currentHp / a.maxHp : 0) - (b.maxHp > 0 ? b.currentHp / b.maxHp : 0);
+        return pctDiff !== 0 ? pctDiff : a.currentHp - b.currentHp;
+      });
+      return [sorted[0]];
+    }
+    case 'lowest_sp_ally': {
+      const allies = livingAllies();
+      if (allies.length === 0) return [];
+      const sorted = [...allies].sort((a, b) => {
+        const aMax = a.maxSp ?? 100;
+        const bMax = b.maxSp ?? 100;
+        const aCur = a.currentSp ?? aMax;
+        const bCur = b.currentSp ?? bMax;
+        const pctDiff = (aMax > 0 ? aCur / aMax : 0) - (bMax > 0 ? bCur / bMax : 0);
+        return pctDiff !== 0 ? pctDiff : aCur - bCur;
+      });
+      return [sorted[0]];
+    }
+    case 'lowest_mana_ally': {
+      const allies = livingAllies();
+      if (allies.length === 0) return [];
+      const sorted = [...allies].sort((a, b) => {
+        const aMax = a.maxMana ?? 50;
+        const bMax = b.maxMana ?? 50;
+        const aCur = a.currentMana ?? aMax;
+        const bCur = b.currentMana ?? bMax;
+        const pctDiff = (aMax > 0 ? aCur / aMax : 0) - (bMax > 0 ? bCur / bMax : 0);
+        return pctDiff !== 0 ? pctDiff : aCur - bCur;
+      });
+      return [sorted[0]];
+    }
     default: {
       const savedId = savedTargets[scope];
       if (!savedId) return [];
@@ -129,7 +170,8 @@ export function evaluateCondition(
   logs: string[],
   rng: () => number,
   savedTargets?: Record<string, string | undefined>,
-  allCombatants?: CombatantState[]
+  allCombatants?: CombatantState[],
+  luckEvents?: LuckEvent[]
 ): boolean {
   switch (cond.kind) {
     case 'is_hero': {
@@ -170,12 +212,21 @@ export function evaluateCondition(
       const flip = tossCoin(rng);
       const pass = flip === cond.expected;
       logs.push(`Fate Coin Toss: ${flip} (needed ${cond.expected}) -> ${pass ? 'TRUE' : 'FALSE'}`);
+      luckEvents?.push({ kind: 'coin', result: flip, chancePct: 50, label: `Fate Coin (${cond.expected})` });
       return pass;
     }
     case 'dice_gte': {
       const roll = rollDice(cond.sides, 1, 0, 'normal', cond.threshold, rng);
       const pass = roll.total >= cond.threshold;
       logs.push(`Luck Roll d${cond.sides}: ${roll.total} >= ${cond.threshold} -> ${pass ? 'TRUE' : 'FALSE'}`);
+      luckEvents?.push({
+        kind: 'dice',
+        sides: cond.sides,
+        roll: roll.total,
+        threshold: cond.threshold,
+        pass,
+        label: `d${cond.sides} ≥ ${cond.threshold}`,
+      });
       return pass;
     }
     case 'var_cmp': {
@@ -227,15 +278,20 @@ export function executeEffectBlocks(
   }
   let inventory: AwardedItem[] = initialInventory.map((e) => ({ ...e }));
   let goldDelta = 0;
+  let totalDmgDealt = 0;
+  let lastDmgDealt = 0;
   const logs: string[] = [];
   const soundTriggers: Array<{ soundId: string; volume?: number }> = [];
   const savedTargets: Record<string, string | undefined> = {};
+  const luckEvents: LuckEvent[] = [];
 
   const getActor = () => stateMap.get(actorInstanceId)!;
   const getTarget = () => (primaryTargetId ? stateMap.get(primaryTargetId) : undefined);
 
   const applyDamage = (t: CombatantState, raw: number, label: string) => {
     const safeDmg = Math.max(0, raw);
+    totalDmgDealt += safeDmg;
+    lastDmgDealt = safeDmg;
     let remaining = safeDmg;
     const absorbed = Math.min(t.shield, remaining);
     t.shield -= absorbed;
@@ -270,7 +326,7 @@ export function executeEffectBlocks(
           const bonusAtk = (actor.atkBonus ?? 0) + atkBuffSum;
           for (const t of targets) {
             if (block.formula) {
-              const res = evaluateDiceFormula(block.formula, { actor, target: t, globalVars }, rng);
+              const res = evaluateDiceFormula(block.formula, { actor, target: t, globalVars, dmgDealt: totalDmgDealt, lastDmg: lastDmgDealt }, rng);
               const rollInfo = res.rolls.length > 0 ? ` [${res.rolls.map((r) => `${r.notation}=${r.total}`).join(', ')}]` : '';
               applyDamage(t, res.value + bonusAtk, `formula ${block.formula}${rollInfo}${bonusAtk ? ` + ${bonusAtk} atk` : ''}`);
             } else {
@@ -295,7 +351,7 @@ export function executeEffectBlocks(
         case 'heal': {
           const targets = resolveTargets(block.scope, actor, target, allList, rng, savedTargets);
           for (const t of targets) {
-            const fRes = block.formula ? evaluateDiceFormula(block.formula, { actor, target: t, globalVars }, rng) : null;
+            const fRes = block.formula ? evaluateDiceFormula(block.formula, { actor, target: t, globalVars, dmgDealt: totalDmgDealt, lastDmg: lastDmgDealt }, rng) : null;
             const amount = fRes ? Math.max(0, fRes.value) : randomInt(block.min, block.max, rng);
             const before = t.currentHp;
             t.currentHp = Math.min(t.maxHp, t.currentHp + amount);
@@ -312,7 +368,7 @@ export function executeEffectBlocks(
           const targets = resolveTargets(block.scope, actor, target, allList, rng, savedTargets);
           for (const t of targets) {
             const amount = block.formula
-              ? Math.max(0, evaluateDiceFormula(block.formula, { actor, target: t, globalVars }, rng).value)
+              ? Math.max(0, evaluateDiceFormula(block.formula, { actor, target: t, globalVars, dmgDealt: totalDmgDealt, lastDmg: lastDmgDealt }, rng).value)
               : randomInt(block.min, block.max, rng);
             const maxSp = t.maxSp ?? 100;
             const before = t.currentSp ?? maxSp;
@@ -326,7 +382,7 @@ export function executeEffectBlocks(
           const targets = resolveTargets(block.scope, actor, target, allList, rng, savedTargets);
           for (const t of targets) {
             const amount = block.formula
-              ? Math.max(0, evaluateDiceFormula(block.formula, { actor, target: t, globalVars }, rng).value)
+              ? Math.max(0, evaluateDiceFormula(block.formula, { actor, target: t, globalVars, dmgDealt: totalDmgDealt, lastDmg: lastDmgDealt }, rng).value)
               : randomInt(block.min, block.max, rng);
             const maxMana = t.maxMana ?? 50;
             const before = t.currentMana ?? maxMana;
@@ -365,7 +421,7 @@ export function executeEffectBlocks(
         case 'shield': {
           const targets = resolveTargets(block.scope, actor, target, allList, rng, savedTargets);
           for (const t of targets) {
-            const fRes = block.formula ? evaluateDiceFormula(block.formula, { actor, target: t, globalVars }, rng) : null;
+            const fRes = block.formula ? evaluateDiceFormula(block.formula, { actor, target: t, globalVars, dmgDealt: totalDmgDealt, lastDmg: lastDmgDealt }, rng) : null;
             const amount = fRes ? Math.max(0, fRes.value) : randomInt(block.min, block.max, rng);
             t.shield += amount;
             logs.push(
@@ -386,6 +442,58 @@ export function executeEffectBlocks(
             });
             const sign = block.amount >= 0 ? `+${block.amount}` : `${block.amount}`;
             logs.push(`${t.name} gains ${block.stat.toUpperCase()} ${sign} for ${block.turns} turn(s)`);
+          }
+          break;
+        }
+        case 'var_apply': {
+          const applyDictOrSingle = (
+            map: Record<string, VariableState>,
+            ownerLabel: string
+          ) => {
+            const entries = block.dictValues ? Object.entries(block.dictValues) : [];
+            if (entries.length > 0) {
+              const cur = getVarEntry(map, block.varName, 'dict');
+              cur.mode = 'dict';
+              cur.dict = { ...(cur.dict ?? {}) };
+              const parts: string[] = [];
+              for (const [k, delta] of entries) {
+                const prev = cur.dict[k] ?? 0;
+                const nextVal = block.op === 'add' ? Math.max(0, prev + delta) : Math.max(0, delta);
+                cur.dict[k] = nextVal;
+                if (delta !== 0 || block.op === 'set') {
+                  parts.push(`${k}=${nextVal}`);
+                }
+              }
+              map[block.varName] = cur;
+              logs.push(`${ownerLabel} ${block.varName} {${parts.join(', ')}}`);
+            } else {
+              const cur = getVarEntry(map, block.varName, 'single');
+              const delta = block.amount ?? 0;
+              cur.value = block.op === 'add' ? cur.value + delta : delta;
+              map[block.varName] = cur;
+              logs.push(`${ownerLabel} ${block.varName} = ${cur.value}`);
+            }
+          };
+
+          if (block.varScope === 'global') {
+            applyDictOrSingle(globalVars, 'Global');
+          } else {
+            const targets = resolveTargets(block.targetScope, actor, target, allList, rng, savedTargets);
+            for (const t of targets) {
+              t.localVars = t.localVars ?? {};
+              applyDictOrSingle(t.localVars, t.name);
+            }
+          }
+          break;
+        }
+        case 'var': {
+          const targets = resolveTargets(block.targetScope, actor, target, allList, rng, savedTargets);
+          for (const t of targets) {
+            t.localVars = t.localVars ?? {};
+            const cur = getVarEntry(t.localVars, block.varName, 'single');
+            cur.value = block.op === 'add' ? cur.value + block.amount : block.amount;
+            t.localVars[block.varName] = cur;
+            logs.push(`${t.name}.${block.varName} = ${cur.value}`);
           }
           break;
         }
@@ -473,11 +581,27 @@ export function executeEffectBlocks(
           break;
         }
         case 'coin_flip': {
-          const chanceRes = evaluateDiceFormula(block.headsChanceFormula, { actor, target, globalVars }, rng);
+          const chanceRes = evaluateDiceFormula(
+            block.headsChanceFormula,
+            {
+              actor,
+              target,
+              globalVars,
+              dmgDealt: totalDmgDealt,
+              lastDmg: lastDmgDealt,
+            },
+            rng
+          );
           const pct = Math.max(0, Math.min(100, chanceRes.value));
           for (let c = 0; c < block.coins; c++) {
             const res = tossCoin(rng, pct);
             logs.push(`Coin #${c + 1} (${pct}% Heads): ${res}`);
+            luckEvents.push({
+              kind: 'coin',
+              result: res,
+              chancePct: Math.round(pct),
+              label: block.coins > 1 ? `Coin #${c + 1} (${Math.round(pct)}%)` : `${Math.round(pct)}% Heads`,
+            });
             runBlocks(res === 'Heads' ? block.onHeads : block.onTails);
           }
           break;
@@ -579,7 +703,8 @@ export function executeEffectBlocks(
             logs,
             rng,
             savedTargets,
-            allList
+            allList,
+            luckEvents
           );
           if (pass) {
             runBlocks(block.thenBlocks);
@@ -596,7 +721,8 @@ export function executeEffectBlocks(
                   logs,
                   rng,
                   savedTargets,
-                  allList
+                  allList,
+                  luckEvents
                 )
               ) {
                 runBlocks(el.blocks);
@@ -623,5 +749,6 @@ export function executeEffectBlocks(
     goldDelta,
     logs,
     soundTriggers,
+    luckEvents,
   };
 }
