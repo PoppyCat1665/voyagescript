@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev20';
+export const APP_VERSION = 'v2.10.0-dev21';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev21',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Media Pool Audio Download Buttons',
+    highlights: [
+      'Added a Download button right beside the Play/Test button on every Music / BGM track and custom SFX entry in `MediaPoolManager.tsx` so creators can export individual audio assets directly.',
+    ],
+  },
   {
     version: 'v2.10.0-dev20',
     date: '2026-12-06',

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Download,
   Eraser,
   Grid,
   ImagePlus,
@@ -565,6 +566,24 @@ export const MediaPoolManager: React.FC<MediaPoolManagerProps> = ({
                           type="button"
                           className="btn btn-sm"
                           onClick={() => {
+                            const mime = a.dataUrl.match(/^data:([^;]+);/)?.[1] ?? 'audio/mpeg';
+                            const ext = mime.includes('ogg') ? 'ogg' : mime.includes('wav') ? 'wav' : mime.includes('webm') ? 'webm' : mime.includes('flac') ? 'flac' : 'mp3';
+                            const safeName = (a.name || a.id).replace(/[^a-zA-Z0-9._-]+/g, '_');
+                            const link = document.createElement('a');
+                            link.href = a.dataUrl;
+                            link.download = `${safeName}.${ext}`;
+                            document.body.appendChild(link);
+                            link.click();
+                            link.remove();
+                          }}
+                          title="Download audio file"
+                        >
+                          <Download size={11} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => {
                             setReplacingAudioId(a.id);
                             replaceAudioInputRef.current?.click();
                           }}
@@ -629,6 +648,24 @@ export const MediaPoolManager: React.FC<MediaPoolManagerProps> = ({
                           }}
                         >
                           {playingBgmId === a.id ? <Square size={11} /> : <Play size={11} />}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => {
+                            const mime = a.dataUrl.match(/^data:([^;]+);/)?.[1] ?? 'audio/mpeg';
+                            const ext = mime.includes('ogg') ? 'ogg' : mime.includes('wav') ? 'wav' : mime.includes('webm') ? 'webm' : mime.includes('flac') ? 'flac' : 'mp3';
+                            const safeName = (a.name || a.id).replace(/[^a-zA-Z0-9._-]+/g, '_');
+                            const link = document.createElement('a');
+                            link.href = a.dataUrl;
+                            link.download = `${safeName}.${ext}`;
+                            document.body.appendChild(link);
+                            link.click();
+                            link.remove();
+                          }}
+                          title="Download audio file"
+                        >
+                          <Download size={11} />
                         </button>
                         <button
                           type="button"
