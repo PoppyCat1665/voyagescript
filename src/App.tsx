@@ -568,7 +568,7 @@ export function App() {
         </div>
         <FileManager
           scenarios={library}
-          officialScenarios={[STARTER_SCENARIO]}
+          officialScenarios={[STARTER_SCENARIO, TCS_CAMPAIGN]}
           activeScenarioId={scenario.meta.id}
           onSelectStudio={(scn) => {
             setActiveId(scn.meta.id);
