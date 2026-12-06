@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev49';
+export const APP_VERSION = 'v2.10.0-dev50';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev50',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Multiplayer Boss / Miniboss Ready Check with Start Immediately Option',
+    highlights: [
+      'Pressing **Engage & Fight!** on a Boss or Miniboss in multiplayer now opens a synchronized **Boss Ready Check** (`bossReadyCheck` + `BossReadyIntent`) showing who is ready and waiting for other players.',
+      'Includes a **Start Fight Immediately** button so ready players can launch the fight right away without waiting.',
+    ],
+  },
   {
     version: 'v2.10.0-dev49',
     date: '2026-12-06',

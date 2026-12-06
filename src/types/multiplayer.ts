@@ -137,6 +137,16 @@ export type PeerIntent =
       controllerId: string;
       heroId: string;
       facing: FacingDir;
+    }
+  | {
+      type: 'BossReadyIntent';
+      controllerId: string;
+      heroId: string;
+      placementId: string;
+      mapId: string;
+      enemyIds: string[];
+      enemyName: string;
+      action: 'ready' | 'start_now' | 'cancel';
     };
 
 // --- Host -> Peer Broadcasts ---
@@ -200,6 +210,14 @@ export interface WorldSnapshot {
     skillName: string;
     events: LuckEvent[];
     at: number;
+  } | null;
+  bossReadyCheck?: {
+    placementId: string;
+    mapId: string;
+    enemyIds: string[];
+    enemyName: string;
+    readyHeroIds: string[];
+    initiatorHeroId: string;
   } | null;
 }
 

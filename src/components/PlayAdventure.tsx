@@ -618,6 +618,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     prevPos: { x: number; y: number };
     encounterDirection?: 'player_behind' | 'enemy_behind' | 'front';
   } | null>(null);
+  const [bossReadyCheck, setBossReadyCheck] = useState<WorldSnapshot['bossReadyCheck']>(null);
+  const bossReadyCheckRef = useRef<WorldSnapshot['bossReadyCheck']>(null);
+  bossReadyCheckRef.current = bossReadyCheck;
   const [activeEvent, setActiveEvent] = useState<MapPlacement | null>(null);
   const [activeShop, setActiveShop] = useState<MapPlacement | null>(null);
   const [activeSavepoint, setActiveSavepoint] = useState<MapPlacement | null>(null);
@@ -1011,6 +1014,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     swordSwings?: Record<string, { facing: FacingDir; at: number }>;
     lastCombatAnim?: WorldSnapshot['lastCombatAnim'];
     lastLuckAnim?: WorldSnapshot['lastLuckAnim'];
+    bossReadyCheck?: WorldSnapshot['bossReadyCheck'];
     includeStaticWorld?: boolean;
   }) => {
     const latest = latestWorldSnapshotDataRef.current;
@@ -1068,6 +1072,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       ...(Object.keys(activeSwings).length > 0 ? { swordSwings: activeSwings } : {}),
       ...(overrides?.lastCombatAnim ? { lastCombatAnim: overrides.lastCombatAnim } : {}),
       ...(overrides?.lastLuckAnim ? { lastLuckAnim: overrides.lastLuckAnim } : {}),
+      bossReadyCheck:
+        overrides?.bossReadyCheck !== undefined
+          ? overrides.bossReadyCheck
+          : bossReadyCheckRef.current,
     };
     void latest.p2pSession.sendBroadcast({ type: 'WorldSnapshot', snapshot });
   };
@@ -1309,6 +1317,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         playLuckAnimationRef.current?.(luck.actorName, luck.skillName, luck.events, () => {});
       }
     }
+    if (snap.bossReadyCheck !== undefined) {
+      bossReadyCheckRef.current = snap.bossReadyCheck;
+      setBossReadyCheck(snap.bossReadyCheck);
+    }
     if (snap.npcStates) {
       npcStatesRef.current = snap.npcStates;
       setNpcStates(snap.npcStates);
@@ -1412,7 +1424,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     overrideCatalog?: Enemy[],
     overrideHeroes?: CombatantState[],
     triggerHeroIdOverride?: string,
-    combatTileOverride?: { x: number; y: number }
+    combatTileOverride?: { x: number; y: number },
+    readyHeroIdsOverride?: string[]
   ) => {
     const advMode: 'hero' | 'enemy' | 'none' =
       advantage === true ? 'hero' : advantage === false ? 'none' : advantage;
@@ -1448,6 +1461,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       placement: plc,
       rules: scenario.rules,
       triggerHeroId: trigHeroId || undefined,
+      readyHeroIds: readyHeroIdsOverride,
       triggerPlacementId: placementId,
       fallbackEnemyIds: enemyIds,
       globalCombatStart: scenario.globalCombatStart,
@@ -4939,6 +4953,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         activeSavepoint ||
         visibleDialogueView?.isInitiator ||
         ambushPrompt ||
+        bossReadyCheck ||
         rollOverlay ||
         combatTransition ||
         victoryResult ||
@@ -5226,6 +5241,19 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     prevSafe,
                     encDir
                   );
+                } else if (!collided.ambushable && Object.keys(heroWorldsRef.current).length > 1 && !bossReadyCheckRef.current) {
+                  encounterCooldownRef.current = now + 2200;
+                  const nextCheck: WorldSnapshot['bossReadyCheck'] = {
+                    placementId: collided.id,
+                    mapId: targetMap.id,
+                    enemyIds: collided.enemyIds,
+                    enemyName: collided.label,
+                    readyHeroIds: [hw.heroId],
+                    initiatorHeroId: hw.heroId,
+                  };
+                  bossReadyCheckRef.current = nextCheck;
+                  setBossReadyCheck(nextCheck);
+                  broadcastWorldSnapshot({ bossReadyCheck: nextCheck, includeStaticWorld: false });
                 } else {
                   // Peer hero collided with a roaming enemy: Host starts split-world encounter for that Peer
                   startCombatWithEnemyIds(
@@ -6165,6 +6193,103 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       return tmpl?.tier === 'boss' || tmpl?.encounterBehavior === 'direct_fight';
     });
 
+  const handleBossReadyAction = (
+    action: 'ready' | 'start_now' | 'cancel',
+    info?: {
+      placementId: string;
+      mapId: string;
+      enemyIds: string[];
+      enemyName: string;
+      heroId: string;
+    }
+  ) => {
+    const cur = bossReadyCheckRef.current;
+    if (multiplayerRole === 'peer') {
+      const payload = info ?? (cur ? { ...cur, heroId: localHeroId } : null);
+      if (!payload || !p2pSession) return;
+      void p2pSession.sendIntent({
+        type: 'BossReadyIntent',
+        controllerId: localControllerId,
+        heroId: payload.heroId || localHeroId,
+        placementId: payload.placementId,
+        mapId: payload.mapId,
+        enemyIds: payload.enemyIds,
+        enemyName: payload.enemyName,
+        action,
+      });
+      return;
+    }
+
+    if (action === 'cancel') {
+      bossReadyCheckRef.current = null;
+      setBossReadyCheck(null);
+      broadcastWorldSnapshot({ bossReadyCheck: null, includeStaticWorld: false });
+      return;
+    }
+
+    if (action === 'start_now') {
+      const target = cur ?? (info ? { ...info, readyHeroIds: [info.heroId], initiatorHeroId: info.heroId } : null);
+      if (!target) return;
+      bossReadyCheckRef.current = null;
+      setBossReadyCheck(null);
+      startCombatWithEnemyIds(
+        target.enemyIds,
+        target.enemyName,
+        'none',
+        target.placementId,
+        undefined,
+        undefined,
+        target.initiatorHeroId,
+        undefined,
+        target.readyHeroIds
+      );
+      return;
+    }
+
+    // action === 'ready'
+    const actorHeroId = info?.heroId || localHeroId;
+    const base =
+      cur ??
+      (info
+        ? {
+            placementId: info.placementId,
+            mapId: info.mapId,
+            enemyIds: info.enemyIds,
+            enemyName: info.enemyName,
+            readyHeroIds: [],
+            initiatorHeroId: actorHeroId,
+          }
+        : null);
+    if (!base) return;
+    const nextReady = base.readyHeroIds.includes(actorHeroId)
+      ? base.readyHeroIds
+      : [...base.readyHeroIds, actorHeroId];
+    const freeHeroCount = Object.values(heroWorldsRef.current).filter(
+      (hw) => hw.encounterId === null
+    ).length;
+
+    if (nextReady.length >= Math.max(1, freeHeroCount)) {
+      bossReadyCheckRef.current = null;
+      setBossReadyCheck(null);
+      startCombatWithEnemyIds(
+        base.enemyIds,
+        base.enemyName,
+        'none',
+        base.placementId,
+        undefined,
+        undefined,
+        base.initiatorHeroId,
+        undefined,
+        nextReady
+      );
+    } else {
+      const nextCheck = { ...base, readyHeroIds: nextReady };
+      bossReadyCheckRef.current = nextCheck;
+      setBossReadyCheck(nextCheck);
+      broadcastWorldSnapshot({ bossReadyCheck: nextCheck, includeStaticWorld: false });
+    }
+  };
+
   const executeEscapeAttempt = (encId: string, escapingHeroId: string) => {
     const targetEnc = encountersRef.current[encId];
     if (!targetEnc) return;
@@ -6372,6 +6497,26 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         (p) => p.peerId === peerId && p.controllerId === controllerId
       );
     };
+
+    if (intent.type === 'BossReadyIntent') {
+      if (!verifyPeerControllerOwnership(intent.controllerId)) {
+        reject('Sender peerId does not own controllerId');
+        return;
+      }
+      const hw = heroWorldsRef.current[intent.heroId];
+      if (!hw || hw.controllerId !== intent.controllerId) {
+        reject('Invalid hero controller for BossReadyIntent');
+        return;
+      }
+      handleBossReadyAction(intent.action, {
+        placementId: intent.placementId,
+        mapId: intent.mapId,
+        enemyIds: intent.enemyIds,
+        enemyName: intent.enemyName,
+        heroId: intent.heroId,
+      });
+      return;
+    }
 
     if (intent.type === 'SwordSwingIntent') {
       if (!verifyPeerControllerOwnership(intent.controllerId)) {
@@ -9412,7 +9557,20 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     onClick={() => {
                       const p = ambushPrompt;
                       setAmbushPrompt(null);
-                      launchCombatWithTransition(p.enemyIds, p.enemyName, 'none', p.placement.id, false);
+                      if (
+                        multiplayerRole !== 'singleplayer' &&
+                        Object.keys(heroWorldsRef.current).length > 1
+                      ) {
+                        handleBossReadyAction('ready', {
+                          placementId: p.placement.id,
+                          mapId: currentMapId,
+                          enemyIds: p.enemyIds,
+                          enemyName: p.enemyName,
+                          heroId: localHeroId,
+                        });
+                      } else {
+                        launchCombatWithTransition(p.enemyIds, p.enemyName, 'none', p.placement.id, false);
+                      }
                     }}
                   >
                     <span>⚔️ Engage &amp; Fight!</span>
@@ -9437,6 +9595,97 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             </div>
           </div>
         </div>
+        );
+      })()}
+
+      {/* Multiplayer Boss / Miniboss Ready Check Modal */}
+      {bossReadyCheck && !inCombat && (() => {
+        const freeHeroes = heroes.filter(
+          (h) => heroWorlds[h.instanceId]?.encounterId === null
+        );
+        const isLocalReady = bossReadyCheck.readyHeroIds.includes(localHeroId);
+        return (
+          <div
+            style={{
+              position: 'fixed',
+              inset: 0,
+              background: 'rgba(0,0,0,0.75)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 56,
+              padding: 20,
+            }}
+          >
+            <div className="card" style={{ maxWidth: 460, width: '100%', borderColor: 'var(--crimson)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                <span className="badge badge-crimson">BOSS READY CHECK</span>
+                <h3 style={{ margin: 0 }}>{bossReadyCheck.enemyName}</h3>
+              </div>
+              <p style={{ color: '#d0d7de', margin: '0 0 12px 0', fontSize: '0.9rem' }}>
+                {isLocalReady
+                  ? 'Waiting for other player(s) to ready up for this fight...'
+                  : 'A teammate wants to engage this Guardian! Ready up to join together.'}
+              </p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 14 }}>
+                {freeHeroes.map((h) => {
+                  const ready = bossReadyCheck.readyHeroIds.includes(h.instanceId);
+                  return (
+                    <div
+                      key={h.instanceId}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '6px 10px',
+                        borderRadius: 8,
+                        background: 'var(--surface-2)',
+                        border: `1px solid ${ready ? 'rgba(52, 211, 153, 0.55)' : 'var(--border)'}`,
+                        fontSize: '0.84rem',
+                      }}
+                    >
+                      <strong>{h.name}{h.instanceId === localHeroId ? ' (You)' : ''}</strong>
+                      <span className={`badge ${ready ? 'badge-emerald' : 'badge-gold'}`}>
+                        {ready ? 'Ready' : 'Waiting...'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {!isLocalReady ? (
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    style={{ justifyContent: 'space-between' }}
+                    onClick={() => handleBossReadyAction('ready')}
+                  >
+                    <span>⚔️ Ready to Fight!</span>
+                    <span className="badge badge-crimson">Join</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    style={{ justifyContent: 'space-between' }}
+                    onClick={() => handleBossReadyAction('start_now')}
+                  >
+                    <span>⚡ Start Fight Immediately</span>
+                    <span className="badge badge-gold">Don&apos;t Wait</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn"
+                  style={{ justifyContent: 'space-between' }}
+                  onClick={() => handleBossReadyAction('cancel')}
+                >
+                  <span>↩️ Cancel / Step Back</span>
+                  <span className="badge badge-cyan">Cancel</span>
+                </button>
+              </div>
+            </div>
+          </div>
         );
       })()}
 

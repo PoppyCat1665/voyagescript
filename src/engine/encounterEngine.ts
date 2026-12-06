@@ -263,6 +263,7 @@ export interface CreateEncounterFromProximityInput {
   placement?: MapPlacement;
   rules?: Partial<ScenarioRules>;
   triggerHeroId?: string;
+  readyHeroIds?: string[];
   triggerPlacementId?: string;
   fallbackEnemyIds?: string[];
   globalCombatStart?: EffectBlock[];
@@ -300,7 +301,11 @@ export function createEncounterFromProximity(
   for (const [heroId, hw] of Object.entries(nextHeroWorlds)) {
     if (hw.encounterId !== null || hw.mapId !== input.mapId) continue;
     const dist = Math.hypot(hw.x - input.combatTile.x, hw.y - input.combatTile.y);
-    if (dist <= aggroRadius || (input.triggerHeroId !== undefined && heroId === input.triggerHeroId)) {
+    if (
+      dist <= aggroRadius ||
+      (input.triggerHeroId !== undefined && heroId === input.triggerHeroId) ||
+      (input.readyHeroIds !== undefined && input.readyHeroIds.includes(heroId))
+    ) {
       pulledHeroIdSet.add(heroId);
       nextHeroWorlds[heroId] = {
         ...hw,
