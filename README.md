@@ -10,24 +10,33 @@ An interactive **2D RPG Campaign Studio + Playable Engine** built with React, Ty
 
 ## Core Features
 
-### 1. Play Mode (60fps 2D Exploration & Turn-Based Combat)
-- **Smooth 2D Movement:** Continuous 60fps movement with wall, water, and closed-door sliding collision (`WASD` / Arrow keys on PC, **Virtual Analog Joystick** on mobile/touch or via the Top-Left `Gamepad2` toggle). The tile grid is only visible in the Map Editor.
-- **`[E]` / Interact Button:** Chests, Shops, Savepoints, Event Triggers, Locked Doors, and Portals display a floating `[E]` prompt when nearby on PC and activate the **Interact** button on mobile.
-- **Savepoint Nodes & `.vsp` Saves:** Step on or interact with a Savepoint node to download a **`.vsp`** (VoyageScript Progress) save file of your full adventure state (map, party stats/gear/inventory, variables, defeated enemies, opened chests/doors), and resume anytime from the File Manager or Play Mode.
-- **Directional Facing & 90° Sight Cones:** Both `YOU` and roaming/guardian enemies display facing arrows (`▲ ▼ ◀ ▶`). Patrolling enemies only aggro when you enter their forward 90° sight cone (within configurable range & unobstructed Line of Sight).
-- **Overworld Sword & Directional Encounters:**
-  - **Sword Swing (`M1` / `Space` / `F`):** Swing your sword with an animated sweep arc and `sfx_sword` audio. Striking an unaware (`!chasing`) non-boss enemy triggers **`AMBUSH!!`** (Heroes Act First + 3 Shield); striking a chasing enemy enters **Normal** combat.
-  - **Caught by Enemy:** Getting touched/caught by a non-boss enemy triggers **`DANGER!!`** (Enemies Act First).
-  - **Bosses & Guardians:** Boss-tier enemies and Guardians (`direct_fight`) enter normal combat cleanly without `AMBUSH!!`/`DANGER!!` callouts, and escaping is disabled during Boss/Guardian fights.
-- **Sanity (SP) & Mana:** Separate **Sanity (`SP`)** and **Mana** resources with independent skill costs (`spCost`, `manaCost`), HUD bars, and formula identifiers (`SP`, `maxSP`, `Mana`, `maxMana`).
-- **Random Target Skills & Scopes:** Hero/Monster skill targets (`Single/Random/All Monster`, `Single/Random/All Hero`, `Random Any (All)`) with a **Confirm / Cancel** bar before rolling random targets, plus EffectBlock scopes `ran_monster`, `ran_hero`, `ran_all`, `all_monsters`, and `all_heroes`.
-- **Skip Turn & Stacks:** `skip_turn` EffectBlock stuns targets for N turns, with optional stack variable spending (`local` or `global`).
-- **Enemy AI, Skill Sequences & Target Animation:** Enemies follow per-slot **Skill Sequences** configured on Map Enemy Nodes (with optional per-step Target Rules) or fall back to priority-based Smart AI (healing/shielding injured allies, buffing teammates/self, and tactically targeting heroes), visualized with a **two-step mouse cursor animation** that clicks both the skill card and the target token on the battle stage.
+### 1. Player Movement & Controls (PC & Mobile/iPad)
+- **Smooth 60fps 2D Movement:** Continuous movement (`4.8 tiles/sec × terrain.speedMultiplier`) with independent X/Y axis sliding collision against walls, water, closed doors, and impassable props.
+- **PC Controls:** `WASD` or Arrow Keys to move, `[E]` to interact with nearby objects, and `Left-Click (M1)` / `Space` / `[F]` to swing your sword.
+- **Mobile / iPad Floating Joystick:** Touch devices and compact mobile viewports use a bottom-left **Floating Joystick** (`45% W × 50% H`, strictly layered below all HUD/modals at `zIndex 17`). On first load, a dashed zone & pulsing ghost joystick appear; your first touch permanently fades them out (`0.25s`) and spawns the active ring (`55px` max radius, `10%` center deadzone, `>=95%` boundary glow) at your exact finger origin, tracked by `pointerId` so tapping right-side buttons never hijacks movement.
+- **`[E]` / Interact Button:** Chests, Shops, Savepoints, Event Triggers, Locked Doors, NPCs, and Portals show a floating `[E]` prompt on PC and activate the **Interact** button on mobile.
 
-### 2. Scenario Studio & Scripting Engine
-- **Map Editor:** Multi-area maps, terrain brushes, **Enemy Nodes** (with per-enemy slot **Skill Sequences** & Target Rules), **Spawn Zones** (with safe `minPlayerDist` buffer), **Merchant Shop Nodes**, **Conditional Locked Doors** (`has_item`, `enemy_defeated`, `event_resolved`, `global_var`), **Event Triggers**, **50-Prop Decorations**, and **World Portal Graph**.
-- **Visual & Python-Style Script Builder:** Write scripts using drag/block UI, Python-like text (`var Target1 = ran_monster`, `dmg()`, `heal()`, `heal_sp()`, `heal_mana()`, `skip_turn()`, `shield()`, `buff()`, `flip_coins()`, `if IsHero(Target1):` / `IsMonster(Target1)`, `for _ in range(n):`), or the **Visual Node Graph**, with autocomplete and dry-run testing.
-- **Variables & Adjustable Rules:** Python-dict local/global variables, XP/HP/Damage level-scaling formulas, directional ambush & sight-cone rules, and Global Combat/Turn Start/End lifecycle hooks.
+### 2. Enemy AI, Vision & Spawn Zones
+- **Directional Facing & 90° Sight Cones:** Roaming enemies (`wander_chase`) display facing arrows (`▲ ▼ ◀ ▶`) and only aggro when a free-roaming hero enters their forward 90° sight cone within `sightRange` (default `7`) with unobstructed **Line of Sight** (blocked by walls, water, closed doors, and `blocksSight` props).
+- **Stationary Guardians & Bosses:** Guardians, Minibosses, and Bosses (`direct_fight`) stay stationary and show an **Engage / Step Back** confirmation modal (with a Danger level warning if enemy Lv > hero Lv).
+- **Enemy Spawn Zones:** Populate up to `spawnCount` solo or multi-enemy patrol packs (`spawnGroups`), evenly spread across passable tiles (`pickSpreadCandidate`) outside `minPlayerDist`. Supports `spawnRespawnSeconds` for timed respawns and `spawnDisabledWhenDefeatedId` to clear existing zone enemies and stop respawns once a linked Boss is defeated.
+- **Enemy Combat AI:** Follows per-slot **Skill Sequences** and Target Rules configured on Map Enemy Nodes, falling back to Smart AI (healing allies `<60% HP`, buffing/shielding teammates, or tactically attacking heroes) with a two-step cursor preview.
+
+### 3. Turn-Based Combat, Resources & Progression
+- **Encounter Types:** **Ambush (`AMBUSH!!`)** (striking unaware patrols or winning a clash/join coin flip), **Normal**, or **Danger (`DANGER!!`)** (caught from behind), with configurable `initiative` (`d20 + Lv`) or `round_robin` turn order.
+- **HP, Shield, Sanity (SP), Mana & Status Effects:** Shield absorbs damage before HP. **Sanity (`SP`, `-45..+45`)** shifts Coin Flip odds (`50 + SP% Heads`). Skills and items support cooldowns, Mana/SP costs, stacking/timed status effects (Burn, Bleed, Stun/`skip_turn`, Stat/AC buffs), and synced center-screen Coin Toss / `d20` animations.
+- **Escape & Party Menu:** Non-Boss/non-Guardian fights allow **Escape** via coin flip (in co-op, only the escaping player leaves while teammates keep fighting; failing grants enemies 1 bonus turn). Out of combat, open the **Party Menu** for `Items` (Consumables, Skill Scrolls, Key/Treasure) and `Equip` (Weapon/Armor ATK & AC), plus custom Hero **Level-Up Rewards**.
+
+### 4. P2P Co-op Multiplayer & World-Reactive NPCs
+- **Host-Authoritative WebRTC Co-op:** Host a room to generate a 6-character code and shareable invite link. Players can set and save their display name before joining or rename inline in the lobby, claim heroes, or resume a `.vsp` savepoint with `worldChecksum` locking.
+- **Split-World Multi-Map Sync:** Players can explore different maps simultaneously; the Host ticks all occupied maps, broadcasts lightweight 10Hz snapshots with 60fps CSS interpolation, and syncs sword swings, combat animations, coin tosses, and round-robin loot splits + item/gold transfers.
+- **Co-op Boss Ready Check & Mid-Combat Joining:** Engaging a Boss/Miniboss in multiplayer opens a **Boss Ready Check** modal (with a **Start Fight Immediately** option). Stepping onto an active teammate's `⚔️` battle tile opens the battle screen in a waiting state and flips an SP coin at the next post-action boundary.
+- **World-Reactive NPCs & Branching Dialogue:** NPCs evaluate world-state override rules to swap portraits, badges (`!`/`?`/💬), or dialogue trees. Teammates in proximity can spectate typewriter dialogue synced to the initiator's progress without skipping or controlling choices.
+
+### 5. Scenario Studio & Save Files
+- **Complete Creation Suite:** Multi-area **Map Editor**, **Entity Creator**, **Chest/Loot/Shop Manager**, **NPC & Visual Dialogue Graph**, **2D Particle Editor**, **Media & Audio Pool** (with zero-key CC0 SFX browser & offline synth), and **Visual / Python-style / Node Graph Script Builder**.
+- **`.vss` & `.vsp` Persistence:** Export scenarios as `.vss` ZIP packages, download `.vsp` progress savepoints at Savepoints, and rely on automatic IndexedDB + `localStorage` dual autosave.
+- **In-App Guide:** Click **Docs** in Scenario Studio for the full **VoyageScript Complete Guide & API Reference** covering both game mechanics and scripting APIs.
 
 ---
 
@@ -44,6 +53,11 @@ npm test         # Run Vitest suite
 ---
 
 ## Changelog
+
+### v3.0.0 (2026-12-06)
+- **Full P2P Co-op Split-World Multiplayer**: Host-authoritative WebRTC rooms, invite links (`role=host` stripped), saved player names & in-lobby renaming, multi-map split-world enemy/hero tracking with 60fps interpolation, synced sword swings, combat animations, coin tosses, mid-combat joining with waiting battle screen & Ambush coin flip, Boss/Miniboss Ready Check (with **Start Fight Immediately**), and individual per-player Escape.
+- **Mobile Floating Joystick & iPad Combat Layout**: Bottom-left Floating Joystick with one-time visible zone + ghost hint fade-out, `pointerId` multi-touch isolation, `>=95%` boundary ring glow, strict `zIndex 17` UI-on-top layering, compact touch skill buttons, and multi-column enemy wrapping.
+- **TCS Co-op Campaign & Spawn Zone Enhancements**: Added 2-hero TCS Co-op Squad (`Threshold Vanguard` & `Threshold Medic`), `spawnRespawnSeconds` timed respawns, evenly spread patrol placement, `spawnDisabledWhenDefeatedId` to clear & disable zones on Boss defeat, Boss/Miniboss higher-level warnings, and expanded Complete Guide & API Reference docs.
 
 ### v2.10.0-dev17 (2026-12-06)
 - **World-Reactive NPCs & Branching Dialogue Node System**: Added `NpcDefinition` & `DialogueTree` schema (`.vss` & `.vsp` persisted), the `NPCs` Studio editor (`src/components/NpcEditor.tsx`) with ordered World-State Override Rules, NPC map token placement with floating `!`/`?`/💬 badges (`src/components/MapEditor.tsx`), scriptable NPC actions (`move_npc`, `set_npc_dialogue`, `set_npc_visibility` in `scriptCodec.ts`/`scriptRunner.ts`/`EffectBuilder.tsx`), mobile/tablet-friendly 4-node Visual Dialogue Graph (`src/components/DialogueNodeGraphModal.tsx`), responsive typewriter dialogue overlay (`src/components/NpcDialogueOverlay.tsx`), and proximity-based P2P dialogue sync with initiator-only locking.

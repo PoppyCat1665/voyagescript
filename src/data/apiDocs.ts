@@ -8,6 +8,11 @@ export interface ApiEntry {
   id: string;
   name: string;
   category:
+    | 'Game: Movement & Controls'
+    | 'Game: Enemy AI & Spawns'
+    | 'Game: Combat & Progression'
+    | 'Game: Co-op & NPCs'
+    | 'Game: Studio & Save Files'
     | 'Combat & Actions'
     | 'Control Flow'
     | 'Variables & Stacks'
@@ -24,6 +29,11 @@ export interface ApiEntry {
 }
 
 export const API_CATEGORIES: ApiEntry['category'][] = [
+  'Game: Movement & Controls',
+  'Game: Enemy AI & Spawns',
+  'Game: Combat & Progression',
+  'Game: Co-op & NPCs',
+  'Game: Studio & Save Files',
   'Combat & Actions',
   'Control Flow',
   'Variables & Stacks',
@@ -460,6 +470,152 @@ export const API_DOCS: ApiEntry[] = [
     examples: [
       'Wall Torch / Sewage Cover: passable = true, blocksSight = false',
       'Stone Fountain: passable = false, interactable = true, persistAfterResolve = true, onInteractBlocks = [heal(10, all_ally)]',
+    ],
+  },
+  // --- Game: Movement & Controls ---
+  {
+    id: 'game_movement_2d',
+    name: '60fps 2D Movement & Collision',
+    category: 'Game: Movement & Controls',
+    signature: 'Base Speed: 4.8 tiles/sec × terrain.speedMultiplier | Axis-independent sliding collision',
+    summary:
+      'Players move continuously at 60fps across maps with smooth wall, water, closed-door, and impassable-prop sliding collision (checked independently on X and Y axes). Custom Ground tiles can modify movement speed via speedMultiplier, trigger touch damage/scripts on a cooldown, or require items for passability.',
+    examples: [
+      'PC: WASD or Arrow Keys to move, [E] to interact with chests/doors/portals/shops/NPCs/savepoints.',
+      'Overworld Sword Swing: Left-Click (M1), Space, or [F] on PC; Sword button on touch devices.',
+    ],
+  },
+  {
+    id: 'game_floating_joystick',
+    name: 'Mobile Floating Joystick & Touch Controls',
+    category: 'Game: Movement & Controls',
+    signature: 'Zone: bottom-left (45% W × 50% H) | maxRadius: 55px | Deadzone: 10% | Limit Glow: ≥95%',
+    summary:
+      'On touch devices and compact mobile viewports (e.g. iPad/phones), a Floating Joystick covers the bottom-left zone strictly below all HUD panels, action buttons, and modals (zIndex 17). On first load, a faint dashed zone and pulsing ghost joystick appear; on first touch anywhere in the zone, they fade out permanently (0.25s) and spawn the active ring at your exact finger origin, tracked by pointerId so right-side button taps never hijack movement.',
+    examples: [
+      'Drag ≥ 95% of maxRadius (55px): outer ring brightens/glows to signal maximum speed.',
+      'Release finger: vector resets to (0, 0) and ring fades out smoothly (0.15s).',
+    ],
+  },
+  {
+    id: 'game_sword_interact',
+    name: 'Overworld Sword Swing & Interactions',
+    category: 'Game: Movement & Controls',
+    signature: 'Reach: 1.55 tiles (facing cone) | Cooldown: 340ms | Interact [E]: nearest object within range',
+    summary:
+      'Swinging your sword strikes enemies within 1.55 tiles in your facing direction. Striking an unaware (!chasing) non-boss enemy triggers AMBUSH!! (Heroes Act First); striking a chasing enemy enters Normal combat; striking a Guardian/Boss opens the Engage/Retreat prompt. In P2P co-op, sword swings sync across all players and hits are resolved authoritatively by the Host on your current map.',
+    examples: [
+      'Approach an unaware patrol from behind and press Space / Sword -> AMBUSH!!',
+      'Stand near a Chest, Locked Door, Portal, Shop, Savepoint, or NPC -> press [E] / Interact.',
+    ],
+  },
+  // --- Game: Enemy AI & Spawns ---
+  {
+    id: 'game_enemy_vision',
+    name: 'Enemy Facing, 90° Sight Cones & Line of Sight',
+    category: 'Game: Enemy AI & Spawns',
+    signature: 'roamMode: "wander_chase" | "stationary" • sightRange (default 7) • 90° forward cone + LOS raycast',
+    summary:
+      'Roaming enemies display a directional arrow (▲ ▼ ◀ ▶) and wander organically until a free-roaming hero enters their forward 90° sight cone within sightRange with unobstructed Line of Sight (blocked by walls, water, closed doors, and blocksSight props). Once aggroed, they chase the nearest visible hero across the map until contact.',
+    examples: [
+      'Stationary Guardians (Minibosses & Bosses) never wander and require Engage & Fight confirmation.',
+      'If a Boss/Miniboss is higher level than your party, a Danger level warning appears before fighting.',
+    ],
+  },
+  {
+    id: 'game_spawn_zones',
+    name: 'Enemy Spawn Zones, Respawns & Boss Clear',
+    category: 'Game: Enemy AI & Spawns',
+    signature: 'spawnCount • spawnRadius • minPlayerDist • spawnGroups • spawnRespawnSeconds • spawnDisabledWhenDefeatedId',
+    summary:
+      'Spawn Zones populate up to spawnCount solo or multi-enemy patrol packs spread evenly across passable tiles (avoiding walls, water, portals/doors, and staying outside minPlayerDist). If spawnRespawnSeconds > 0, defeated patrols respawn 1 slot every N seconds while exploring. When spawnDisabledWhenDefeatedId is linked to a Boss, defeating that Boss immediately clears all remaining enemies from that zone and stops future respawns.',
+    examples: [
+      'TCS Portals 1–5: 3–4 patrol groups, 20s respawn, linked to each Portal Main Boss.',
+      'Even Spread: greedy distance scoring keeps spawned patrols distributed across the zone.',
+    ],
+  },
+  {
+    id: 'game_enemy_combat_ai',
+    name: 'Enemy Combat AI & Skill Sequences',
+    category: 'Game: Enemy AI & Spawns',
+    signature: 'Per-slot enemySkillSequences[] -> fallback Smart AI (Heal < 60% HP, Buff/Shield, Tactical Attack)',
+    summary:
+      'During an enemy’s turn in combat, it first follows any configured Skill Sequence for its slot (with optional Target Rules like lowest_hp, highest_hp, unbuffed_ally, lowest_hp_ally). If no sequence is set or affordable, Smart AI heals injured allies (<60% HP), applies buffs/shields (~30%), or targets heroes tactically.',
+    examples: [
+      'Enemy turns animate a two-step cursor preview (selecting skill -> selecting target) before impact.',
+    ],
+  },
+  // --- Game: Combat & Progression ---
+  {
+    id: 'game_combat_flow',
+    name: 'Turn-Based Combat, Ambush & Danger',
+    category: 'Game: Combat & Progression',
+    signature: 'AMBUSH!! (Heroes First) • NORMAL (Initiative d20 + Lv) • DANGER!! (Enemies First)',
+    summary:
+      'Encounters start via Ambush (striking an unaware patrol or winning a clash/join coin flip), Normal (direct clash or Guardian/Boss), or Danger (caught from behind). Turn order sorts by d20 + Level (or round-robin) with global/hero/enemy lifecycle hooks running on Combat Start, Turn Start, Turn End, and Combat End.',
+    examples: [
+      'Adjacent roaming enemies within aggroRadius on the same map are pulled into the fight.',
+      'Stepping onto an active battle tile (⚔️) in co-op queues you into the battle screen for the next post-action boundary.',
+    ],
+  },
+  {
+    id: 'game_resources_status',
+    name: 'HP, Shield, Sanity (SP), Mana & Status Effects',
+    category: 'Game: Combat & Progression',
+    signature: 'SP: -45..+45 (Heads% = 50 + SP) • Shield absorbs damage before HP • Stacks & Turn Decay',
+    summary:
+      'Combatants track HP, temporary Shield, Sanity/Poise (SP), Mana (MP), AC, and skill cooldowns. SP directly shifts Coin Flip odds (50 + SP% Heads). Skills and items can apply stacking or timed status effects (such as Burn, Bleed, Stun/skip_turn, and stat/AC buffs) that tick or decay each turn.',
+    examples: [
+      'Applying Burn (2 dmg, 2 turns) twice stacks to Burn (4 dmg, 4 turns), decaying by 1 turn per round.',
+      'Coin Tosses & d20 rolls trigger a center-screen animation synced to all players in the encounter.',
+    ],
+  },
+  {
+    id: 'game_escape_and_party',
+    name: 'Escape Odds, Party Menu, Gear & Level-Ups',
+    category: 'Game: Combat & Progression',
+    signature: 'Escape Chance = clamp(10..95, 50 + (Ally% - Enemy%)×0.35 + (AvgHeroLv - AvgEnemyLv)×6)',
+    summary:
+      'In non-Boss/non-Guardian battles, any player on their turn can press Escape to flip a coin: Heads escapes safely (in co-op, only the escaping player leaves while teammates keep fighting); Tails grants living enemies 1 bonus turn. Out of combat, open the Party Menu for Consumables, Skill Scrolls, Equipment (Weapon/Armor ATK & AC), and Gold/Item transfers. Leveling up awards custom stats, new skills, or skill upgrades.',
+    examples: [
+      'Boss & Guardian encounters disable Escape and show a danger warning if enemy Lv > hero Lv.',
+      'Completing a campaign displays the S/A/B/C Results Screen with MVP awards and Discord summary export.',
+    ],
+  },
+  // --- Game: Co-op & NPCs ---
+  {
+    id: 'game_p2p_coop',
+    name: 'P2P Co-op Rooms, Lobby & Split-World Sync',
+    category: 'Game: Co-op & NPCs',
+    signature: 'WebRTC P2P (Trystero) • Host-Authoritative • Split-World Multi-Map • Saved Display Name',
+    summary:
+      'Host a room to generate a 6-character code and shareable invite link. Players set and persist their display name (before joining or inline in the lobby), claim 1 hero from the roster (or resume a locked .vsp savepoint), and explore maps independently. Host ticks all occupied maps, broadcasts lightweight 10Hz snapshots with 60fps client interpolation, and syncs sword swings, combat animations, coin tosses, and round-robin combat loot splits.',
+    examples: [
+      'Boss Ready Check: Engaging a Boss/Miniboss in co-op lets teammates Ready Up together—or click Start Fight Immediately.',
+      'Mid-Combat Join: Step onto a teammate’s ⚔️ battle tile to enter the waiting battle screen and flip an SP coin to Ambush!',
+    ],
+  },
+  {
+    id: 'game_npcs_dialogue',
+    name: 'World-Reactive NPCs & Branching Dialogue',
+    category: 'Game: Co-op & NPCs',
+    signature: 'NpcDefinition (overrideRules[]) + DialogueTree (line / choice nodes) • Initiator-Locked',
+    summary:
+      'NPCs evaluate world-state override rules (checking defeated bosses, items, events, or variables) to dynamically swap portraits, badges (!/?/💬), locations, or dialogue trees. Talking to an NPC opens a typewriter dialogue overlay; nearby teammates can spectate in proximity (synced to the initiator’s typewriter progress) without skipping or controlling choices.',
+    examples: [
+      'Walk out of proximity and back in as a spectator -> typewriter resumes where the initiator currently is.',
+    ],
+  },
+  // --- Game: Studio & Save Files ---
+  {
+    id: 'game_studio_saves',
+    name: 'Scenario Studio, .vss Packages & .vsp Savepoints',
+    category: 'Game: Studio & Save Files',
+    signature: '.vss (ZIP Scenario Package) • .vsp (Progress Savepoint + worldChecksum) • IndexedDB Autosave',
+    summary:
+      'Build complete campaigns in Scenario Studio: Map Editor (multi-area portals, terrains, props, shops, doors, spawn zones), Entity Creator (heroes, enemies, level-up rewards), Chest/Loot/Shop Manager, NPC & Visual Dialogue Graph, 2D Particle Editor, and Media & Audio Pool (with zero-key CC0 SFX browser & offline synth). Export .vss scenarios, save/load .vsp progress at Savepoint nodes or in co-op lobbies, and rely on automatic IndexedDB + localStorage dual autosaving.',
+    examples: [
+      'Dual Autosave preserves large Media Pools in IndexedDB even when localStorage hits 5MB.',
     ],
   },
 ];

@@ -74,8 +74,8 @@ export const ScriptingDocsModal: React.FC<ScriptingDocsModalProps> = ({ onClose 
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <BookOpen size={18} color="var(--cyan)" />
-            <h3 style={{ margin: 0 }}>Creator Scripting API Reference</h3>
-            <span className="badge badge-cyan">{API_DOCS.length} APIs</span>
+            <h3 style={{ margin: 0 }}>VoyageScript Complete Guide &amp; API Reference</h3>
+            <span className="badge badge-cyan">{API_DOCS.length} Topics</span>
           </div>
           <button type="button" className="btn btn-sm" onClick={onClose}>
             <X size={14} /> Close

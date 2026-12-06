@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev51';
+export const APP_VERSION = 'v3.0.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,18 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.0.0',
+    date: '2026-12-06',
+    type: 'major',
+    title: 'VoyageScript v3.0.0 — P2P Co-op Split-World, Floating Joystick, TCS Co-op & Complete Guide',
+    highlights: [
+      '**Full P2P Co-op Split-World Multiplayer:** Host-authoritative WebRTC rooms, clean invite links, saved player names & in-lobby renaming, multi-map enemy/hero sync with 60fps interpolation, synced sword swings, combat animations, and coin tosses.',
+      '**Co-op Combat & Boss Flow:** Mid-combat joining battle screen with SP coin-flip Ambush, Boss/Miniboss Ready Check with **Start Fight Immediately**, individual per-player **Escape**, and round-robin loot splits + item/gold transfers.',
+      '**Mobile Floating Joystick & iPad Combat UI:** One-time visible activation zone + ghost hint, `pointerId` tracking, `>=95%` boundary glow, strict UI-on-top layering, compact touch skill buttons, and multi-column enemy wrapping.',
+      '**Spawn Zones, TCS Co-op & Complete Docs:** Evenly spread patrols, `spawnRespawnSeconds`, `spawnDisabledWhenDefeatedId` boss-clear cleanup, 2-hero TCS Co-op Squad, and an expanded **VoyageScript Complete Guide & API Reference** covering every game system.',
+    ],
+  },
   {
     version: 'v2.10.0-dev51',
     date: '2026-12-06',
