@@ -1632,6 +1632,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           facing: dirs[Math.floor(Math.random() * dirs.length)],
         });
       } else if (p.kind === 'spawn_zone') {
+        if (
+          p.spawnDisabledWhenDefeatedId &&
+          defeatedPlacementIdsRef.current.includes(p.spawnDisabledWhenDefeatedId)
+        ) {
+          continue;
+        }
         const groups: string[][] =
           p.spawnGroups && p.spawnGroups.length > 0
             ? p.spawnGroups.filter((g) => g.length > 0)
@@ -1753,6 +1759,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       const added: AiLiveEnemyInstance[] = [];
 
       for (const { map: targetMap, p } of respawningEntries) {
+        if (p.spawnDisabledWhenDefeatedId && defeatedSet.has(p.spawnDisabledWhenDefeatedId)) {
+          continue;
+        }
         const respawnMs = (p.spawnRespawnSeconds ?? 0) * 1000;
         if (respawnMs <= 0) continue;
         const count = p.spawnCount ?? 2;
@@ -2217,7 +2226,33 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       updatePlayerBags(nextPlayerBags);
     }
 
+    const defeatedSetAfter = new Set(nextDefeated);
+    const disabledZonePrefixes: string[] = [];
+    for (const m of liveMaps) {
+      for (const p of m.placements) {
+        if (
+          p.kind === 'spawn_zone' &&
+          p.spawnDisabledWhenDefeatedId &&
+          defeatedSetAfter.has(p.spawnDisabledWhenDefeatedId)
+        ) {
+          disabledZonePrefixes.push(`${p.id}_sp_`);
+        }
+      }
+    }
+    let nextLiveEnemiesAfterVictory = liveEnemiesRef.current;
+    if (disabledZonePrefixes.length > 0) {
+      const filtered = nextLiveEnemiesAfterVictory.filter(
+        (e) => !disabledZonePrefixes.some((pref) => e.id.startsWith(pref))
+      );
+      if (filtered.length !== nextLiveEnemiesAfterVictory.length) {
+        nextLiveEnemiesAfterVictory = filtered;
+        liveEnemiesRef.current = filtered;
+        setLiveEnemies(filtered);
+      }
+    }
+
     recordPeakSp(runTelemetryRef.current, nextHeroes);
+    defeatedPlacementIdsRef.current = nextDefeated;
     setDefeatedPlacementIds(nextDefeated);
     encountersRef.current = nextEncounters;
     setEncounters(nextEncounters);
@@ -2250,6 +2285,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       heroWorlds: nextHeroWorlds,
       heroes: nextHeroes,
       encounters: nextEncounters,
+      liveEnemies: nextLiveEnemiesAfterVictory,
       globalVars: curGlobal,
       defeatedPlacementIds: nextDefeated,
       playerInventories: nextPlayerBags.inventories,

@@ -2619,6 +2619,23 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                 Respawn (sec):
                 <input type="number" min={0} max={300} style={{ width: 58, marginLeft: 4 }} value={zone.spawnRespawnSeconds ?? 0} onChange={(e) => updateZone({ spawnRespawnSeconds: Math.max(0, Number(e.target.value)) || undefined })} />
               </label>
+              <label style={{ fontSize: '0.8rem', color: 'var(--muted)' }} title="Stop spawning and clear existing zone enemies once this boss/enemy is defeated">
+                Stop When Defeated:
+                <select
+                  style={{ marginLeft: 4, maxWidth: 180 }}
+                  value={zone.spawnDisabledWhenDefeatedId ?? ''}
+                  onChange={(e) => updateZone({ spawnDisabledWhenDefeatedId: e.target.value || undefined })}
+                >
+                  <option value="">Never (Always Active)</option>
+                  {map.placements
+                    .filter((pl) => pl.kind === 'enemy')
+                    .map((pl) => (
+                      <option key={pl.id} value={pl.id}>
+                        {pl.label || pl.id}
+                      </option>
+                    ))}
+                </select>
+              </label>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div>

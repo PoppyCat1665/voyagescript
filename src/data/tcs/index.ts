@@ -88,7 +88,7 @@ export function buildTcsScenario(base?: Partial<Scenario>): Scenario {
       id: base?.meta?.id || 'scn_tcs_field_trainee',
       name: 'Threshold Containment Services: Field Trainee',
       author: base?.meta?.author || 'TCS Operations',
-      version: '1.0.1',
+      version: '1.0.2',
       summary:
         'A 1–1.5 hour solo pocket-dimension dungeon campaign. Clear 5 progressive breaches from Sub-Level Zero to Ashen Hollow.',
     },

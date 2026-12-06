@@ -151,6 +151,7 @@ export interface MapPlacement {
   minPlayerDist?: number;
   spawnGroups?: string[][];
   spawnRespawnSeconds?: number;
+  spawnDisabledWhenDefeatedId?: string;
   x: number;
   y: number;
   targetX?: number;

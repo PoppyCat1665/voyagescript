@@ -500,7 +500,7 @@ function buildMap(): ScenarioMap {
       [[EN_REVENANT.id, EN_HOUND.id], [EN_HOUND.id, EN_HOUND.id], [EN_REVENANT.id, EN_REVENANT.id], [EN_REVENANT.id, EN_HOUND.id]],
       20,
       18,
-      { count: 4, radius: 10, minPlayerDist: 4, respawnSeconds: 20, label: "Graveyard Patrol Zone" }
+      { count: 4, radius: 10, minPlayerDist: 4, respawnSeconds: 20, disabledWhenDefeatedId: META.bossPlacementId, label: "Graveyard Patrol Zone" }
     )
   );
 

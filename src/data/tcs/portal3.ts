@@ -440,7 +440,7 @@ function buildMap(): ScenarioMap {
       [[EN_MANNEQUIN.id, EN_DRONE.id], [EN_MANNEQUIN.id, EN_MANNEQUIN.id], [EN_DRONE.id, EN_DRONE.id, EN_DRONE.id], [EN_MANNEQUIN.id, EN_DRONE.id]],
       20,
       18,
-      { count: 4, radius: 10, minPlayerDist: 4, respawnSeconds: 20, label: "Galleria Patrol Zone" }
+      { count: 4, radius: 10, minPlayerDist: 4, respawnSeconds: 20, disabledWhenDefeatedId: META.bossPlacementId, label: "Galleria Patrol Zone" }
     )
   );
 

@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev50';
+export const APP_VERSION = 'v2.10.0-dev51';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev51',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Stop Spawn Zones & Clear Zone Enemies When Linked Boss Is Defeated',
+    highlights: [
+      'Added `spawnDisabledWhenDefeatedId` to `MapPlacement` and a **Stop When Defeated** selector in `MapEditor.tsx` for `spawn_zone` nodes.',
+      'When the linked Boss/Enemy is defeated, `PlayAdventure.tsx` immediately removes all existing roaming enemies from that `spawn_zone` and stops future respawns.',
+      'Linked TCS Portals 1–5 patrol zones to their respective Portal Main Bosses (TCS scenario v1.0.2).',
+    ],
+  },
   {
     version: 'v2.10.0-dev50',
     date: '2026-12-06',
