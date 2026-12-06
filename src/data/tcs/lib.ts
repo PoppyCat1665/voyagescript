@@ -124,6 +124,12 @@ export function enemy(spec: EnemySpec): Enemy {
   const tier: Enemy['tier'] =
     spec.kind === 'boss' ? 'boss' : spec.kind === 'miniboss' ? 'elite' : 'standard';
   const w = spec.wing - 1;
+  const normalizedSkills = spec.skills.map((sk) => {
+    if (sk.target === 'single_monster') return { ...sk, target: 'single_hero' as const };
+    if (sk.target === 'all_monsters') return { ...sk, target: 'all_heroes' as const };
+    if (sk.target === 'random_monster') return { ...sk, target: 'random_hero' as const };
+    return sk;
+  });
   return {
     id: spec.id,
     name: spec.name,
@@ -141,7 +147,7 @@ export function enemy(spec: EnemySpec): Enemy {
     ac: spec.ac ?? 10 + spec.wing * 2,
     initiativeBonus: spec.initiativeBonus ?? 2 + spec.wing,
     description: spec.description,
-    combatSkills: spec.skills,
+    combatSkills: normalizedSkills,
     onCombatStart: spec.onCombatStart ? S(spec.onCombatStart, `${spec.id}.onCombatStart`) : undefined,
     onTurnStart: spec.onTurnStart ? S(spec.onTurnStart, `${spec.id}.onTurnStart`) : undefined,
     onTurnEnd: spec.onTurnEnd ? S(spec.onTurnEnd, `${spec.id}.onTurnEnd`) : undefined,

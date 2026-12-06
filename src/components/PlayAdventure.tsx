@@ -2516,9 +2516,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           s.blocks.some((b) => b.type === 'damage' || b.type === 'var_damage' || b.type === 'var_apply')
       );
 
-      if (lowAlly && healOrShieldSkill) {
+      if (lowAlly && healOrShieldSkill && lowAlly.shield === 0 && Math.random() < 0.45) {
         chosenSkill = healOrShieldSkill;
-      } else if (buffSkill && hasUnbuffedAlly && Math.random() < 0.3) {
+      } else if (buffSkill && hasUnbuffedAlly && Math.random() < 0.25) {
         chosenSkill = buffSkill;
       } else if (attackSkills.length > 0) {
         chosenSkill = attackSkills[Math.floor(Math.random() * attackSkills.length)];
@@ -2532,11 +2532,13 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       if (skill.target === 'random_all') {
         return aliveAll[Math.floor(Math.random() * aliveAll.length)] ?? activeActor;
       }
+      const dealsDamage = skill.blocks.some((b) => b.type === 'damage' || b.type === 'var_damage');
       const isAllySkill =
         skill.target === 'self' ||
-        skill.target === 'single_monster' ||
-        skill.target === 'random_monster' ||
-        skill.target === 'all_monsters';
+        (!dealsDamage &&
+          (skill.target === 'single_monster' ||
+            skill.target === 'random_monster' ||
+            skill.target === 'all_monsters'));
 
       if (skill.target === 'self') return activeActor;
 

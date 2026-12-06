@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev24';
+export const APP_VERSION = 'v2.10.0-dev25';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev25',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Fix Enemy AI Shield Spam & Self-Targeting on Enemy Attack Skills',
+    highlights: [
+      'Fixed `enemy()` in `src/data/tcs/lib.ts` normalizing enemy offensive skill targets from `single_monster` to `single_hero` so enemies never attack their own allies.',
+      'Fixed `PlayAdventure.tsx` enemy AI so defensive heal/shield skills are not spammed every turn when below 60% HP (only considered when unshielded with a 45% chance) and damage-dealing skills always target heroes.',
+    ],
+  },
   {
     version: 'v2.10.0-dev24',
     date: '2026-12-06',
