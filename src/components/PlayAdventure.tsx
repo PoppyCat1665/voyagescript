@@ -633,6 +633,17 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   const encounterCooldownRef = useRef<number>(0);
   const [muted, setMuted] = useState(() => audioEngine.isMuted());
   const [inspectedSkill, setInspectedSkill] = useState<Skill | null>(null);
+  const [inspectedEnemyId, setInspectedEnemyId] = useState<string | null>(null);
+  const [revealedEnemySkills, setRevealedEnemySkills] = useState<Record<string, string[]>>(
+    () => initialSave?.revealedEnemySkills ?? {}
+  );
+  const revealEnemySkill = (sourceId: string, skillId: string) => {
+    setRevealedEnemySkills((prev) => {
+      const existing = prev[sourceId] ?? [];
+      if (existing.includes(skillId)) return prev;
+      return { ...prev, [sourceId]: [...existing, skillId] };
+    });
+  };
   const [combatMusicContext, setCombatMusicContext] = useState<{
     advMode: 'hero' | 'enemy' | 'none';
     isBoss: boolean;
@@ -2651,6 +2662,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
     const tExecute = setTimeout(() => {
       setEnemyAiPreview(null);
+      revealEnemySkill(activeActor.sourceId, chosenSkill.id);
       const spCost = chosenSkill.spCost ?? 0;
       const manaCost = chosenSkill.manaCost ?? 0;
       const encId = localEncounterId;
@@ -7779,6 +7791,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                         return;
                       }
                       setSelectedTargetId(c.instanceId);
+                      if (c.currentHp > 0) setInspectedEnemyId(c.instanceId);
                     }}
                     onMouseEnter={() => setHoveredCombatantId(c.instanceId)}
                     onMouseLeave={() => setHoveredCombatantId((cur) => (cur === c.instanceId ? null : cur))}
@@ -8887,6 +8900,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     resolvedEventIds,
                     defeatedPlacementIds,
                     unlockedDoorIds,
+                    revealedEnemySkills,
                     partyGold:
                       multiplayerRole === 'singleplayer'
                         ? partyGold
@@ -8945,6 +8959,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       resolvedEventIds,
                       defeatedPlacementIds,
                       unlockedDoorIds,
+                      revealedEnemySkills,
                       partyGold:
                         multiplayerRole === 'singleplayer'
                           ? partyGold
@@ -9966,6 +9981,132 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           </div>
         </div>
       )}
+
+      {inspectedEnemyId && (() => {
+        const inspectedEnemy = combatants.find((c) => c.instanceId === inspectedEnemyId);
+        if (!inspectedEnemy) return null;
+        const learnedIds = new Set(revealedEnemySkills[inspectedEnemy.sourceId] ?? []);
+        const totalSkills = inspectedEnemy.skills.length;
+        const learnedCount = inspectedEnemy.skills.filter((s) => learnedIds.has(s.id)).length;
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setInspectedEnemyId(null)}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 92,
+              background: 'rgba(2, 6, 23, 0.78)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 16,
+            }}
+          >
+            <div
+              className="card"
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: 'min(100%, 460px)',
+                maxHeight: '82vh',
+                overflowY: 'auto',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+                borderColor: 'rgba(248, 113, 113, 0.45)',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <strong style={{ fontSize: '1rem', color: '#fca5a5' }}>
+                  {inspectedEnemy.name} {inspectedEnemy.level ? `Lv.${inspectedEnemy.level}` : ''}
+                </strong>
+                <button type="button" className="btn btn-sm" onClick={() => setInspectedEnemyId(null)}>
+                  Close
+                </button>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                <span className="badge badge-red">
+                  HP {inspectedEnemy.currentHp}/{inspectedEnemy.maxHp}
+                </span>
+                <span className="badge badge-cyan">
+                  SP {inspectedEnemy.currentSp ?? 0}/{inspectedEnemy.maxSp ?? 45}
+                </span>
+                {inspectedEnemy.shield > 0 && (
+                  <span className="badge badge-purple">Shield {inspectedEnemy.shield}</span>
+                )}
+                <span className="badge badge-gold">
+                  {learnedCount}/{totalSkills} Skills Learned
+                </span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {inspectedEnemy.skills.map((sk, idx) => {
+                  const isKnown = learnedIds.has(sk.id);
+                  if (!isKnown) {
+                    return (
+                      <div
+                        key={sk.id || idx}
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: 8,
+                          background: 'rgba(15, 23, 42, 0.65)',
+                          border: '1px dashed rgba(148, 163, 184, 0.3)',
+                          fontSize: '0.78rem',
+                          color: 'var(--muted)',
+                        }}
+                      >
+                        🔒 <strong>???</strong> — Hidden Skill (revealed once the enemy uses it)
+                      </div>
+                    );
+                  }
+                  return (
+                    <div
+                      key={sk.id}
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: 8,
+                        background: 'var(--surface-2)',
+                        border: '1px solid var(--border)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                        <strong style={{ fontSize: '0.84rem', color: 'var(--gold)' }}>{sk.name}</strong>
+                        <span className="badge badge-purple" style={{ fontSize: '0.64rem' }}>
+                          {sk.attackType ?? sk.target.replace(/_/g, ' ')}
+                        </span>
+                      </div>
+                      {sk.description && (
+                        <div style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>{sk.description}</div>
+                      )}
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 2 }}>
+                        {formatEffectBlockTree(sk.blocks).map((line) => (
+                          <div
+                            key={line.id}
+                            style={{
+                              paddingLeft: line.depth * 14,
+                              fontSize: '0.75rem',
+                              display: 'flex',
+                              alignItems: 'flex-start',
+                              gap: 6,
+                              color: line.depth === 0 ? 'var(--text)' : '#cbd5e1',
+                            }}
+                          >
+                            <span>{line.icon}</span>
+                            <span>{line.text}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Smooth Screen Cross-Fade Curtain (Result Screen -> Map) */}
       {exitFade && (

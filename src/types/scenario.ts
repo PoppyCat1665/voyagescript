@@ -874,6 +874,7 @@ export interface VoyageScriptSave {
   activeHazards?: ActiveParticleHazard[];
   runTelemetry?: RunTelemetry;
   npcStates?: Record<string, NpcRuntimeState>;
+  revealedEnemySkills?: Record<string, string[]>;
   aiSession?: AiDmSessionData;
 }
 

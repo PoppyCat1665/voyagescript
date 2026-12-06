@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev25';
+export const APP_VERSION = 'v2.10.0-dev26';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev26',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Click-to-Inspect Enemy Skill Discovery',
+    highlights: [
+      'Clicking an enemy in combat (when not targeting a skill or item) now targets it and opens the Enemy Inspector modal (`PlayAdventure.tsx`), showing live HP/SP/Shield and its skill list.',
+      'Enemy skills stay hidden (`???`) until the enemy uses them in combat, at which point they are permanently learned for that enemy type (`revealedEnemySkills` persisted across encounters and `.vsp` saves) with full Effect Block breakdowns.',
+    ],
+  },
   {
     version: 'v2.10.0-dev25',
     date: '2026-12-06',
