@@ -325,6 +325,10 @@ export function createEncounterFromProximity(
   const remainingLiveEnemies: AiLiveEnemyInstance[] = [];
 
   for (const foe of input.liveEnemies) {
+    if (foe.mapId && foe.mapId !== input.mapId) {
+      remainingLiveEnemies.push(foe);
+      continue;
+    }
     const dist = Math.hypot(foe.x - input.combatTile.x, foe.y - input.combatTile.y);
     const isTrigger =
       input.triggerPlacementId !== undefined && foe.id === input.triggerPlacementId;

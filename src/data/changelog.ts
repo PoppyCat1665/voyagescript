@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev47';
+export const APP_VERSION = 'v2.10.0-dev48';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev48',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Fix Cross-Map Sword Swing Pulls & Add Individual Co-op Escape',
+    highlights: [
+      'Filtered `swingSword` and `createEncounterFromProximity()` by `mapId` so swinging a sword no longer hits or pulls enemies from other maps, and routed Peer sword-swing hits authoritatively through Host `SwordSwingIntent`.',
+      'Enabled the **Escape** button for both Host and Peers (`CombatActionIntent` `{ kind: "escape" }`); escaping now removes only the escaping player from combat so remaining teammates keep fighting.',
+    ],
+  },
   {
     version: 'v2.10.0-dev47',
     date: '2026-12-06',

@@ -5358,47 +5358,50 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       setSwordSwing((cur) => (cur && Date.now() - cur.key >= 300 ? null : cur));
     }, 320);
 
-    const px = partyPosRef.current.x;
-    const py = partyPosRef.current.y;
-    const hitFoe = liveEnemiesRef.current.find((foe) => {
-      if (defeatedPlacementIds.includes(foe.id) || foe.id === localEncounter?.placementId) return false;
-      const dx = foe.x - px;
-      const dy = foe.y - py;
-      const dist = Math.hypot(dx, dy);
-      if (dist > 1.55) return false;
-      const dot = dx * fxDir + dy * fyDir;
-      return dist < 0.75 || dot >= 0.15 * dist;
-    });
+    if (multiplayerRole !== 'peer') {
+      const px = partyPosRef.current.x;
+      const py = partyPosRef.current.y;
+      const hitFoe = liveEnemiesRef.current.find((foe) => {
+        if (foe.mapId && foe.mapId !== activeMap.id) return false;
+        if (defeatedPlacementIds.includes(foe.id) || foe.id === localEncounter?.placementId) return false;
+        const dx = foe.x - px;
+        const dy = foe.y - py;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 1.55) return false;
+        const dot = dx * fxDir + dy * fyDir;
+        return dist < 0.75 || dot >= 0.15 * dist;
+      });
 
-    if (hitFoe) {
-      encounterCooldownRef.current = now + 900;
-      if (!hitFoe.ambushable) {
-        resolveEncounterRef.current(
-          {
-            id: hitFoe.id,
-            kind: 'enemy',
-            refId: hitFoe.enemyIds[0] ?? '',
-            enemyIds: hitFoe.enemyIds,
-            ambushable: false,
-            x: Math.round(hitFoe.x),
-            y: Math.round(hitFoe.y),
-            label: hitFoe.label,
-          },
-          hitFoe.label,
-          hitFoe.enemyIds,
-          false,
-          { x: px, y: py },
-          'front'
-        );
-      } else if (isBossEnemyIds(hitFoe.enemyIds)) {
-        setBanner(`⚔️ Engaged ${hitFoe.label}!`);
-        launchCombatWithTransition(hitFoe.enemyIds, hitFoe.label, 'none', hitFoe.id, false);
-      } else if (!hitFoe.chasing) {
-        setBanner(`⚔️ AMBUSH!! Struck ${hitFoe.label} unaware — All Heroes First!`);
-        launchCombatWithTransition(hitFoe.enemyIds, `${hitFoe.label} (AMBUSH!)`, 'hero', hitFoe.id, true);
-      } else {
-        setBanner(`⚔️ Sword Clash with ${hitFoe.label}!`);
-        launchCombatWithTransition(hitFoe.enemyIds, hitFoe.label, 'none', hitFoe.id, false);
+      if (hitFoe) {
+        encounterCooldownRef.current = now + 900;
+        if (!hitFoe.ambushable) {
+          resolveEncounterRef.current(
+            {
+              id: hitFoe.id,
+              kind: 'enemy',
+              refId: hitFoe.enemyIds[0] ?? '',
+              enemyIds: hitFoe.enemyIds,
+              ambushable: false,
+              x: Math.round(hitFoe.x),
+              y: Math.round(hitFoe.y),
+              label: hitFoe.label,
+            },
+            hitFoe.label,
+            hitFoe.enemyIds,
+            false,
+            { x: px, y: py },
+            'front'
+          );
+        } else if (isBossEnemyIds(hitFoe.enemyIds)) {
+          setBanner(`⚔️ Engaged ${hitFoe.label}!`);
+          launchCombatWithTransition(hitFoe.enemyIds, hitFoe.label, 'none', hitFoe.id, false);
+        } else if (!hitFoe.chasing) {
+          setBanner(`⚔️ AMBUSH!! Struck ${hitFoe.label} unaware — All Heroes First!`);
+          launchCombatWithTransition(hitFoe.enemyIds, `${hitFoe.label} (AMBUSH!)`, 'hero', hitFoe.id, true);
+        } else {
+          setBanner(`⚔️ Sword Clash with ${hitFoe.label}!`);
+          launchCombatWithTransition(hitFoe.enemyIds, hitFoe.label, 'none', hitFoe.id, false);
+        }
       }
     }
   };
@@ -6161,15 +6164,174 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       return tmpl?.tier === 'boss' || tmpl?.encounterBehavior === 'direct_fight';
     });
 
+  const executeEscapeAttempt = (encId: string, escapingHeroId: string) => {
+    const targetEnc = encountersRef.current[encId];
+    if (!targetEnc) return;
+    const encHeroes = targetEnc.combatants.filter((c) => c.kind === 'character');
+    const encLivingHeroes = encHeroes.filter((c) => c.currentHp > 0);
+    const encEnemies = targetEnc.combatants.filter((c) => c.kind === 'enemy');
+    const encLivingEnemies = encEnemies.filter((c) => c.currentHp > 0);
+    const escapingActor = targetEnc.combatants.find((c) => c.instanceId === escapingHeroId);
+    if (!escapingActor || escapingActor.kind !== 'character') return;
+
+    const encIsBoss =
+      targetEnc.isBoss ||
+      encEnemies.some((c) => {
+        const tmpl = liveEnemiesCatalog.find((e) => e.id === c.sourceId);
+        return tmpl?.tier === 'boss' || tmpl?.encounterBehavior === 'direct_fight';
+      });
+    if (encIsBoss) return;
+
+    const totalHeroes = Math.max(1, encHeroes.length);
+    const totalEnemies = Math.max(1, encEnemies.length);
+    const allyLivingPct = (encLivingHeroes.length / totalHeroes) * 100;
+    const enemyLivingPct = (encLivingEnemies.length / totalEnemies) * 100;
+    const avgHeroLv = encHeroes.reduce((s, h) => s + (h.level ?? 1), 0) / totalHeroes;
+    const avgEnemyLv = encEnemies.reduce((s, e) => s + (e.level ?? 1), 0) / totalEnemies;
+    const chancePct = Math.max(
+      10,
+      Math.min(95, Math.round(50 + (allyLivingPct - enemyLivingPct) * 0.35 + (avgHeroLv - avgEnemyLv) * 6))
+    );
+
+    const flip = tossCoin(Math.random, chancePct);
+    recordCoinFlipTelemetry(runTelemetryRef.current, flip, escapingActor);
+    const succeeded = flip === 'Heads';
+    const escapedPlacementId = targetEnc.placementId;
+    const escapeLuckEvents: LuckEvent[] = [
+      { kind: 'coin', result: flip, chancePct, label: `Escape (${chancePct}% Heads)` },
+    ];
+
+    const finishEscape = () => {
+      const latestEnc = encountersRef.current[encId];
+      if (!latestEnc) return;
+
+      if (succeeded) {
+        const remainingHeroes = latestEnc.combatants.filter(
+          (c) => c.kind === 'character' && c.instanceId !== escapingHeroId
+        );
+        const remainingLivingHeroes = remainingHeroes.filter((c) => c.currentHp > 0);
+
+        const nextHeroWorlds = { ...heroWorldsRef.current };
+        if (nextHeroWorlds[escapingHeroId]) {
+          nextHeroWorlds[escapingHeroId] = { ...nextHeroWorlds[escapingHeroId], encounterId: null };
+        }
+        const nextHeroes = heroesRef.current.map((h) =>
+          h.instanceId === escapingHeroId ? { ...h, encounterId: null } : h
+        );
+
+        let nextDefeated = defeatedPlacementIdsRef.current;
+        const nextEncounters = { ...encountersRef.current };
+        let escapeMsg = `${escapingActor.name} escaped from battle!`;
+
+        if (remainingLivingHeroes.length > 0) {
+          // Only the escaping player leaves; other player(s) remain in combat!
+          const nextCombatants = latestEnc.combatants.filter(
+            (c) => c.instanceId !== escapingHeroId
+          );
+          let nextTurnIdx = Math.min(latestEnc.turnIndex, Math.max(0, nextCombatants.length - 1));
+          for (let step = 0; step < nextCombatants.length; step++) {
+            const cand = (nextTurnIdx + step) % nextCombatants.length;
+            if (nextCombatants[cand] && nextCombatants[cand].currentHp > 0) {
+              nextTurnIdx = cand;
+              break;
+            }
+          }
+          nextEncounters[encId] = {
+            ...latestEnc,
+            combatants: nextCombatants,
+            turnIndex: nextTurnIdx,
+            actionSeq: latestEnc.actionSeq + 1,
+          };
+        } else {
+          // Last hero escaped: end encounter
+          if (escapedPlacementId && !encIsBoss && !nextDefeated.includes(escapedPlacementId)) {
+            nextDefeated = [...nextDefeated, escapedPlacementId];
+            defeatedPlacementIdsRef.current = nextDefeated;
+            setDefeatedPlacementIds(nextDefeated);
+          }
+          delete nextEncounters[encId];
+          escapeMsg = 'Escaped from battle!';
+        }
+
+        encountersRef.current = nextEncounters;
+        setEncounters(nextEncounters);
+        heroWorldsRef.current = nextHeroWorlds;
+        setHeroWorlds(nextHeroWorlds);
+        heroesRef.current = nextHeroes;
+        setHeroes(nextHeroes);
+        if (escapingHeroId === localHeroId || remainingLivingHeroes.length === 0) {
+          setPendingTargetAction(null);
+          setPendingConfirmSkill(null);
+          setEscapeBonusQueue(null);
+          setCombatEntryTag(null);
+        }
+        setBanner(escapeMsg);
+        onLog({
+          category: 'coin_toss',
+          title: `${escapingActor.name} Escaped Battle (${chancePct}% Heads -> HEADS)`,
+          details: [
+            `Allies: ${encLivingHeroes.length}/${totalHeroes} (${Math.round(allyLivingPct)}%) vs Enemies: ${encLivingEnemies.length}/${totalEnemies} (${Math.round(enemyLivingPct)}%), Lv gap ${(avgHeroLv - avgEnemyLv).toFixed(1)}`,
+            remainingLivingHeroes.length > 0
+              ? `${remainingLivingHeroes.length} ally hero(es) remain in combat.`
+              : 'Party retreated safely to explore the map.',
+          ],
+        });
+        broadcastWorldSnapshot({
+          heroWorlds: nextHeroWorlds,
+          heroes: nextHeroes,
+          encounters: nextEncounters,
+          defeatedPlacementIds: nextDefeated,
+          banner: escapeMsg,
+        });
+      } else {
+        const bonusIds = encLivingEnemies.map((e) => e.instanceId);
+        const failMsg = `${escapingActor.name}'s escape failed (${chancePct}% Heads -> TAILS)! Enemies get 1 bonus turn!`;
+        setBanner(failMsg);
+        onLog({
+          category: 'coin_toss',
+          title: `${escapingActor.name} Escape Failed (${chancePct}% Heads -> TAILS)`,
+          details: [
+            `Allies: ${encLivingHeroes.length}/${totalHeroes} (${Math.round(allyLivingPct)}%) vs Enemies: ${encLivingEnemies.length}/${totalEnemies} (${Math.round(enemyLivingPct)}%), Lv gap ${(avgHeroLv - avgEnemyLv).toFixed(1)}`,
+            `${bonusIds.length} living enemy unit(s) get 1 bonus turn before ${escapingActor.name} acts.`,
+          ],
+        });
+        if (bonusIds.length > 0) {
+          if (encId === effectiveEncounterId) {
+            setEscapeBonusQueue({ enemyIds: bonusIds, returnTurnIndex: latestEnc.turnIndex });
+          } else {
+            runLifecycleAndAdvance(escapingActor, latestEnc.combatants, globalVarsRef.current, encId);
+          }
+        }
+      }
+    };
+
+    if (encId === effectiveEncounterId) {
+      playLuckAnimation(escapingActor.name, 'Escape Attempt', escapeLuckEvents, finishEscape);
+    } else {
+      broadcastWorldSnapshot({
+        lastLuckAnim: {
+          id: `luck_esc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          encounterId: encId,
+          actorName: escapingActor.name,
+          skillName: 'Escape Attempt',
+          events: escapeLuckEvents,
+          at: Date.now(),
+        },
+        includeStaticWorld: false,
+      });
+      window.setTimeout(finishEscape, 1020);
+    }
+  };
+
   const handleEscapeBattle = () => {
     if (
-      multiplayerRole === 'peer' ||
       !localEncounterId ||
       !inCombat ||
       isBossCombat ||
       battleAnim ||
       luckAnim ||
       escapeBonusQueue ||
+      !isLocalPlayersTurn ||
       activeActor?.kind !== 'character'
     ) {
       return;
@@ -6177,88 +6339,18 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     setPendingTargetAction(null);
     setPendingConfirmSkill(null);
 
-    const encId = localEncounterId;
-    const totalHeroes = Math.max(1, battleHeroes.length);
-    const totalEnemies = Math.max(1, battleEnemies.length);
-    const allyLivingPct = (livingHeroes.length / totalHeroes) * 100;
-    const enemyLivingPct = (livingEnemies.length / totalEnemies) * 100;
-    const avgHeroLv = battleHeroes.reduce((s, h) => s + (h.level ?? 1), 0) / totalHeroes;
-    const avgEnemyLv = battleEnemies.reduce((s, e) => s + (e.level ?? 1), 0) / totalEnemies;
-    const chancePct = Math.max(
-      10,
-      Math.min(95, Math.round(50 + (allyLivingPct - enemyLivingPct) * 0.35 + (avgHeroLv - avgEnemyLv) * 6))
-    );
+    if (multiplayerRole === 'peer') {
+      void p2pSession?.sendIntent({
+        type: 'CombatActionIntent',
+        controllerId: localControllerId,
+        encounterId: localEncounterId,
+        actorInstanceId: activeActor.instanceId,
+        action: { kind: 'escape' },
+      });
+      return;
+    }
 
-    const flip = tossCoin(Math.random, chancePct);
-    recordCoinFlipTelemetry(runTelemetryRef.current, flip, activeActor);
-    const succeeded = flip === 'Heads';
-    const escapedPlacementId = localEncounter?.placementId;
-
-    playLuckAnimation(
-      activeActor.name,
-      'Escape Attempt',
-      [{ kind: 'coin', result: flip, chancePct, label: `Escape (${chancePct}% Heads)` }],
-      () => {
-        if (succeeded) {
-          let nextDefeated = defeatedPlacementIds;
-          if (escapedPlacementId && !isBossCombat && !nextDefeated.includes(escapedPlacementId)) {
-            nextDefeated = [...nextDefeated, escapedPlacementId];
-            setDefeatedPlacementIds(nextDefeated);
-          }
-          const nextEncounters = { ...encountersRef.current };
-          delete nextEncounters[encId];
-          const nextHeroWorlds = { ...heroWorldsRef.current };
-          for (const [hid, hw] of Object.entries(nextHeroWorlds)) {
-            if (hw.encounterId === encId) {
-              nextHeroWorlds[hid] = { ...hw, encounterId: null };
-            }
-          }
-          const nextHeroes = heroesRef.current.map((h) =>
-            h.encounterId === encId ? { ...h, encounterId: null } : h
-          );
-          encountersRef.current = nextEncounters;
-          setEncounters(nextEncounters);
-          heroWorldsRef.current = nextHeroWorlds;
-          setHeroWorlds(nextHeroWorlds);
-          heroesRef.current = nextHeroes;
-          setHeroes(nextHeroes);
-          setPendingTargetAction(null);
-          setPendingConfirmSkill(null);
-          setEscapeBonusQueue(null);
-          setCombatEntryTag(null);
-          setBanner('Escaped from battle!');
-          onLog({
-            category: 'coin_toss',
-            title: `Escaped Battle (${chancePct}% Heads -> HEADS)`,
-            details: [
-              `Allies: ${livingHeroes.length}/${totalHeroes} (${Math.round(allyLivingPct)}%) vs Enemies: ${livingEnemies.length}/${totalEnemies} (${Math.round(enemyLivingPct)}%), Lv gap ${(avgHeroLv - avgEnemyLv).toFixed(1)}`,
-              'Party retreated safely to explore the map.',
-            ],
-          });
-          broadcastWorldSnapshot({
-            heroWorlds: nextHeroWorlds,
-            heroes: nextHeroes,
-            encounters: nextEncounters,
-            defeatedPlacementIds: nextDefeated,
-            banner: 'Escaped from battle!',
-          });
-        } else {
-          const bonusIds = livingEnemies.map((e) => e.instanceId);
-          setBanner(`Escape failed (${chancePct}% Heads -> TAILS)! Enemies get 1 bonus turn!`);
-          onLog({
-            category: 'coin_toss',
-            title: `Escape Failed (${chancePct}% Heads -> TAILS)`,
-            details: [
-              `Allies: ${livingHeroes.length}/${totalHeroes} (${Math.round(allyLivingPct)}%) vs Enemies: ${livingEnemies.length}/${totalEnemies} (${Math.round(enemyLivingPct)}%), Lv gap ${(avgHeroLv - avgEnemyLv).toFixed(1)}`,
-              `${bonusIds.length} living enemy unit(s) get 1 bonus turn before ${activeActor.name} acts.`,
-            ],
-          });
-          if (bonusIds.length > 0) {
-            setEscapeBonusQueue({ enemyIds: bonusIds, returnTurnIndex: turnIndex });
-          }
-        }
-      }
-    );
+    executeEscapeAttempt(localEncounterId, activeActor.instanceId);
   };
 
   // Host-authoritative PeerIntent handler
@@ -6308,6 +6400,37 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           return copy;
         });
       }, 360);
+
+      if (hw.encounterId === null) {
+        const [fxDir, fyDir] = FACING_VEC[intent.facing];
+        const hitFoe = liveEnemiesRef.current.find((foe) => {
+          if (foe.mapId && foe.mapId !== hw.mapId) return false;
+          if (defeatedPlacementIdsRef.current.includes(foe.id)) return false;
+          const dx = foe.x - hw.x;
+          const dy = foe.y - hw.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 1.55) return false;
+          const dot = dx * fxDir + dy * fyDir;
+          return dist < 0.75 || dot >= 0.15 * dist;
+        });
+        if (hitFoe) {
+          const isBossFoe = isBossEnemyIds(hitFoe.enemyIds);
+          const advMode: 'hero' | 'none' =
+            hitFoe.ambushable && !isBossFoe && !hitFoe.chasing ? 'hero' : 'none';
+          const reason =
+            advMode === 'hero' ? `${hitFoe.label} (AMBUSH!)` : hitFoe.label;
+          startCombatWithEnemyIds(
+            hitFoe.enemyIds,
+            reason,
+            advMode,
+            hitFoe.id,
+            undefined,
+            undefined,
+            hw.heroId,
+            { x: Math.round(hitFoe.x), y: Math.round(hitFoe.y) }
+          );
+        }
+      }
       return;
     }
 
@@ -6538,6 +6661,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         } else {
           finishPeerSkill();
         }
+        return;
+      }
+
+      if (intent.action.kind === 'escape') {
+        executeEscapeAttempt(enc.encounterId, actor.instanceId);
         return;
       }
 
@@ -8710,7 +8838,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     >
                       <Sparkles size={12} /> Items ({activeInventory.filter((e) => isConsumableItem(e.item)).reduce((s, e) => s + e.quantity, 0)})
                     </button>
-                    {multiplayerRole !== 'peer' && !isBossCombat && (
+                    {!isBossCombat && (
                       <button type="button" className="btn btn-sm btn-danger" onClick={handleEscapeBattle} style={{ marginLeft: 'auto' }}>
                         Escape
                       </button>
