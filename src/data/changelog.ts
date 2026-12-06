@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev9';
+export const APP_VERSION = 'v2.10.0-dev10';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev10',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'IndexedDB Autosave Hydration Fix for Large Media Pools',
+    highlights: [
+      'Autosave Fix: Prevented the mount-time dual-autosave effect in App.tsx from overwriting the localStorage autosave timestamp before IndexedDB hydration finishes, ensuring uploaded music and large Media Pool assets persist across page refreshes.',
+    ],
+  },
   {
     version: 'v2.10.0-dev9',
     date: '2026-12-06',

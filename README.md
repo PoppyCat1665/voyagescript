@@ -45,6 +45,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v2.10.0-dev10 (2026-12-06)
+- **IndexedDB Autosave Hydration Fix**: Fixed a mount-time race condition in `App.tsx` where `localStorage` autosave timestamps were overwritten before `idbLoadAutosave()` finished, causing uploaded music and large Media Pool assets to disappear on page refresh.
+
 ### v2.10.0-dev9 (2026-12-06)
 - **Skill Scrolls & `teach_skill` Script Block**: Added **Skill Scroll** items (`LootItem.teachesSkill` + `allowedHeroIds`) in `ChestManager` and Party Bag (`Learn` button with hero compatibility & duplicate checks) plus a `teach_skill` `EffectBlock` in `EffectBuilder` / `scriptRunner` to teach new skills to specific heroes mid-adventure.
 

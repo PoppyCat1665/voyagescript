@@ -236,6 +236,7 @@ export function App() {
           idbPayload.library.length > 0 &&
           idbPayload.updatedAt > localTs
         ) {
+          idbReadyRef.current = true;
           setLibrary(idbPayload.library);
           if (idbPayload.activeId) setActiveId(idbPayload.activeId);
           setAutosaveLabel('Restored from Autosave');
@@ -254,6 +255,8 @@ export function App() {
 
   // Dual autosave to localStorage + IndexedDB on every edit
   useEffect(() => {
+    if (!idbReadyRef.current) return;
+
     const now = Date.now();
     let localOk = false;
     try {
@@ -263,13 +266,6 @@ export function App() {
       localOk = true;
     } catch {
       // localStorage quota exceeded (e.g. large Media Pool) — IndexedDB handles full backup
-    }
-
-    if (!idbReadyRef.current) {
-      if (localOk) {
-        setAutosaveLabel(`Saved ${new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
-      }
-      return;
     }
 
     idbSaveAutosave({ library, activeId, updatedAt: now })
