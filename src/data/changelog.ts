@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev5';
+export const APP_VERSION = 'v2.10.0-dev6';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev6',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Target-Directed Melee Lunges & Ranged/Magic Projectiles',
+    highlights: [
+      'Melee Lunges: Attackers now dash directly toward their actual target (in 2D, stopping right in front of the target circle) instead of only lunging horizontally.',
+      'Ranged & Magic Projectiles: Projectiles now launch from the attacker token center and travel directly to land on the target token center.',
+    ],
+  },
   {
     version: 'v2.10.0-dev5',
     date: '2026-12-06',

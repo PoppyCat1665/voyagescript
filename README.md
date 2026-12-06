@@ -45,6 +45,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v2.10.0-dev6 (2026-12-06)
+- **Target-Directed Combat Animations**: Melee skills now lunge directly toward the target's actual position (stopping right in front of the target), and ranged/magic projectiles launch from the attacker and land directly on the target.
+
 ### v2.10.0-dev5 (2026-12-06)
 - **Global On Hero Ambush & On Enemy Danger Scripts**: Removed the hardcoded `+3` Shield on hero ambush (defaults to nothing), and added **Global On Hero Ambush (AMBUSH!!)** and **Global On Enemy Danger (DANGER!!)** `EffectBuilder` scripts in **Variables & Rules** that run after `On Combat Start`.
 

@@ -380,7 +380,13 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
     attackerId: string;
     targetId?: string;
     kind: SkillAttackType;
-    phase: 'lunge' | 'impact' | 'return';
+    phase: 'lunge' | 'travel' | 'impact' | 'return';
+    lungeDx?: number;
+    lungeDy?: number;
+    projStartX?: number;
+    projStartY?: number;
+    projEndX?: number;
+    projEndY?: number;
   } | null>(null);
   const [enemyAiPreview, setEnemyAiPreview] = useState<{
     skillId: string;
@@ -401,6 +407,7 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   const [swordSwing, setSwordSwing] = useState<{ facing: FacingDir; key: number } | null>(null);
   const lastSwingAtRef = useRef<number>(0);
   const battleContainerRef = useRef<HTMLDivElement>(null);
+  const arenaRef = useRef<HTMLDivElement>(null);
   const skillGridRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const [viewportSize, setViewportSize] = useState({ w: 1280, h: 720 });
@@ -1400,13 +1407,75 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       setTimeout(() => setBattleAnim(null), 260);
       return;
     }
-    setBattleAnim({ attackerId, targetId, kind: attackType, phase: 'lunge' });
+
+    const attackerUnit = combatants.find((c) => c.instanceId === attackerId);
+    const resolvedTargetId =
+      targetId ??
+      combatants.find(
+        (c) => c.currentHp > 0 && attackerUnit && c.kind !== attackerUnit.kind
+      )?.instanceId;
+
+    const atkEl = battleContainerRef.current?.querySelector(`[data-combatant-id="${attackerId}"]`);
+    const tgtEl = resolvedTargetId
+      ? battleContainerRef.current?.querySelector(`[data-combatant-id="${resolvedTargetId}"]`)
+      : null;
+    const arenaRect = arenaRef.current?.getBoundingClientRect();
+    const atkRect = atkEl?.getBoundingClientRect();
+    const tgtRect = tgtEl?.getBoundingClientRect();
+
+    let lungeDx: number | undefined;
+    let lungeDy: number | undefined;
+    let projStartX: number | undefined;
+    let projStartY: number | undefined;
+    let projEndX: number | undefined;
+    let projEndY: number | undefined;
+
+    if (atkRect && tgtRect) {
+      const ax = atkRect.left + atkRect.width / 2;
+      const ay = atkRect.top + atkRect.height / 2;
+      const tx = tgtRect.left + tgtRect.width / 2;
+      const ty = tgtRect.top + tgtRect.height / 2;
+      const dx = tx - ax;
+      const dy = ty - ay;
+      const dist = Math.hypot(dx, dy) || 1;
+      const stopGap = (atkRect.width + tgtRect.width) * 0.48;
+      const ratio = Math.max(0, (dist - stopGap) / dist);
+      lungeDx = dx * ratio;
+      lungeDy = dy * ratio;
+
+      if (arenaRect) {
+        projStartX = ax - arenaRect.left;
+        projStartY = ay - arenaRect.top;
+        projEndX = tx - arenaRect.left;
+        projEndY = ty - arenaRect.top;
+      }
+    }
+
+    setBattleAnim({
+      attackerId,
+      targetId: resolvedTargetId,
+      kind: attackType,
+      phase: 'lunge',
+      lungeDx,
+      lungeDy,
+      projStartX,
+      projStartY,
+      projEndX,
+      projEndY,
+    });
+
+    if (attackType === 'ranged' || attackType === 'magic') {
+      requestAnimationFrame(() => {
+        setBattleAnim((cur) => (cur && cur.phase === 'lunge' ? { ...cur, phase: 'travel' } : cur));
+      });
+    }
+
     setTimeout(() => {
-      setBattleAnim({ attackerId, targetId, kind: attackType, phase: 'impact' });
+      setBattleAnim((cur) => (cur ? { ...cur, phase: 'impact' } : null));
       onImpact();
       setTimeout(() => {
         if (attackType === 'melee') {
-          setBattleAnim({ attackerId, targetId, kind: 'melee', phase: 'return' });
+          setBattleAnim((cur) => (cur ? { ...cur, phase: 'return' } : null));
           setTimeout(() => setBattleAnim(null), 180);
         } else {
           setBattleAnim(null);
@@ -5307,6 +5376,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
           {/* Center Arena: Left Party Tokens vs Right Enemy Tokens */}
           <div
+            ref={arenaRef}
             style={{
               flex: 1,
               minHeight: 0,
@@ -5363,7 +5433,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       cursor: h.currentHp > 0 ? 'pointer' : 'default',
                       opacity: h.currentHp <= 0 ? 0.35 : 1,
                       transform: isLunging
-                        ? `translateX(${isCompactMobile ? 120 : 260}px) scale(1.08)`
+                        ? `translate(${battleAnim?.lungeDx ?? (isCompactMobile ? 120 : 260)}px, ${battleAnim?.lungeDy ?? 0}px) scale(1.08)`
                         : isHit
                         ? 'translateX(-12px)'
                         : 'translateX(0)',
@@ -5473,15 +5543,29 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               <div
                 style={{
                   position: 'absolute',
-                  left: '50%',
-                  top: '50%',
+                  left:
+                    battleAnim.projStartX !== undefined && battleAnim.projEndX !== undefined
+                      ? battleAnim.phase === 'lunge'
+                        ? battleAnim.projStartX
+                        : battleAnim.projEndX
+                      : '50%',
+                  top:
+                    battleAnim.projStartY !== undefined && battleAnim.projEndY !== undefined
+                      ? battleAnim.phase === 'lunge'
+                        ? battleAnim.projStartY
+                        : battleAnim.projEndY
+                      : '50%',
                   transform:
-                    battleAnim.phase === 'lunge'
+                    battleAnim.projStartX !== undefined
+                      ? battleAnim.phase === 'impact'
+                        ? 'translate(-50%, -50%) scale(1.6)'
+                        : 'translate(-50%, -50%) scale(1)'
+                      : battleAnim.phase === 'lunge'
                       ? 'translate(-120px, -50%) scale(1)'
                       : 'translate(140px, -50%) scale(1.5)',
-                  transition: 'transform 0.2s ease-out',
-                  width: 24,
-                  height: 24,
+                  transition: 'left 0.2s ease-out, top 0.2s ease-out, transform 0.16s ease-out',
+                  width: isCompactMobile ? 18 : 24,
+                  height: isCompactMobile ? 18 : 24,
                   borderRadius: '50%',
                   background: battleAnim.kind === 'magic' ? '#c084fc' : '#facc15',
                   boxShadow: `0 0 24px ${battleAnim.kind === 'magic' ? '#a855f7' : '#eab308'}`,
@@ -5531,7 +5615,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       cursor: c.currentHp > 0 ? 'pointer' : 'default',
                       opacity: c.currentHp <= 0 ? 0.3 : 1,
                       transform: isLunging
-                        ? `translateX(-${isCompactMobile ? 120 : 260}px) scale(1.08)`
+                        ? `translate(${battleAnim?.lungeDx ?? -(isCompactMobile ? 120 : 260)}px, ${battleAnim?.lungeDy ?? 0}px) scale(1.08)`
                         : isHit
                         ? 'translateX(14px)'
                         : 'translateX(0)',
