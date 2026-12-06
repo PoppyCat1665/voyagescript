@@ -548,6 +548,20 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
     Array<{ id: string; targetId: string; text: string; color: string }>
   >([]);
   const [swordSwing, setSwordSwing] = useState<{ facing: FacingDir; key: number } | null>(null);
+  const [swordSwingsByHero, setSwordSwingsByHero] = useState<
+    Record<string, { facing: FacingDir; at: number }>
+  >({});
+  const swordSwingsByHeroRef = useRef<Record<string, { facing: FacingDir; at: number }>>({});
+  const lastCombatAnimRef = useRef<WorldSnapshot['lastCombatAnim']>(null);
+  const lastSeenCombatAnimIdRef = useRef<string | null>(null);
+  const triggerCombatAnimationRef = useRef<
+    ((
+      attackerId: string,
+      targetId: string | undefined,
+      attackType: SkillAttackType,
+      onImpact: () => void
+    ) => void) | null
+  >(null);
   const lastSwingAtRef = useRef<number>(0);
   const battleContainerRef = useRef<HTMLDivElement>(null);
   const arenaRef = useRef<HTMLDivElement>(null);
@@ -669,7 +683,17 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       : heroes[0]?.instanceId ?? '';
   const localHeroWorld = heroWorlds[localHeroId];
   const localEncounterId = localHeroWorld?.encounterId ?? null;
-  const localEncounter = localEncounterId ? encounters[localEncounterId] ?? null : null;
+  const pendingJoinEncounter =
+    !localEncounterId && localHeroId
+      ? Object.values(encounters).find(
+          (enc) =>
+            enc.victoryResult == null &&
+            enc.pendingJoiners.some((pj) => pj.kind === 'character' && pj.heroId === localHeroId)
+        ) ?? null
+      : null;
+  const effectiveEncounterId = localEncounterId ?? pendingJoinEncounter?.encounterId ?? null;
+  const localEncounter = effectiveEncounterId ? encounters[effectiveEncounterId] ?? null : null;
+  const isPendingJoinerInCombat = Boolean(pendingJoinEncounter);
   const combatants = localEncounter ? localEncounter.combatants : [];
   const turnIndex = localEncounter ? localEncounter.turnIndex : 0;
 
@@ -981,6 +1005,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     equippedGear?: Record<string, { weapon?: LootItem; armor?: LootItem }>;
     npcStates?: Record<string, NpcRuntimeState>;
     activeDialogues?: Record<string, ActiveNpcDialogueSession>;
+    swordSwings?: Record<string, { facing: FacingDir; at: number }>;
+    lastCombatAnim?: WorldSnapshot['lastCombatAnim'];
     includeStaticWorld?: boolean;
   }) => {
     const latest = latestWorldSnapshotDataRef.current;
@@ -989,10 +1015,17 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const nextPlayerInventories =
       overrides?.playerInventories ?? playerBagsRef.current.inventories;
     const nextPlayerGold = overrides?.playerGold ?? playerBagsRef.current.gold;
+    const nowTs = Date.now();
+    const rawSwings = overrides?.swordSwings ?? swordSwingsByHeroRef.current;
+    const activeSwings: Record<string, { facing: FacingDir; at: number }> = {};
+    for (const [hid, sw] of Object.entries(rawSwings)) {
+      if (nowTs - sw.at < 450) activeSwings[hid] = sw;
+    }
+    swordSwingsByHeroRef.current = activeSwings;
     snapshotSeqRef.current += 1;
     const snapshot: WorldSnapshot = {
       seq: snapshotSeqRef.current,
-      timestamp: Date.now(),
+      timestamp: nowTs,
       currentMapId: overrides?.currentMapId ?? latest.currentMapId,
       heroWorlds: overrides?.heroWorlds ?? heroWorldsRef.current,
       heroes: overrides?.heroes ?? heroesRef.current,
@@ -1028,6 +1061,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       banner: overrides?.banner !== undefined ? overrides.banner : latest.banner,
       npcStates: overrides?.npcStates ?? npcStatesRef.current,
       activeDialogues: overrides?.activeDialogues ?? activeDialoguesRef.current,
+      ...(Object.keys(activeSwings).length > 0 ? { swordSwings: activeSwings } : {}),
+      ...(overrides?.lastCombatAnim ? { lastCombatAnim: overrides.lastCombatAnim } : {}),
     };
     void latest.p2pSession.sendBroadcast({ type: 'WorldSnapshot', snapshot });
   };
@@ -1205,7 +1240,53 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     if (snap.liveCustomTerrains) setLiveCustomTerrains(snap.liveCustomTerrains);
     if (snap.aiMessages) setAiMessages(snap.aiMessages);
     if (snap.dmWorldNotes) setDmWorldNotes(snap.dmWorldNotes);
-    if (snap.ambushEvent) setActiveAmbushEvent(snap.ambushEvent);
+    if (snap.ambushEvent) {
+      setActiveAmbushEvent(snap.ambushEvent);
+      if (snap.ambushEvent.ambushTriggered) {
+        setCombatEntryTag('ambush');
+      }
+      if (snap.banner === undefined) {
+        setBanner(
+          snap.ambushEvent.ambushTriggered
+            ? `⚡ ${snap.ambushEvent.heroName} won SP Coin Flip (${snap.ambushEvent.headsChancePct}%) — AMBUSH on ${snap.ambushEvent.targetEnemyName}!`
+            : `⚔️ ${snap.ambushEvent.heroName} joined the battle! (Coin: ${snap.ambushEvent.coinResult})`
+        );
+      }
+    }
+    if (snap.swordSwings) {
+      const nowTs = Date.now();
+      const nextSwings: Record<string, { facing: FacingDir; at: number }> = {};
+      for (const [hid, sw] of Object.entries(snap.swordSwings)) {
+        if (nowTs - sw.at < 450) nextSwings[hid] = sw;
+      }
+      swordSwingsByHeroRef.current = nextSwings;
+      setSwordSwingsByHero(nextSwings);
+      if (Object.keys(nextSwings).length > 0) {
+        window.setTimeout(() => {
+          const t = Date.now();
+          setSwordSwingsByHero((cur) => {
+            const pruned: Record<string, { facing: FacingDir; at: number }> = {};
+            for (const [hid, sw] of Object.entries(cur)) {
+              if (t - sw.at < 420) pruned[hid] = sw;
+            }
+            swordSwingsByHeroRef.current = pruned;
+            return pruned;
+          });
+        }, 360);
+      }
+    }
+    if (
+      snap.lastCombatAnim &&
+      snap.lastCombatAnim.id !== lastSeenCombatAnimIdRef.current &&
+      Date.now() - snap.lastCombatAnim.at < 2500
+    ) {
+      const anim = snap.lastCombatAnim;
+      const myEncId = myHw?.encounterId ?? effectiveEncounterId;
+      if (myEncId && anim.encounterId === myEncId) {
+        lastSeenCombatAnimIdRef.current = anim.id;
+        triggerCombatAnimationRef.current?.(anim.attackerId, anim.targetId, anim.kind, () => {});
+      }
+    }
     if (snap.npcStates) {
       npcStatesRef.current = snap.npcStates;
       setNpcStates(snap.npcStates);
@@ -1357,19 +1438,21 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const spawnedEnemies = proxRes.encounter.combatants.filter((c) => c.kind === 'enemy');
     if (spawnedEnemies.length === 0) return;
 
+    const isBoss = spawnedEnemies.some((e) => catalog.find((t) => t.id === e.sourceId)?.tier === 'boss');
+    const resolvedBgmId = plc?.battleBgmId
+      ? plc.battleBgmId
+      : isBoss
+        ? pickRandomBgmId(scenario.rules?.bossBgmIds, scenario.rules?.bossBgmId, 'bgm_boss')
+        : advMode === 'hero'
+          ? pickRandomBgmId(scenario.rules?.advantageBgmIds, scenario.rules?.advantageBgmId, 'bgm_advantage')
+          : advMode === 'enemy'
+            ? pickRandomBgmId(scenario.rules?.disadvantageBgmIds, scenario.rules?.disadvantageBgmId, 'bgm_disadvantage')
+            : pickRandomBgmId(scenario.rules?.battleBgmIds, scenario.rules?.battleBgmId, 'bgm_battle');
+    const encMusicContext = { advMode, isBoss, overrideBgmId: plc?.battleBgmId, resolvedBgmId };
+
     const isLocalEncounter = !triggerHeroIdOverride || triggerHeroIdOverride === localHeroId;
     if (isLocalEncounter) {
-      const isBoss = spawnedEnemies.some((e) => catalog.find((t) => t.id === e.sourceId)?.tier === 'boss');
-      const resolvedBgmId = plc?.battleBgmId
-        ? plc.battleBgmId
-        : isBoss
-          ? pickRandomBgmId(scenario.rules?.bossBgmIds, scenario.rules?.bossBgmId, 'bgm_boss')
-          : advMode === 'hero'
-            ? pickRandomBgmId(scenario.rules?.advantageBgmIds, scenario.rules?.advantageBgmId, 'bgm_advantage')
-            : advMode === 'enemy'
-              ? pickRandomBgmId(scenario.rules?.disadvantageBgmIds, scenario.rules?.disadvantageBgmId, 'bgm_disadvantage')
-              : pickRandomBgmId(scenario.rules?.battleBgmIds, scenario.rules?.battleBgmId, 'bgm_battle');
-      setCombatMusicContext({ advMode, isBoss, overrideBgmId: plc?.battleBgmId, resolvedBgmId });
+      setCombatMusicContext(encMusicContext);
     }
 
     if (advMode === 'hero') {
@@ -1389,9 +1472,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     }
     recordPeakSp(runTelemetryRef.current, proxRes.heroes);
 
+    const encounterWithMusic: CombatEncounter = {
+      ...proxRes.encounter,
+      musicContext: encMusicContext,
+    };
+
     const nextEncounters = {
       ...encountersRef.current,
-      [encId]: proxRes.encounter,
+      [encId]: encounterWithMusic,
     };
     encountersRef.current = nextEncounters;
     setEncounters(nextEncounters);
@@ -1723,15 +1811,16 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     audioEngine.setOverrides(scenario.rules?.audioOverrides);
     let bgmId: string | undefined;
     if (inCombat) {
-      if (combatMusicContext.resolvedBgmId) {
-        bgmId = combatMusicContext.resolvedBgmId;
-      } else if (combatMusicContext.overrideBgmId) {
-        bgmId = combatMusicContext.overrideBgmId;
-      } else if (combatMusicContext.isBoss) {
+      const activeMusicCtx = localEncounter?.musicContext ?? combatMusicContext;
+      if (activeMusicCtx.resolvedBgmId) {
+        bgmId = activeMusicCtx.resolvedBgmId;
+      } else if (activeMusicCtx.overrideBgmId) {
+        bgmId = activeMusicCtx.overrideBgmId;
+      } else if (activeMusicCtx.isBoss) {
         bgmId = pickRandomBgmId(scenario.rules?.bossBgmIds, scenario.rules?.bossBgmId, 'bgm_boss');
-      } else if (combatMusicContext.advMode === 'hero') {
+      } else if (activeMusicCtx.advMode === 'hero') {
         bgmId = pickRandomBgmId(scenario.rules?.advantageBgmIds, scenario.rules?.advantageBgmId, 'bgm_advantage');
-      } else if (combatMusicContext.advMode === 'enemy') {
+      } else if (activeMusicCtx.advMode === 'enemy') {
         bgmId = pickRandomBgmId(scenario.rules?.disadvantageBgmIds, scenario.rules?.disadvantageBgmId, 'bgm_disadvantage');
       } else {
         bgmId = pickRandomBgmId(scenario.rules?.battleBgmIds, scenario.rules?.battleBgmId, 'bgm_battle');
@@ -1744,6 +1833,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     inCombat,
     activeMap?.bgmId,
     exploreResolvedBgmId,
+    localEncounter?.musicContext,
     combatMusicContext,
     scenario.rules?.exploreBgmId,
     scenario.rules?.exploreBgmIds,
@@ -2179,6 +2269,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     let nextHeroes = heroesRef.current;
     let curTurnIndex = baseEnc.turnIndex;
     let latestAmbush: AmbushEventPayload | null = null;
+    let ambushBannerText: string | null = null;
 
     if (baseEnc.pendingJoiners.length > 0) {
       const drainRes = drainPendingJoinersPostAction({
@@ -2222,11 +2313,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             details: ev.logs.length > 0 ? ev.logs : [`Target: ${ev.targetEnemyName || 'N/A'}`],
           });
         }
-        setBanner(
-          latestAmbush.ambushTriggered
-            ? `⚡ ${latestAmbush.heroName} won SP Coin Flip (${latestAmbush.headsChancePct}%) — AMBUSH on ${latestAmbush.targetEnemyName}!`
-            : `⚔️ ${latestAmbush.heroName} joined the battle! (Coin: ${latestAmbush.coinResult})`
-        );
+        ambushBannerText = latestAmbush.ambushTriggered
+          ? `⚡ ${latestAmbush.heroName} won SP Coin Flip (${latestAmbush.headsChancePct}%) — AMBUSH on ${latestAmbush.targetEnemyName}!`
+          : `⚔️ ${latestAmbush.heroName} joined the battle! (Coin: ${latestAmbush.coinResult})`;
+        setBanner(ambushBannerText);
       }
     }
 
@@ -2356,6 +2446,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       encounters: nextEncounters,
       globalVars: curGlobal,
       ambushEvent: latestAmbush,
+      ...(ambushBannerText ? { banner: ambushBannerText } : {}),
     });
   };
 
@@ -2449,6 +2540,22 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       combatParticleSysRef.current?.spawnBurst(particleCfg, projStartX + pOffX, projStartY + pOffY, pRot, pScale);
     }
 
+    if (multiplayerRole === 'host' && effectiveEncounterId) {
+      const animPayload = {
+        id: `anim_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        encounterId: effectiveEncounterId,
+        attackerId,
+        targetId: resolvedTargetId,
+        kind: attackType,
+        at: Date.now(),
+      };
+      lastCombatAnimRef.current = animPayload;
+      broadcastWorldSnapshot({
+        lastCombatAnim: animPayload,
+        includeStaticWorld: false,
+      });
+    }
+
     if (attackType === 'support') {
       setBattleAnim({ attackerId, targetId: resolvedTargetId, kind: 'support', phase: 'impact' });
       if (particleCfg && particleRef?.mode !== 'caster' && projEndX !== undefined && projEndY !== undefined) {
@@ -2502,6 +2609,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       }, 180);
     }, 220);
   };
+  triggerCombatAnimationRef.current = playSkillAnimation;
 
   useEffect(() => {
     if (inCombat || victoryResult || !activeMap) {
@@ -5084,7 +5192,36 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       setPlayerFacing(overrideFacing);
     }
     const [fxDir, fyDir] = FACING_VEC[facing];
-    setSwordSwing({ facing, key: Date.now() });
+    const swingTs = Date.now();
+    setSwordSwing({ facing, key: swingTs });
+    if (localHeroId) {
+      const nextSwings = {
+        ...swordSwingsByHeroRef.current,
+        [localHeroId]: { facing, at: swingTs },
+      };
+      swordSwingsByHeroRef.current = nextSwings;
+      setSwordSwingsByHero(nextSwings);
+      if (multiplayerRole === 'host') {
+        broadcastWorldSnapshot({ swordSwings: nextSwings, includeStaticWorld: false });
+      } else if (multiplayerRole === 'peer' && p2pSession) {
+        void p2pSession.sendIntent({
+          type: 'SwordSwingIntent',
+          controllerId: localControllerId,
+          heroId: localHeroId,
+          facing,
+        });
+      }
+      setTimeout(() => {
+        setSwordSwingsByHero((cur) => {
+          const entry = cur[localHeroId];
+          if (!entry || entry.at !== swingTs) return cur;
+          const copy = { ...cur };
+          delete copy[localHeroId];
+          swordSwingsByHeroRef.current = copy;
+          return copy;
+        });
+      }, 340);
+    }
     audioEngine.playSound('sfx_sword', scenario.mediaPool ?? []);
     setTimeout(() => {
       setSwordSwing((cur) => (cur && Date.now() - cur.key >= 300 ? null : cur));
@@ -6011,6 +6148,37 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         (p) => p.peerId === peerId && p.controllerId === controllerId
       );
     };
+
+    if (intent.type === 'SwordSwingIntent') {
+      if (!verifyPeerControllerOwnership(intent.controllerId)) {
+        reject('Sender peerId does not own controllerId');
+        return;
+      }
+      const hw = heroWorldsRef.current[intent.heroId];
+      if (!hw || hw.controllerId !== intent.controllerId) {
+        reject('Invalid hero controller for SwordSwingIntent');
+        return;
+      }
+      const swingTs = Date.now();
+      const nextSwings = {
+        ...swordSwingsByHeroRef.current,
+        [intent.heroId]: { facing: intent.facing, at: swingTs },
+      };
+      swordSwingsByHeroRef.current = nextSwings;
+      setSwordSwingsByHero(nextSwings);
+      broadcastWorldSnapshot({ swordSwings: nextSwings, includeStaticWorld: false });
+      window.setTimeout(() => {
+        setSwordSwingsByHero((cur) => {
+          const entry = cur[intent.heroId];
+          if (!entry || entry.at !== swingTs) return cur;
+          const copy = { ...cur };
+          delete copy[intent.heroId];
+          swordSwingsByHeroRef.current = copy;
+          return copy;
+        });
+      }, 360);
+      return;
+    }
 
     if (intent.type === 'MoveIntent') {
       if (!verifyPeerControllerOwnership(intent.controllerId)) {
@@ -7048,9 +7216,18 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   >
                     {FACING_ARROW[hw.facing]}
                   </span>
-                  {swordSwing && isLocal && (
+                  {(() => {
+                    const syncedSwing = swordSwingsByHero[hw.heroId];
+                    const activeSwing =
+                      isLocal && swordSwing
+                        ? { facing: swordSwing.facing, key: swordSwing.key }
+                        : syncedSwing && Date.now() - syncedSwing.at < 450
+                          ? { facing: syncedSwing.facing, key: syncedSwing.at }
+                          : null;
+                    if (!activeSwing) return null;
+                    return (
                     <div
-                      key={swordSwing.key}
+                      key={activeSwing.key}
                       style={{
                         position: 'absolute',
                         left: '50%',
@@ -7062,11 +7239,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                         pointerEvents: 'none',
                         zIndex: 30,
                         transform:
-                          swordSwing.facing === 'N'
+                          activeSwing.facing === 'N'
                             ? 'rotate(0deg)'
-                            : swordSwing.facing === 'E'
+                            : activeSwing.facing === 'E'
                             ? 'rotate(90deg)'
-                            : swordSwing.facing === 'S'
+                            : activeSwing.facing === 'S'
                             ? 'rotate(180deg)'
                             : 'rotate(-90deg)',
                       }}
@@ -7108,7 +7285,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                         </svg>
                       </div>
                     </div>
-                  )}
+                    );
+                  })()}
                   {label}
                 </div>
               );
@@ -7690,21 +7868,28 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               >
                 <Swords size={isCompactMobile ? 11 : 13} /> {activeActor?.name}'s Turn
               </span>
-              {combatEntryTag && (
+              {(() => {
+                const effectiveEntryTag =
+                  combatEntryTag ??
+                  (localEncounter?.combatEntryTag === 'ambush' || localEncounter?.combatEntryTag === 'danger'
+                    ? localEncounter.combatEntryTag
+                    : null);
+                if (!effectiveEntryTag) return null;
+                return (
                 <span
                   style={{
                     transform: 'skewX(-12deg)',
                     padding: isCompactMobile ? '2px 10px' : '4px 18px',
                     background:
-                      combatEntryTag === 'ambush'
+                      effectiveEntryTag === 'ambush'
                         ? 'linear-gradient(135deg, rgba(6,78,59,0.96), rgba(16,185,129,0.92))'
                         : 'linear-gradient(135deg, rgba(127,29,29,0.96), rgba(220,38,38,0.92))',
-                    border: combatEntryTag === 'ambush' ? '2px solid #fde047' : '2px solid #fca5a5',
+                    border: effectiveEntryTag === 'ambush' ? '2px solid #fde047' : '2px solid #fca5a5',
                     boxShadow:
-                      combatEntryTag === 'ambush'
+                      effectiveEntryTag === 'ambush'
                         ? '0 0 16px rgba(250,204,21,0.45), 0 4px 12px rgba(0,0,0,0.65)'
                         : '0 0 16px rgba(239,68,68,0.5), 0 4px 12px rgba(0,0,0,0.65)',
-                    color: combatEntryTag === 'ambush' ? '#fef08a' : '#fff',
+                    color: effectiveEntryTag === 'ambush' ? '#fef08a' : '#fff',
                     fontSize: isCompactMobile ? '0.78rem' : '1.05rem',
                     fontWeight: 900,
                     letterSpacing: '0.1em',
@@ -7712,9 +7897,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     userSelect: 'none',
                   }}
                 >
-                  {combatEntryTag === 'ambush' ? 'AMBUSH!!' : 'DANGER!!'}
+                  {effectiveEntryTag === 'ambush' ? 'AMBUSH!!' : 'DANGER!!'}
                 </span>
-              )}
+                );
+              })()}
               {banner && (
                 <span
                   style={{
@@ -8327,7 +8513,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 overflowY: 'auto',
               }}
             >
-              {activeActor?.kind === 'character' && !isLocalPlayersTurn ? (
+              {isPendingJoinerInCombat ? (
+                <div style={{ padding: '10px 4px', textAlign: 'center', color: '#fde047', fontSize: '0.88rem', fontWeight: 600 }}>
+                  ⏳ You stepped into this battle! Joining after the current action completes...
+                </div>
+              ) : activeActor?.kind === 'character' && !isLocalPlayersTurn ? (
                 <div style={{ padding: '10px 4px', textAlign: 'center', color: 'var(--muted)', fontSize: '0.86rem' }}>
                   Waiting for <strong style={{ color: 'var(--gold)' }}>{activeActor.name}</strong>&apos;s player to act...
                 </div>

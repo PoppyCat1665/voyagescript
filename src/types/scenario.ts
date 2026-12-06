@@ -927,6 +927,12 @@ export interface CombatEncounter {
   pendingJoiners: PendingJoiner[];
   battleBgmId?: string;
   isBoss: boolean;
+  musicContext?: {
+    advMode: 'none' | 'hero' | 'enemy';
+    isBoss: boolean;
+    overrideBgmId?: string;
+    resolvedBgmId?: string;
+  };
   combatEntryTag?: string;
   victoryResult?: EncounterVictoryResult | null;
 }

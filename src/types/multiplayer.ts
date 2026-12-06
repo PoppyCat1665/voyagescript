@@ -129,6 +129,12 @@ export type PeerIntent =
       type: 'RequestReconnectSyncIntent';
       controllerId: string;
       displayName: string;
+    }
+  | {
+      type: 'SwordSwingIntent';
+      controllerId: string;
+      heroId: string;
+      facing: FacingDir;
     };
 
 // --- Host -> Peer Broadcasts ---
@@ -176,6 +182,15 @@ export interface WorldSnapshot {
   banner?: string | null;
   npcStates?: Record<string, NpcRuntimeState>;
   activeDialogues?: Record<string, ActiveNpcDialogueSession>;
+  swordSwings?: Record<string, { facing: FacingDir; at: number }>;
+  lastCombatAnim?: {
+    id: string;
+    encounterId: string;
+    attackerId: string;
+    targetId?: string;
+    kind: 'melee' | 'ranged' | 'magic' | 'support';
+    at: number;
+  } | null;
 }
 
 export type HostBroadcast =

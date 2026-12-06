@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev40';
+export const APP_VERSION = 'v2.10.0-dev41';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,18 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev41',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Sync Sword Swings, Attack Animations, Pending-Joiner Battle Screen, BGM, & Ambush Banner',
+    highlights: [
+      'Synced free-roam sword swings (`SwordSwingIntent` + `WorldSnapshot.swordSwings`) and combat attack animations (`WorldSnapshot.lastCombatAnim`) so Host and Peers see each other’s swings and battle animations.',
+      'Stepping onto an active battle tile now immediately opens the battle screen in a waiting state ("Joining after the current action completes...") while queued in `pendingJoiners`.',
+      'Stored `musicContext` on `CombatEncounter` so Peers and mid-combat joiners play the exact Boss / Ambush / Danger / Battle BGM.',
+      'Broadcast the Ambush/Join banner and `AMBUSH!!` entry tag so joining players see the ambush text at the top of the screen.',
+    ],
+  },
   {
     version: 'v2.10.0-dev40',
     date: '2026-12-06',
