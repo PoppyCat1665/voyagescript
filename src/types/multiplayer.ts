@@ -1,6 +1,7 @@
 import type { AiDmChatMessage, AiLiveEnemyInstance, DmWorldNote, FloorItem } from './aiDm';
 import type {
   AwardedItem,
+  CampaignResultsPayload,
   Chest,
   CombatantState,
   CombatEncounter,
@@ -137,6 +138,7 @@ export interface WorldSnapshot {
   aiMessages?: AiDmChatMessage[];
   dmWorldNotes?: DmWorldNote[];
   ambushEvent?: AmbushEventPayload | null;
+  campaignResults?: CampaignResultsPayload | null;
   banner?: string | null;
 }
 
@@ -151,4 +153,5 @@ export type HostBroadcast =
     }
   | { type: 'ScenarioPayload'; scenario: Scenario }
   | { type: 'WorldSnapshot'; snapshot: WorldSnapshot }
+  | { type: 'CampaignCompleted'; results: CampaignResultsPayload }
   | { type: 'IntentRejected'; targetControllerId: string; reason: string };

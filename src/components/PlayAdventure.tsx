@@ -99,7 +99,27 @@ import {
   type MutableAiWorldState,
 } from '../engine/aiDmEngine';
 import { AiDmDrawer } from './AiDmDrawer';
+import { CampaignResultsModal } from './CampaignResultsModal';
 import { DECORATION_BY_ID } from '../data/decorations';
+import {
+  buildCampaignCompletedBroadcast,
+} from '../engine/p2pTransport';
+import {
+  buildCampaignResultsPayload,
+  cloneRunTelemetry,
+  createInitialRunTelemetry,
+  ensureHeroTelemetry,
+  recordCoinFlipTelemetry,
+  recordDirectHeroDamage,
+  recordPeakSp,
+  recordScriptExecutionTelemetry,
+} from '../engine/campaignTelemetry';
+import type {
+  CampaignCompletionTrigger,
+  CampaignResultsPayload,
+  RunTelemetry,
+} from '../types/scenario';
+import type { ScriptExecutionResult } from '../engine/scriptRunner';
 
 interface PlayAdventureProps {
   scenario: Scenario;
@@ -113,9 +133,13 @@ interface PlayAdventureProps {
   claimedHeroes?: Array<Character & { controllerId: string }>;
   lobbyState?: LobbyState | null;
   initialWorldSnapshot?: WorldSnapshot | null;
+  initialCampaignResults?: CampaignResultsPayload | null;
   onRegisterWorldSnapshotHandler?: (handler: ((snap: WorldSnapshot) => void) | null) => void;
+  onRegisterCampaignCompletedHandler?: (handler: ((results: CampaignResultsPayload) => void) | null) => void;
   onRegisterPeerIntentHandler?: (handler: ((intent: PeerIntent, peerId: string) => void) | null) => void;
   onRegisterIntentRejectedHandler?: (handler: ((reason: string) => void) | null) => void;
+  onReturnToLobby?: () => void;
+  onExitToMainMenu?: () => void;
   onAwardLoot: (gold: number, items: AwardedItem[]) => void;
   onConsumeItem: (itemId: string) => void;
   onRestoreState?: (gold: number, items: AwardedItem[]) => void;
@@ -257,9 +281,13 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   claimedHeroes,
   lobbyState = null,
   initialWorldSnapshot = null,
+  initialCampaignResults = null,
   onRegisterWorldSnapshotHandler,
+  onRegisterCampaignCompletedHandler,
   onRegisterPeerIntentHandler,
   onRegisterIntentRejectedHandler,
+  onReturnToLobby,
+  onExitToMainMenu,
   onAwardLoot,
   onConsumeItem,
   onRestoreState,
@@ -589,6 +617,26 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   const lastMoveSyncAtRef = useRef(0);
   const lastMoveIntentAtRef = useRef(0);
 
+  const [campaignResults, setCampaignResults] = useState<CampaignResultsPayload | null>(
+    initialCampaignResults ?? null
+  );
+  const campaignResultsRef = useRef<CampaignResultsPayload | null>(campaignResults);
+  campaignResultsRef.current = campaignResults;
+  const runTelemetryRef = useRef<RunTelemetry>(
+    createInitialRunTelemetry(heroes, initialSave?.runTelemetry)
+  );
+  const sessionStartMsRef = useRef<number>(Date.now());
+
+  const snapshotLiveTelemetry = (overrideChestsCount?: number): RunTelemetry => {
+    const snap = cloneRunTelemetry(runTelemetryRef.current);
+    const liveSecs = Math.max(0, Math.floor((Date.now() - sessionStartMsRef.current) / 1000));
+    snap.elapsedSeconds = (runTelemetryRef.current.elapsedSeconds ?? 0) + liveSecs;
+    const chestCount = overrideChestsCount ?? openedChestIds.length;
+    snap.chestsOpened = Math.max(snap.chestsOpened, chestCount);
+    recordPeakSp(snap, heroesRef.current);
+    return snap;
+  };
+
   const setCombatants = (
     updater: CombatantState[] | ((prev: CombatantState[]) => CombatantState[]),
     targetEncId: string | null = localEncounterId
@@ -626,6 +674,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     encounters?: Record<string, CombatEncounter>;
     globalVars?: Record<string, VariableState>;
     ambushEvent?: AmbushEventPayload | null;
+    campaignResults?: CampaignResultsPayload | null;
     banner?: string | null;
     currentMapId?: string;
     openedChestIds?: string[];
@@ -667,9 +716,92 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       aiMessages: overrides?.aiMessages ?? latest.aiMessages,
       dmWorldNotes: overrides?.dmWorldNotes ?? latest.dmWorldNotes,
       ambushEvent: overrides?.ambushEvent ?? null,
+      campaignResults:
+        overrides?.campaignResults !== undefined
+          ? overrides.campaignResults
+          : campaignResultsRef.current,
       banner: overrides?.banner !== undefined ? overrides.banner : latest.banner,
     };
     void latest.p2pSession.sendBroadcast({ type: 'WorldSnapshot', snapshot });
+  };
+
+  const playCampaignVictoryAudio = (soundId?: string) => {
+    const sid = soundId?.trim() || 'sfx_victory';
+    const media = scenario.mediaPool ?? [];
+    const matched = media.find((m) => m.id === sid || m.name.toLowerCase() === sid.toLowerCase());
+    if (sid.startsWith('bgm_') || matched?.kind === 'music') {
+      audioEngine.startBgm(sid, media);
+    } else {
+      audioEngine.playSound(sid, media);
+    }
+  };
+
+  const triggerCampaignComplete = (
+    trigger: CampaignCompletionTrigger,
+    opts?: {
+      heroes?: CombatantState[];
+      resolvedEventIds?: string[];
+      defeatedPlacementIds?: string[];
+      openedChestIds?: string[];
+    }
+  ) => {
+    if (multiplayerRole === 'peer') return;
+    const latest = latestWorldSnapshotDataRef.current;
+    const finalHeroes = opts?.heroes ?? heroesRef.current;
+    const liveTel = snapshotLiveTelemetry(opts?.openedChestIds?.length);
+    const results = buildCampaignResultsPayload({
+      scenario,
+      maps: latest.liveMaps,
+      enemiesCatalog: latest.liveEnemiesCatalog,
+      heroes: finalHeroes,
+      telemetry: liveTel,
+      resolvedEventIds: opts?.resolvedEventIds ?? latest.resolvedEventIds,
+      defeatedPlacementIds: opts?.defeatedPlacementIds ?? latest.defeatedPlacementIds,
+      openedChestIds: opts?.openedChestIds ?? latest.openedChestIds,
+      lobbyState: lobbyStateRef.current,
+      isMultiplayer: multiplayerRole !== 'singleplayer',
+      trigger,
+    });
+
+    campaignResultsRef.current = results;
+    setVictoryResult(null);
+    setCampaignResults(results);
+    playCampaignVictoryAudio(results.victorySoundId);
+    setBanner(`🏆 ${results.title} (Rank ${results.rank})`);
+    onLog({
+      category: 'system',
+      title: `Campaign Completed: ${results.title}`,
+      details: [
+        `Rank ${results.rank} (${results.rankScore}/100)`,
+        results.epilogue,
+      ],
+    });
+
+    if (multiplayerRole === 'host' && latest.p2pSession) {
+      void latest.p2pSession.sendBroadcast(buildCampaignCompletedBroadcast(results));
+      broadcastWorldSnapshot({
+        campaignResults: results,
+        heroes: finalHeroes,
+        resolvedEventIds: opts?.resolvedEventIds ?? latest.resolvedEventIds,
+        defeatedPlacementIds: opts?.defeatedPlacementIds ?? latest.defeatedPlacementIds,
+        openedChestIds: opts?.openedChestIds ?? latest.openedChestIds,
+        banner: `🏆 ${results.title} (Rank ${results.rank})`,
+      });
+    }
+  };
+
+  const consumeScriptResultTelemetry = (
+    res: ScriptExecutionResult,
+    actorHero?: CombatantState,
+    combatantsOverride?: CombatantState[]
+  ): CampaignCompletionTrigger | undefined => {
+    recordScriptExecutionTelemetry(runTelemetryRef.current, {
+      metrics: res.combatMetrics,
+      luckEvents: res.luckEvents,
+      actorHero,
+      combatants: combatantsOverride ?? res.updatedCombatants,
+    });
+    return res.campaignComplete;
   };
 
   const applyWorldSnapshot = (snap: WorldSnapshot) => {
@@ -700,6 +832,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     if (snap.aiMessages) setAiMessages(snap.aiMessages);
     if (snap.dmWorldNotes) setDmWorldNotes(snap.dmWorldNotes);
     if (snap.ambushEvent) setActiveAmbushEvent(snap.ambushEvent);
+    if (snap.campaignResults && !campaignResultsRef.current) {
+      campaignResultsRef.current = snap.campaignResults;
+      setVictoryResult(null);
+      setCampaignResults(snap.campaignResults);
+      playCampaignVictoryAudio(snap.campaignResults.victorySoundId);
+    }
     if (snap.banner !== undefined) setBanner(snap.banner);
     onRestoreState?.(snap.partyGold, snap.inventory);
 
@@ -736,6 +874,21 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     return () => onRegisterWorldSnapshotHandler(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onRegisterWorldSnapshotHandler, localControllerId, currentMapId]);
+
+  useEffect(() => {
+    if (!onRegisterCampaignCompletedHandler) return;
+    onRegisterCampaignCompletedHandler((results) => {
+      if (multiplayerRole !== 'peer') return;
+      if (!campaignResultsRef.current || campaignResultsRef.current.completedAt !== results.completedAt) {
+        campaignResultsRef.current = results;
+        setVictoryResult(null);
+        setCampaignResults(results);
+        playCampaignVictoryAudio(results.victorySoundId);
+      }
+    });
+    return () => onRegisterCampaignCompletedHandler(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onRegisterCampaignCompletedHandler, multiplayerRole]);
 
   useEffect(() => {
     if (!onRegisterIntentRejectedHandler) return;
@@ -807,6 +960,23 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       const isBoss = spawnedEnemies.some((e) => catalog.find((t) => t.id === e.sourceId)?.tier === 'boss');
       setCombatMusicContext({ advMode, isBoss, overrideBgmId: plc?.battleBgmId });
     }
+
+    if (advMode === 'hero') {
+      runTelemetryRef.current.ambushCount += 1;
+      const trigHero = proxRes.heroes.find((h) => h.instanceId === trigHeroId);
+      if (trigHero) {
+        const ht = ensureHeroTelemetry(runTelemetryRef.current, trigHero);
+        ht.ambushesTriggered += 1;
+      }
+    } else if (advMode === 'enemy') {
+      runTelemetryRef.current.dangerCount += 1;
+      const trigHero = proxRes.heroes.find((h) => h.instanceId === trigHeroId);
+      if (trigHero) {
+        const ht = ensureHeroTelemetry(runTelemetryRef.current, trigHero);
+        ht.dangerTriggered += 1;
+      }
+    }
+    recordPeakSp(runTelemetryRef.current, proxRes.heroes);
 
     const nextEncounters = {
       ...encountersRef.current,
@@ -1028,6 +1198,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     let totalGoldAward = 0;
     const allDroppedItems: AwardedItem[] = [];
 
+    let triggeredCampaignEnd: CampaignCompletionTrigger | undefined;
+
     for (const enc of wonEncounters) {
       if (enc.placementId && !nextDefeated.includes(enc.placementId)) {
         nextDefeated.push(enc.placementId);
@@ -1041,6 +1213,20 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           curCombatants = res.updatedCombatants;
           curGlobal = res.updatedGlobalVars;
           allEndLogs.push(...res.logs);
+          const cc = consumeScriptResultTelemetry(res, unit, curCombatants);
+          if (cc) triggeredCampaignEnd = cc;
+        }
+      }
+
+      // Run enemy-specific onCombatEnd hooks (e.g. Final Boss defeat -> complete_campaign)
+      for (const foe of curCombatants.filter((c) => c.kind === 'enemy')) {
+        if (foe.onCombatEnd && foe.onCombatEnd.length > 0) {
+          const res = executeEffectBlocks(foe.onCombatEnd, foe.instanceId, undefined, curCombatants, Math.random, curGlobal);
+          curCombatants = res.updatedCombatants;
+          curGlobal = res.updatedGlobalVars;
+          allEndLogs.push(...res.logs);
+          const cc = consumeScriptResultTelemetry(res, undefined, curCombatants);
+          if (cc) triggeredCampaignEnd = cc;
         }
       }
 
@@ -1049,13 +1235,26 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       let totalGold = 0;
       for (const foe of defeatedEnemies) {
         const tmpl = liveEnemiesCatalog.find((e) => e.id === foe.sourceId);
-        if (!tmpl) continue;
+        if (!tmpl) {
+          runTelemetryRef.current.enemiesDefeated += 1;
+          continue;
+        }
+        if (tmpl.tier === 'boss') {
+          runTelemetryRef.current.bossesDefeated += 1;
+        } else if (tmpl.tier === 'elite') {
+          runTelemetryRef.current.minibossesDefeated += 1;
+        } else {
+          runTelemetryRef.current.enemiesDefeated += 1;
+        }
         totalXp += tmpl.xpReward ?? (tmpl.level ?? 1) * 25;
         totalGold += tmpl.goldReward ?? (tmpl.level ?? 1) * 10;
         for (const drop of tmpl.lootDrops ?? []) {
           if (Math.random() * 100 <= drop.dropChance) {
             const qty = randomInt(drop.quantityMin || 1, Math.max(drop.quantityMin || 1, drop.quantityMax || 1));
             allDroppedItems.push({ item: drop, quantity: qty });
+            if (drop.type === 'scroll') {
+              runTelemetryRef.current.scrollsDiscovered += qty;
+            }
           }
         }
       }
@@ -1186,7 +1385,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         setPendingSkillChoices((prev) => [...prev, ...collectedPendingSkillChoices]);
       }
 
-      if (curCombatants.some((c) => c.instanceId === localHeroId)) {
+      if (curCombatants.some((c) => c.instanceId === localHeroId) && !triggeredCampaignEnd) {
         setVictoryResult({
           totalXp,
           totalGold,
@@ -1223,6 +1422,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       onAwardLoot(totalGoldAward, allDroppedItems);
     }
 
+    recordPeakSp(runTelemetryRef.current, nextHeroes);
     setDefeatedPlacementIds(nextDefeated);
     encountersRef.current = nextEncounters;
     setEncounters(nextEncounters);
@@ -1241,6 +1441,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         title: 'Victory Rewards',
         details: [...allRewardParts, ...allEndLogs],
       });
+    }
+
+    if (triggeredCampaignEnd) {
+      triggerCampaignComplete(triggeredCampaignEnd, {
+        heroes: nextHeroes,
+        defeatedPlacementIds: nextDefeated,
+      });
+      return;
     }
 
     broadcastWorldSnapshot({
@@ -1287,6 +1495,13 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     let curCombatants = baseCombatants;
     let curGlobal = baseGlobalVars;
     const hookLogs: string[] = [];
+    let triggeredCampaignEnd: CampaignCompletionTrigger | undefined;
+
+    runTelemetryRef.current.combatTurns += 1;
+    if (endingActor.kind === 'character') {
+      const ht = ensureHeroTelemetry(runTelemetryRef.current, endingActor);
+      ht.turnsTaken += 1;
+    }
 
     // 1. Run Turn End hooks for endingActor
     const endBlocks = [
@@ -1305,6 +1520,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       curCombatants = endRes.updatedCombatants;
       curGlobal = endRes.updatedGlobalVars;
       hookLogs.push(...endRes.logs);
+      const cc = consumeScriptResultTelemetry(
+        endRes,
+        endingActor.kind === 'character' ? endingActor : undefined,
+        curCombatants
+      );
+      if (cc) triggeredCampaignEnd = cc;
     }
 
     // 2. Drain any pending mid-combat hero/enemy joiners at post-action boundary
@@ -1339,6 +1560,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         latestAmbush = drainRes.ambushEvents[drainRes.ambushEvents.length - 1];
         setActiveAmbushEvent(latestAmbush);
         for (const ev of drainRes.ambushEvents) {
+          const evHero = nextHeroes.find((h) => h.instanceId === ev.heroId);
+          recordCoinFlipTelemetry(runTelemetryRef.current, ev.coinResult, evHero);
+          if (ev.ambushTriggered) {
+            runTelemetryRef.current.ambushCount += 1;
+            if (evHero) {
+              ensureHeroTelemetry(runTelemetryRef.current, evHero).ambushesTriggered += 1;
+            }
+          }
           onLog({
             category: 'coin_toss',
             title: ev.ambushTriggered
@@ -1420,6 +1649,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         curCombatants = startRes.updatedCombatants;
         curGlobal = startRes.updatedGlobalVars;
         hookLogs.push(...startRes.logs);
+        const cc = consumeScriptResultTelemetry(
+          startRes,
+          nextActor.kind === 'character' ? nextActor : undefined,
+          curCombatants
+        );
+        if (cc) triggeredCampaignEnd = cc;
       }
     }
 
@@ -1448,12 +1683,18 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     }
     const mergedHeroes = nextHeroes.map((h) => combatantHeroMap.get(h.instanceId) ?? h);
 
+    recordPeakSp(runTelemetryRef.current, mergedHeroes);
     heroWorldsRef.current = nextHeroWorlds;
     setHeroWorlds(nextHeroWorlds);
     heroesRef.current = mergedHeroes;
     setHeroes(mergedHeroes);
     globalVarsRef.current = curGlobal;
     setGlobalVars(curGlobal);
+
+    if (triggeredCampaignEnd) {
+      triggerCampaignComplete(triggeredCampaignEnd, { heroes: mergedHeroes });
+      return;
+    }
 
     broadcastWorldSnapshot({
       heroWorlds: nextHeroWorlds,
@@ -2005,6 +2246,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         playSkillAnimation(activeActor.instanceId, target.instanceId, atkType, () => {
           playScriptSounds(res.soundTriggers);
           spawnPopupsFromDiff(latestCombatants, res.updatedCombatants);
+          const cc = consumeScriptResultTelemetry(res, undefined, res.updatedCombatants);
           const summary = res.logs[0] ?? 'Executed.';
           setBanner(`${activeActor.name} used "${chosenSkill.name}" → ${summary}`);
           onLog({
@@ -2012,6 +2254,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             title: `[Enemy] ${activeActor.name} used "${chosenSkill.name}" (${target.name})`,
             details: res.logs.length > 0 ? res.logs : ['Executed.'],
           });
+          if (cc) {
+            triggerCampaignComplete(cc, {
+              heroes: heroesRef.current,
+            });
+            return;
+          }
           runLifecycleAndAdvance(activeActor, res.updatedCombatants, res.updatedGlobalVars, encId ?? undefined);
         }, chosenSkill.particleRef);
       };
@@ -2069,6 +2317,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         globalVarsRef.current,
         inventory
       );
+      consumeScriptResultTelemetry(res, undefined, res.updatedCombatants);
       runLifecycleAndAdvance(actor, res.updatedCombatants, res.updatedGlobalVars, latestEnc.encounterId);
     }, 650);
     return () => clearTimeout(timer);
@@ -2176,6 +2425,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         audioEngine.playSound(atkType === 'magic' || atkType === 'support' ? 'sfx_magic' : 'sfx_hit', scenario.mediaPool ?? []);
         playScriptSounds(res.soundTriggers);
         spawnPopupsFromDiff(combatants, res.updatedCombatants);
+        const cc = consumeScriptResultTelemetry(res, activeActor, res.updatedCombatants);
         if (res.goldDelta !== 0) onAwardLoot(res.goldDelta, []);
         const summary = res.logs[0] ?? 'Executed.';
         setBanner(`${activeActor.name} used "${skill.name}" → ${summary}`);
@@ -2184,6 +2434,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           title: `${activeActor.name} used "${skill.name}"`,
           details: res.logs.length > 0 ? res.logs : ['Executed.'],
         });
+        if (cc) {
+          const nextHeroMap = new Map(res.updatedCombatants.filter((c) => c.kind === 'character').map((c) => [c.instanceId, c]));
+          const merged = heroesRef.current.map((h) => nextHeroMap.get(h.instanceId) ?? h);
+          heroesRef.current = merged;
+          setHeroes(merged);
+          triggerCampaignComplete(cc, { heroes: merged });
+          return;
+        }
         runLifecycleAndAdvance(activeActor, res.updatedCombatants, res.updatedGlobalVars, localEncounterId ?? undefined);
       }, skill.particleRef);
     };
@@ -2319,6 +2577,17 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     setHeroes(applySkill);
     if (combatants.length > 0) setCombatants(applySkill);
 
+    const ht = ensureHeroTelemetry(runTelemetryRef.current, targetHero);
+    ht.scrollsLearned += 1;
+    const totalLearned = Object.values(runTelemetryRef.current.perHero).reduce(
+      (s, h) => s + h.scrollsLearned,
+      0
+    );
+    runTelemetryRef.current.scrollsDiscovered = Math.max(
+      runTelemetryRef.current.scrollsDiscovered,
+      totalLearned
+    );
+
     onConsumeItem(item.id);
     audioEngine.playSound('sfx_magic', scenario.mediaPool ?? []);
     setBanner(`${targetHero.name} learned "${sk.name}"!`);
@@ -2395,11 +2664,18 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const targetId = chosenUnit ? chosenUnit.instanceId : actor.instanceId;
     const res = executeEffectBlocks(blocks, actor.instanceId, targetId, pool, Math.random, globalVars, inventory);
     if (inCombat) spawnPopupsFromDiff(pool, res.updatedCombatants);
+    const cc = consumeScriptResultTelemetry(
+      res,
+      actor.kind === 'character' ? actor : undefined,
+      res.updatedCombatants
+    );
     if (res.goldDelta !== 0) onAwardLoot(res.goldDelta, []);
     setGlobalVars(res.updatedGlobalVars);
+    let nextHeroesList = res.updatedCombatants;
     if (combatants.length > 0) {
       setCombatants(res.updatedCombatants);
-      setHeroes(res.updatedCombatants.filter((c) => c.kind === 'character'));
+      nextHeroesList = res.updatedCombatants.filter((c) => c.kind === 'character');
+      setHeroes(nextHeroesList);
     } else {
       setHeroes(res.updatedCombatants);
     }
@@ -2410,6 +2686,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       details: res.logs,
     });
     onConsumeItem(awarded.item.id);
+    if (cc) {
+      triggerCampaignComplete(cc, { heroes: nextHeroesList });
+    }
   };
 
   const openSpecificChest = (chestId: string, bypassLock = false) => {
@@ -2431,7 +2710,17 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
     const res = openChest(chest);
     onAwardLoot(res.gold, res.items);
-    setOpenedChestIds((prev) => [...prev, chest.id]);
+    const nextOpened = [...openedChestIds, chest.id];
+    setOpenedChestIds(nextOpened);
+    runTelemetryRef.current.chestsOpened = Math.max(
+      runTelemetryRef.current.chestsOpened + 1,
+      nextOpened.length
+    );
+    for (const it of res.items) {
+      if (it.item.type === 'scroll') {
+        runTelemetryRef.current.scrollsDiscovered += it.quantity;
+      }
+    }
     const itemLines =
       res.items.length > 0
         ? res.items.map((it) => `+${it.quantity}x ${it.item.name}`)
@@ -2609,6 +2898,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     }
     if ((ct.damageOnTouch ?? 0) > 0) {
       const dmg = ct.damageOnTouch ?? 0;
+      const targetHero = heroesRef.current.find((c) => c.kind === 'character' && c.currentHp > 0);
+      if (targetHero) {
+        recordDirectHeroDamage(runTelemetryRef.current, targetHero, Math.min(targetHero.currentHp, dmg), 0);
+      }
       const hitFirst = (list: CombatantState[]) => {
         let applied = false;
         return list.map((c) => {
@@ -2636,10 +2929,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           inventory
         );
         playScriptSounds(res.soundTriggers);
+        const cc = consumeScriptResultTelemetry(res, actor, res.updatedCombatants);
         setHeroes(res.updatedCombatants);
         setGlobalVars(res.updatedGlobalVars);
         if (res.goldDelta !== 0) onAwardLoot(res.goldDelta, []);
         if (res.logs.length > 0) setBanner(`${ct.name}: ${res.logs[0]}`);
+        if (cc) {
+          triggerCampaignComplete(cc, { heroes: res.updatedCombatants });
+        }
       }
     }
   };
@@ -2655,6 +2952,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       });
     } else {
       const dmg = randomInt(3, 5);
+      const targetHero = heroesRef.current.find((c) => c.kind === 'character' && c.currentHp > 0);
+      if (targetHero) {
+        recordDirectHeroDamage(runTelemetryRef.current, targetHero, Math.min(targetHero.currentHp, dmg), 0);
+      }
       setBanner(`Trap hit at (${tx},${ty})! Luck Roll ${roll.total} failed — Party takes ${dmg} damage.`);
       const hitFirst = (list: CombatantState[]) => {
         let applied = false;
@@ -2733,7 +3034,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
   const nearbyInteractable = getNearbyInteractable(partyPos.x, partyPos.y, activeMap);
 
-  const runPlacementInteractBlocks = (p: MapPlacement) => {
+  const runPlacementInteractBlocks = (p: MapPlacement, resolvedIdsOverride?: string[]) => {
     if (!p.onInteractBlocks || p.onInteractBlocks.length === 0) return;
     const actor = livingHeroes[0] ?? heroes[0];
     if (!actor) return;
@@ -2747,7 +3048,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       inventory
     );
     playScriptSounds(res.soundTriggers);
-    setHeroes(res.updatedCombatants.filter((c) => c.kind === 'character'));
+    const updatedHeroes = res.updatedCombatants.filter((c) => c.kind === 'character');
+    const cc = consumeScriptResultTelemetry(res, actor, updatedHeroes);
+    setHeroes(updatedHeroes);
     setGlobalVars(res.updatedGlobalVars);
     if (res.goldDelta !== 0) onAwardLoot(res.goldDelta, []);
     if (res.logs.length > 0) {
@@ -2756,6 +3059,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         category: 'auto_skill',
         title: `${p.eventTitle ?? p.label ?? DECORATION_BY_ID[p.decorationId ?? p.refId]?.name ?? 'Interact'}`,
         details: res.logs,
+      });
+    }
+    if (cc) {
+      triggerCampaignComplete(cc, {
+        heroes: updatedHeroes,
+        resolvedEventIds: resolvedIdsOverride,
       });
     }
   };
@@ -2797,6 +3106,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       const fi = floorItems.find((f) => f.id === flId);
       if (fi) {
         onAwardLoot(0, [{ item: fi.item, quantity: fi.quantity }]);
+        if (fi.item.type === 'scroll') {
+          runTelemetryRef.current.scrollsDiscovered += fi.quantity;
+        }
         setFloorItems((prev) => prev.filter((f) => f.id !== flId));
         audioEngine.playSound('sfx_coin', scenario.mediaPool ?? []);
         setBanner(`Picked up ${fi.quantity}x ${fi.item.name}!`);
@@ -2822,8 +3134,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       if (hasModalContent) {
         setActiveEvent(p);
       } else {
-        runPlacementInteractBlocks(p);
-        setResolvedEventIds((prev) => (prev.includes(p.id) ? prev : [...prev, p.id]));
+        const nextResolved = resolvedEventIds.includes(p.id)
+          ? resolvedEventIds
+          : [...resolvedEventIds, p.id];
+        setResolvedEventIds(nextResolved);
+        runPlacementInteractBlocks(p, nextResolved);
       }
     } else if (p.kind === 'portal') {
       switchMapArea(p.refId, p.targetX, p.targetY);
@@ -3385,9 +3700,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       return;
     }
     if (evt) {
-      setResolvedEventIds((prev) => (prev.includes(evt.id) ? prev : [...prev, evt.id]));
+      const nextResolved = resolvedEventIds.includes(evt.id)
+        ? resolvedEventIds
+        : [...resolvedEventIds, evt.id];
+      setResolvedEventIds(nextResolved);
       if (evt.onInteractBlocks && evt.onInteractBlocks.length > 0) {
-        runPlacementInteractBlocks(evt);
+        runPlacementInteractBlocks(evt, nextResolved);
       }
     }
 
@@ -3438,6 +3756,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             }).value
           : 50;
       const flip = tossCoin(Math.random, pct);
+      recordCoinFlipTelemetry(runTelemetryRef.current, flip, leadHero);
       const expected = choice.expectedCoin ?? 'Heads';
       const succeeded = flip === expected;
       onLog({
@@ -3491,6 +3810,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     heroesRef.current = initHw.heroes;
     setHeroWorlds(initHw.heroWorlds);
     heroWorldsRef.current = initHw.heroWorlds;
+    runTelemetryRef.current = createInitialRunTelemetry(initHw.heroes);
+    sessionStartMsRef.current = Date.now();
+    campaignResultsRef.current = null;
+    setCampaignResults(null);
+    setVictoryResult(null);
     setEncounters({});
     encountersRef.current = {};
     setGlobalVars(buildInitialGlobalVars(scenario.variables));
@@ -3988,6 +4312,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
     const roll = rollDice(20, 1, 0, 'normal', 11);
     const dmg = roll.success ? randomInt(10, 16) : randomInt(3, 5);
+    if (activeActor.kind === 'character') {
+      const ht = ensureHeroTelemetry(runTelemetryRef.current, activeActor);
+      ht.damageDealt += dmg;
+      runTelemetryRef.current.damageDealt += dmg;
+    }
     const updated = combatants.map((c) => {
       if (c.instanceId !== target.instanceId) return c;
       let rem = dmg;
@@ -4051,6 +4380,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     );
 
     const flip = tossCoin(Math.random, chancePct);
+    recordCoinFlipTelemetry(runTelemetryRef.current, flip, activeActor);
     const succeeded = flip === 'Heads';
     const escapedPlacementId = localEncounter?.placementId;
 
@@ -4259,12 +4589,21 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           globalVarsRef.current,
           inventory
         );
+        const cc = consumeScriptResultTelemetry(res, actor, res.updatedCombatants);
         if (res.goldDelta !== 0) onAwardLoot(res.goldDelta, []);
         onLog({
           category: 'auto_skill',
           title: `${actor.name} used "${skill.name}"`,
           details: res.logs.length > 0 ? res.logs : ['Executed.'],
         });
+        if (cc) {
+          const nextHeroMap = new Map(res.updatedCombatants.filter((c) => c.kind === 'character').map((c) => [c.instanceId, c]));
+          const merged = heroesRef.current.map((h) => nextHeroMap.get(h.instanceId) ?? h);
+          heroesRef.current = merged;
+          setHeroes(merged);
+          triggerCampaignComplete(cc, { heroes: merged });
+          return;
+        }
         runLifecycleAndAdvance(actor, res.updatedCombatants, res.updatedGlobalVars, enc.encounterId);
         return;
       }
@@ -4287,6 +4626,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           globalVarsRef.current,
           inventory
         );
+        const cc = consumeScriptResultTelemetry(res, actor, res.updatedCombatants);
         if (res.goldDelta !== 0) onAwardLoot(res.goldDelta, []);
         onConsumeItem(awarded.item.id);
         const nextEncounters = {
@@ -4297,6 +4637,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         setEncounters(nextEncounters);
         globalVarsRef.current = res.updatedGlobalVars;
         setGlobalVars(res.updatedGlobalVars);
+        if (cc) {
+          const nextHeroMap = new Map(res.updatedCombatants.filter((c) => c.kind === 'character').map((c) => [c.instanceId, c]));
+          const merged = heroesRef.current.map((h) => nextHeroMap.get(h.instanceId) ?? h);
+          heroesRef.current = merged;
+          setHeroes(merged);
+          triggerCampaignComplete(cc, { heroes: merged });
+          return;
+        }
         broadcastWorldSnapshot({
           encounters: nextEncounters,
           globalVars: res.updatedGlobalVars,
@@ -4346,11 +4694,17 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       if (intent.interactKind === 'event_choice' && plc && intent.choiceId) {
         const choice = (plc.eventChoices ?? []).find((c) => c.id === intent.choiceId);
         if (choice) {
-          setResolvedEventIds((prev) => [...prev, plc.id]);
+          const nextResolved = resolvedEventIds.includes(plc.id)
+            ? resolvedEventIds
+            : [...resolvedEventIds, plc.id];
+          setResolvedEventIds(nextResolved);
+          if (plc.onInteractBlocks && plc.onInteractBlocks.length > 0) {
+            runPlacementInteractBlocks(plc, nextResolved);
+          }
           if (choice.combatEnemyIds && choice.combatEnemyIds.length > 0) {
             startCombatWithEnemyIds(choice.combatEnemyIds, plc.eventTitle ?? 'Event', 'none', plc.id, undefined, undefined, intent.heroId);
-          } else {
-            broadcastWorldSnapshot({ resolvedEventIds: [...resolvedEventIds, plc.id] });
+          } else if (!campaignResultsRef.current) {
+            broadcastWorldSnapshot({ resolvedEventIds: nextResolved });
           }
         }
         return;
@@ -5027,6 +5381,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       heroesRef.current = restoredHw.heroes;
                       setHeroWorlds(restoredHw.heroWorlds);
                       heroWorldsRef.current = restoredHw.heroWorlds;
+                      runTelemetryRef.current = createInitialRunTelemetry(restoredHw.heroes, save.runTelemetry);
+                      sessionStartMsRef.current = Date.now();
+                      campaignResultsRef.current = null;
+                      setCampaignResults(null);
                       setEncounters({});
                       encountersRef.current = {};
                       setGlobalVars(save.globalVars ?? {});
@@ -6705,6 +7063,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       const p = ambushPrompt;
                       setAmbushPrompt(null);
                       const flip = tossCoin(Math.random, 85);
+                      recordCoinFlipTelemetry(runTelemetryRef.current, flip, livingHeroes[0] ?? heroes[0]);
                       const ok = flip === 'Heads';
                       triggerAnimatedCheck(
                         'coin',
@@ -6727,6 +7086,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       const p = ambushPrompt;
                       setAmbushPrompt(null);
                       const flip = tossCoin(Math.random, spCoinPct);
+                      recordCoinFlipTelemetry(runTelemetryRef.current, flip, livingHeroes[0] ?? heroes[0]);
                       const ok = flip === 'Heads';
                       triggerAnimatedCheck(
                         'coin',
@@ -6777,6 +7137,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       const p = ambushPrompt;
                       setAmbushPrompt(null);
                       const flip = tossCoin(Math.random, levelClashPct);
+                      recordCoinFlipTelemetry(runTelemetryRef.current, flip, livingHeroes[0] ?? heroes[0]);
                       const ok = flip === 'Heads';
                       triggerAnimatedCheck(
                         'coin',
@@ -6801,6 +7162,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       const p = ambushPrompt;
                       setAmbushPrompt(null);
                       const flip = tossCoin(Math.random, spCoinPct);
+                      recordCoinFlipTelemetry(runTelemetryRef.current, flip, livingHeroes[0] ?? heroes[0]);
                       const ok = flip === 'Heads';
                       triggerAnimatedCheck(
                         'coin',
@@ -7043,6 +7405,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     equippedGear,
                     disabledEmitterIds,
                     activeHazards,
+                    runTelemetry: snapshotLiveTelemetry(),
                     aiSession: {
                       liveMaps,
                       liveEnemiesCatalog,
@@ -7092,6 +7455,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       equippedGear,
                       disabledEmitterIds,
                       activeHazards,
+                      runTelemetry: snapshotLiveTelemetry(),
                       aiSession: {
                         liveMaps,
                         liveEnemiesCatalog,
@@ -7304,9 +7668,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   onClick={() => {
                     const evt = activeEvent;
                     setActiveEvent(null);
-                    setResolvedEventIds((prev) => (prev.includes(evt.id) ? prev : [...prev, evt.id]));
+                    const nextResolved = resolvedEventIds.includes(evt.id)
+                      ? resolvedEventIds
+                      : [...resolvedEventIds, evt.id];
+                    setResolvedEventIds(nextResolved);
                     if (evt.onInteractBlocks && evt.onInteractBlocks.length > 0) {
-                      runPlacementInteractBlocks(evt);
+                      runPlacementInteractBlocks(evt, nextResolved);
                     }
                     if (evt.enemyIds && evt.enemyIds.length > 0) {
                       launchCombatWithTransition(evt.enemyIds, evt.eventTitle ?? evt.label ?? 'Ambush', 'none', undefined, false);
@@ -7821,6 +8188,35 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           </div>
         );
       })()}
+
+      {campaignResults && (
+        <CampaignResultsModal
+          results={campaignResults}
+          isMultiplayer={multiplayerRole !== 'singleplayer'}
+          onReturnToLobby={() => {
+            if (onReturnToLobby) {
+              setCampaignResults(null);
+              campaignResultsRef.current = null;
+              onReturnToLobby();
+            } else {
+              restartAdventure();
+            }
+          }}
+          onExitToMainMenu={() => {
+            setCampaignResults(null);
+            campaignResultsRef.current = null;
+            (onExitToMainMenu ?? onExitToStudio)?.();
+          }}
+          onContinueExploring={
+            multiplayerRole === 'singleplayer'
+              ? () => {
+                  campaignResultsRef.current = null;
+                  setCampaignResults(null);
+                }
+              : undefined
+          }
+        />
+      )}
 
       {/* Smooth Screen Cross-Fade Curtain (Result Screen -> Map) */}
       {exitFade && (

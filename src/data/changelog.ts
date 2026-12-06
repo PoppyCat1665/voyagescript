@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev13';
+export const APP_VERSION = 'v2.10.0-dev14';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,18 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev14',
+    date: '2026-12-06',
+    type: 'major',
+    title: 'Campaign Finished & Total Results Screen, Telemetry & P2P Sync',
+    highlights: [
+      'Cumulative Run Telemetry (.vsp Persisted): Tracks elapsed run time (MM:SS), combat turns, damage dealt/taken/mitigated via shields/Guard, hero Ambushes (+SP) vs enemy Dangers (-SP), peak SP, coin-flip Heads%, Main/Side quests, chests, Skill Scrolls, and enemies/elites/bosses defeated across saves.',
+      'Dynamic Run Rank & Party MVPs: Calculates an S/A/B/C campaign rank with category breakdown and awards MVP badges (Vanguard Wall, Apex Ambusher, Coin Master, Heavy Hitter, Unbreakable).',
+      'complete_campaign Script Trigger: Added Complete Campaign action block (custom title, epilogue summary, victory music/SFX) in EffectBuilder, scriptCodec, scriptRunner, and Map Events (with Main/Side Quest classification).',
+      'Total Results Overlay & P2P Sync: Celebratory Canvas 2D particle burst overlay synchronized over P2P broadcasts (CampaignCompleted + WorldSnapshot), with one-click Discord Markdown Run Summary copy, Return to Lobby, and Exit to Main Menu.',
+    ],
+  },
   {
     version: 'v2.10.0-dev13',
     date: '2026-12-06',

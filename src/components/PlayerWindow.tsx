@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, LogOut, RotateCw, Wifi } from 'lucide-react';
-import type { AwardedItem, Character, Scenario, SessionLogEntry, VoyageScriptSave } from '../types/scenario';
+import type { AwardedItem, CampaignResultsPayload, Character, Scenario, SessionLogEntry, VoyageScriptSave } from '../types/scenario';
 import type {
   LobbyState,
   MultiplayerRole,
@@ -14,6 +14,7 @@ import {
   finalizeLobbyStart,
   getOrCreateControllerId,
   markLobbyPeerDisconnected,
+  resetLobbyToWaiting,
   type P2PRoomSession,
   type P2PTransportFactory,
 } from '../engine/p2pTransport';
@@ -38,6 +39,7 @@ interface PlayerWindowProps {
   onLog: (entry: Omit<SessionLogEntry, 'id' | 'timestamp'>) => void;
   onClearLogs: () => void;
   onExitToStudio: () => void;
+  onExitToMainMenu?: () => void;
 }
 
 export const PlayerWindow: React.FC<PlayerWindowProps> = ({
@@ -55,6 +57,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
   onRestoreState,
   onLog,
   onExitToStudio,
+  onExitToMainMenu,
 }) => {
   const [isPortraitMobile, setIsPortraitMobile] = useState(() =>
     typeof window !== 'undefined' ? window.innerHeight > window.innerWidth && window.innerWidth < 900 : false
@@ -94,15 +97,27 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
   const reconnectRetryTimerRef = useRef<number | null>(null);
 
   const worldSnapshotListenerRef = useRef<((snap: WorldSnapshot) => void) | null>(null);
+  const campaignCompletedListenerRef = useRef<((results: CampaignResultsPayload) => void) | null>(null);
   const peerIntentListenerRef = useRef<((intent: PeerIntent, peerId: string) => void) | null>(null);
   const intentRejectedListenerRef = useRef<((reason: string) => void) | null>(null);
   const pendingWorldSnapshotRef = useRef<WorldSnapshot | null>(null);
+  const pendingCampaignResultsRef = useRef<CampaignResultsPayload | null>(null);
 
   const registerWorldSnapshotHandler = useCallback(
     (handler: ((snap: WorldSnapshot) => void) | null) => {
       worldSnapshotListenerRef.current = handler;
       if (handler && pendingWorldSnapshotRef.current) {
         handler(pendingWorldSnapshotRef.current);
+      }
+    },
+    []
+  );
+
+  const registerCampaignCompletedHandler = useCallback(
+    (handler: ((results: CampaignResultsPayload) => void) | null) => {
+      campaignCompletedListenerRef.current = handler;
+      if (handler && pendingCampaignResultsRef.current) {
+        handler(pendingCampaignResultsRef.current);
       }
     },
     []
@@ -271,7 +286,11 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
           lobbyStateRef.current = broadcast.lobby;
           setLobbyState(broadcast.lobby);
           setLobbyError(null);
-          if (broadcast.lobby.phase === 'playing') {
+          if (broadcast.lobby.phase === 'lobby') {
+            pendingWorldSnapshotRef.current = null;
+            pendingCampaignResultsRef.current = null;
+            sentReconnectRef.current = false;
+          } else if (broadcast.lobby.phase === 'playing') {
             if (activeScenarioRef.current) {
               const finalized = finalizeLobbyStart(broadcast.lobby, activeScenarioRef.current);
               setClaimedHeroes(finalized.claimedHeroes);
@@ -289,7 +308,15 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
         }
         if (broadcast.type === 'WorldSnapshot') {
           pendingWorldSnapshotRef.current = broadcast.snapshot;
+          if (broadcast.snapshot.campaignResults) {
+            pendingCampaignResultsRef.current = broadcast.snapshot.campaignResults;
+          }
           worldSnapshotListenerRef.current?.(broadcast.snapshot);
+          return;
+        }
+        if (broadcast.type === 'CampaignCompleted') {
+          pendingCampaignResultsRef.current = broadcast.results;
+          campaignCompletedListenerRef.current?.(broadcast.results);
           return;
         }
         if (broadcast.type === 'IntentRejected') {
@@ -422,6 +449,23 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
     }
   };
 
+  const handleReturnToLobby = () => {
+    const curLobby = lobbyStateRef.current;
+    pendingWorldSnapshotRef.current = null;
+    pendingCampaignResultsRef.current = null;
+    sentReconnectRef.current = false;
+    if (!curLobby) return;
+    const nextLobby = resetLobbyToWaiting(curLobby);
+    lobbyStateRef.current = nextLobby;
+    setLobbyState(nextLobby);
+    if (multiplayerRole === 'host') {
+      void sessionRef.current?.sendBroadcast({
+        type: 'LobbySnapshot',
+        lobby: nextLobby,
+      });
+    }
+  };
+
   const renderContent = () => {
     if (multiplayerRole === 'singleplayer') {
       return (
@@ -436,6 +480,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
           onRestoreState={onRestoreState}
           onLog={onLog}
           onExitToStudio={onExitToStudio}
+          onExitToMainMenu={onExitToMainMenu ?? onExitToStudio}
         />
       );
     }
@@ -455,9 +500,13 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
           claimedHeroes={claimedHeroes}
           lobbyState={lobbyState}
           initialWorldSnapshot={pendingWorldSnapshotRef.current}
+          initialCampaignResults={pendingCampaignResultsRef.current}
           onRegisterWorldSnapshotHandler={registerWorldSnapshotHandler}
+          onRegisterCampaignCompletedHandler={registerCampaignCompletedHandler}
           onRegisterPeerIntentHandler={registerPeerIntentHandler}
           onRegisterIntentRejectedHandler={registerIntentRejectedHandler}
+          onReturnToLobby={handleReturnToLobby}
+          onExitToMainMenu={onExitToMainMenu ?? onExitToStudio}
           onAwardLoot={onAwardLoot}
           onConsumeItem={onConsumeItem}
           onRestoreState={onRestoreState}

@@ -217,6 +217,7 @@ const BASE_PY_SUGGESTIONS: AutocompleteItem[] = [
   { label: 'flip_coins(n, "chance"):', insert: 'flip_coins():\n  ', detail: 'Weighted multi-coin flip', cursorBack: 5 },
   { label: 'for _ in range(n):', insert: 'for _ in range():\n  ', detail: 'Repeat N times', cursorBack: 5 },
   { label: 'play_sound("sfx")', insert: 'play_sound("")', detail: 'Play starter SFX or Media Pool audio', cursorBack: 2 },
+  { label: 'complete_campaign("title", "epilogue")', insert: 'complete_campaign("Campaign Complete!", "The party triumphed!", "sfx_victory")', detail: 'Trigger Campaign Finished & Results Screen' },
   { label: 'log("...")', insert: 'log("")', detail: 'Log narrative message', cursorBack: 2 },
   ...SCOPE_SUGGESTIONS,
   { label: 'actor.hp', insert: 'actor.hp', detail: 'Actor current HP' },
@@ -321,6 +322,14 @@ function makeDefaultBlock(type: EffectBlock['type'], variableDefs: VariableDef[]
       };
     case 'play_sound':
       return { id: nextBlockId('snd'), type: 'play_sound', soundId: 'sfx_hit', volume: 1 };
+    case 'complete_campaign':
+      return {
+        id: nextBlockId('cmp'),
+        type: 'complete_campaign',
+        title: 'Campaign Complete!',
+        epilogue: 'Victory belongs to the party!',
+        victorySoundId: 'sfx_victory',
+      };
     case 'log':
       return { id: nextBlockId('log'), type: 'log', message: 'Special effect triggered!' };
     case 'dict_mod':
@@ -441,6 +450,7 @@ const AddBlockSelect: React.FC<{
       <option value="var">Unit Local Var (Charge, Marked)</option>
       <option value="dict_mod">Dict &#123;key: val&#125;</option>
       <option value="play_sound">Play Sound / SFX</option>
+      <option value="complete_campaign">Complete Campaign (Results Screen)</option>
       <option value="log">Log Message</option>
     </optgroup>
   </select>
@@ -713,6 +723,44 @@ const BlockListEditor: React.FC<BlockListEditorProps> = ({ blocks, onChange, dep
                     placeholder="or Media Pool sound name/ID"
                   />
                 </>
+              )}
+
+              {block.type === 'complete_campaign' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: '100%' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                    <span className="badge badge-gold" style={{ fontSize: '0.74rem' }}>Complete Campaign</span>
+                    <input
+                      type="text"
+                      style={{ flex: '1 1 180px' }}
+                      value={block.title ?? ''}
+                      onChange={(e) => updateAt(idx, { ...block, title: e.target.value })}
+                      placeholder="Victory title (e.g. Demon Lord Vanquished!)"
+                    />
+                    <select
+                      value={block.victorySoundId ?? 'sfx_victory'}
+                      onChange={(e) => updateAt(idx, { ...block, victorySoundId: e.target.value })}
+                      title="Victory Music / SFX preset"
+                    >
+                      <option value="sfx_victory">Victory Fanfare (sfx_victory)</option>
+                      <option value="bgm_town">Calm Town Theme (bgm_town)</option>
+                      <option value="bgm_dungeon">Dungeon Theme (bgm_dungeon)</option>
+                    </select>
+                    <input
+                      type="text"
+                      style={{ width: 150 }}
+                      value={block.victorySoundId ?? ''}
+                      onChange={(e) => updateAt(idx, { ...block, victorySoundId: e.target.value })}
+                      placeholder="or Media Pool audio ID"
+                    />
+                  </div>
+                  <textarea
+                    rows={2}
+                    style={{ width: '100%', fontSize: '0.8rem' }}
+                    value={block.epilogue ?? ''}
+                    onChange={(e) => updateAt(idx, { ...block, epilogue: e.target.value })}
+                    placeholder="Epilogue summary shown on the Campaign Results Screen..."
+                  />
+                </div>
               )}
 
               {block.type === 'log' && (

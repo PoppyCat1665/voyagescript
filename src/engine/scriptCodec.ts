@@ -364,6 +364,19 @@ export function blocksToScript(blocks: EffectBlock[], indent = 0): string {
       case 'play_sound':
         lines.push(`${pad}play_sound("${b.soundId.replace(/"/g, '\\"')}")`);
         break;
+      case 'complete_campaign': {
+        const esc = (v: string) => v.replace(/"/g, '\\"');
+        const args: string[] = [];
+        if (b.victorySoundId) {
+          args.push(`"${esc(b.title ?? '')}"`, `"${esc(b.epilogue ?? '')}"`, `"${esc(b.victorySoundId)}"`);
+        } else if (b.epilogue) {
+          args.push(`"${esc(b.title ?? '')}"`, `"${esc(b.epilogue)}"`);
+        } else if (b.title) {
+          args.push(`"${esc(b.title)}"`);
+        }
+        lines.push(`${pad}complete_campaign(${args.join(', ')})`);
+        break;
+      }
       case 'log':
         lines.push(`${pad}log("${b.message.replace(/"/g, '\\"')}")`);
         break;
@@ -877,6 +890,27 @@ export function scriptToBlocks(script: string): { blocks: EffectBlock[]; errors:
       continue;
     }
 
+    // complete_campaign(...) / campaign_victory(...)
+    m = trimmed.match(/^(?:complete_campaign|campaign_victory)\((.*)\)$/i);
+    if (m) {
+      const rawArgs = m[1].trim();
+      const parsedArgs: string[] = [];
+      const argRe = /"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'/g;
+      let am: RegExpExecArray | null;
+      while ((am = argRe.exec(rawArgs)) !== null) {
+        const raw = am[1] ?? am[2] ?? '';
+        parsedArgs.push(raw.replace(/\\"/g, '"').replace(/\\'/g, "'"));
+      }
+      top.blocks.push({
+        id: nextBlockId('cmp'),
+        type: 'complete_campaign',
+        ...(parsedArgs[0] ? { title: parsedArgs[0] } : {}),
+        ...(parsedArgs[1] ? { epilogue: parsedArgs[1] } : {}),
+        ...(parsedArgs[2] ? { victorySoundId: parsedArgs[2] } : {}),
+      });
+      continue;
+    }
+
     // log("...")
     m = trimmed.match(/^log\(\s*["'](.*)["']\s*\)$/i);
     if (m) {
@@ -903,6 +937,7 @@ export function summarizeOutcomeRange(blocks: EffectBlock[]): string {
   let shieldMax = 0;
   let hasConditional = false;
   let hasStacks = false;
+  let hasCampaignVictory = false;
 
   const walk = (list: EffectBlock[], mult: number) => {
     for (const b of list) {
@@ -942,6 +977,8 @@ export function summarizeOutcomeRange(blocks: EffectBlock[]): string {
         walk(b.children, mult * b.times);
       } else if (b.type === 'if') {
         hasConditional = true;
+      } else if (b.type === 'complete_campaign') {
+        hasCampaignVictory = true;
       }
     }
   };
@@ -953,6 +990,7 @@ export function summarizeOutcomeRange(blocks: EffectBlock[]): string {
   if (healMax > 0) parts.push(`${healMin}–${healMax} HEAL`);
   if (shieldMax > 0) parts.push(`${shieldMin}–${shieldMax} SHIELD`);
   if (hasStacks) parts.push('Formula / Vars');
+  if (hasCampaignVictory) parts.push('Campaign Victory');
   if (parts.length === 0) parts.push('Utility / Buff');
   if (hasConditional) parts.push('+ conditional');
   return parts.join(' • ');

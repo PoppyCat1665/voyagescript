@@ -1,5 +1,6 @@
 import type {
   AwardedItem,
+  CampaignCompletionTrigger,
   CombatantState,
   CompareOp,
   ConditionExpr,
@@ -14,6 +15,11 @@ export type LuckEvent =
   | { kind: 'coin'; result: 'Heads' | 'Tails'; chancePct: number; label: string }
   | { kind: 'dice'; sides: number; roll: number; threshold?: number; pass?: boolean; label: string };
 
+export interface ScriptCombatMetrics {
+  byActor: Record<string, { damageDealt: number }>;
+  byTarget: Record<string, { damageTaken: number; damageMitigated: number }>;
+}
+
 export interface ScriptExecutionResult {
   updatedCombatants: CombatantState[];
   updatedGlobalVars: Record<string, VariableState>;
@@ -22,6 +28,8 @@ export interface ScriptExecutionResult {
   logs: string[];
   soundTriggers?: Array<{ soundId: string; volume?: number }>;
   luckEvents?: LuckEvent[];
+  combatMetrics?: ScriptCombatMetrics;
+  campaignComplete?: CampaignCompletionTrigger;
 }
 
 function getVarEntry(
@@ -284,6 +292,8 @@ export function executeEffectBlocks(
   const soundTriggers: Array<{ soundId: string; volume?: number }> = [];
   const savedTargets: Record<string, string | undefined> = {};
   const luckEvents: LuckEvent[] = [];
+  const combatMetrics: ScriptCombatMetrics = { byActor: {}, byTarget: {} };
+  let campaignComplete: CampaignCompletionTrigger | undefined;
 
   const getActor = () => stateMap.get(actorInstanceId)!;
   const getTarget = () => (primaryTargetId ? stateMap.get(primaryTargetId) : undefined);
@@ -297,6 +307,18 @@ export function executeEffectBlocks(
     t.shield -= absorbed;
     remaining -= absorbed;
     t.currentHp = Math.max(0, t.currentHp - remaining);
+
+    const curActor = getActor();
+    if (curActor?.kind === 'character' && t.kind === 'enemy' && safeDmg > 0) {
+      const entry = (combatMetrics.byActor[curActor.instanceId] ??= { damageDealt: 0 });
+      entry.damageDealt += safeDmg;
+    }
+    if (t.kind === 'character' && (remaining > 0 || absorbed > 0)) {
+      const tEntry = (combatMetrics.byTarget[t.instanceId] ??= { damageTaken: 0, damageMitigated: 0 });
+      tEntry.damageTaken += remaining;
+      tEntry.damageMitigated += absorbed;
+    }
+
     logs.push(
       `${t.name} takes ${safeDmg} damage (${label})${
         absorbed > 0 ? ` [${absorbed} absorbed by shield]` : ''
@@ -703,6 +725,15 @@ export function executeEffectBlocks(
           logs.push(`🔊 Played sound: ${block.soundId}`);
           break;
         }
+        case 'complete_campaign': {
+          campaignComplete = {
+            title: block.title,
+            epilogue: block.epilogue,
+            victorySoundId: block.victorySoundId,
+          };
+          logs.push(`🏆 Campaign Completed: ${block.title || 'Victory!'}`);
+          break;
+        }
         case 'log': {
           logs.push(block.message);
           break;
@@ -770,5 +801,7 @@ export function executeEffectBlocks(
     logs,
     soundTriggers,
     luckEvents,
+    combatMetrics,
+    ...(campaignComplete ? { campaignComplete } : {}),
   };
 }

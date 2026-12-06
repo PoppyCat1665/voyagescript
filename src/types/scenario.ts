@@ -155,6 +155,7 @@ export interface MapPlacement {
   label?: string;
   eventTitle?: string;
   eventNarrative?: string;
+  questKind?: 'main' | 'side';
   eventChoices?: SceneChoice[];
   doorCondition?: DoorCondition;
   shopName?: string;
@@ -328,6 +329,13 @@ export type EffectBlock =
       skill: Skill;
       scope: TargetScope;
       allowedHeroIds?: string[];
+    }
+  | {
+      id: string;
+      type: 'complete_campaign';
+      title?: string;
+      epilogue?: string;
+      victorySoundId?: string;
     };
 
 export type SkillAttackType = 'melee' | 'ranged' | 'magic' | 'support';
@@ -582,6 +590,95 @@ export interface SessionLogEntry {
   details: string[];
 }
 
+export type CampaignRank = 'S' | 'A' | 'B' | 'C';
+
+export interface CampaignCompletionTrigger {
+  title?: string;
+  epilogue?: string;
+  victorySoundId?: string;
+}
+
+export interface HeroTelemetry {
+  heroInstanceId: string;
+  sourceId: string;
+  name: string;
+  controllerId?: string;
+  finalLevel: number;
+  damageDealt: number;
+  damageTaken: number;
+  damageMitigated: number;
+  ambushesTriggered: number;
+  dangerTriggered: number;
+  peakSp: number;
+  coinFlipsTotal: number;
+  coinFlipsHeads: number;
+  turnsTaken: number;
+  enemiesDefeated: number;
+  scrollsLearned: number;
+}
+
+export interface RunTelemetry {
+  elapsedSeconds: number;
+  combatTurns: number;
+  damageDealt: number;
+  damageTaken: number;
+  damageMitigated: number;
+  ambushCount: number;
+  dangerCount: number;
+  peakSp: number;
+  coinFlipsTotal: number;
+  coinFlipsHeads: number;
+  enemiesDefeated: number;
+  minibossesDefeated: number;
+  bossesDefeated: number;
+  chestsOpened: number;
+  scrollsDiscovered: number;
+  mainQuestsCompleted: number;
+  mainQuestsTotal: number;
+  sideQuestsCompleted: number;
+  sideQuestsTotal: number;
+  perHero: Record<string, HeroTelemetry>;
+}
+
+export interface CampaignRankBreakdown {
+  questScore: number;
+  ambushScore: number;
+  survivalScore: number;
+  timeScore: number;
+}
+
+export interface PartyMemberResult {
+  heroInstanceId: string;
+  sourceId: string;
+  heroName: string;
+  controllerId: string;
+  playerName: string;
+  finalLevel: number;
+  survived: boolean;
+  damageDealt: number;
+  damageTaken: number;
+  damageMitigated: number;
+  ambushesTriggered: number;
+  coinFlipsTotal: number;
+  coinFlipsHeads: number;
+  mvpTags: string[];
+}
+
+export interface CampaignResultsPayload {
+  completedAt: string;
+  scenarioId: string;
+  scenarioName: string;
+  title: string;
+  epilogue: string;
+  victorySoundId?: string;
+  isMultiplayer: boolean;
+  telemetry: RunTelemetry;
+  rank: CampaignRank;
+  rankScore: number;
+  rankBreakdown: CampaignRankBreakdown;
+  partyBreakdown: PartyMemberResult[];
+}
+
 export interface VoyageScriptSave {
   format: 'voyagescript-save';
   version: number;
@@ -603,6 +700,7 @@ export interface VoyageScriptSave {
   equippedGear: Record<string, { weapon?: LootItem; armor?: LootItem }>;
   disabledEmitterIds?: string[];
   activeHazards?: ActiveParticleHazard[];
+  runTelemetry?: RunTelemetry;
   aiSession?: AiDmSessionData;
 }
 

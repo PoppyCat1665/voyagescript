@@ -577,3 +577,18 @@ textarea:focus {
   animation: victoryCardSlam 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes rankBadgeSlam {
+  0% { opacity: 0; transform: scale(2.1) rotate(-14deg); }
+  65% { opacity: 1; transform: scale(0.92) rotate(3deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+
+@keyframes rankGlowPulse {
+  0%, 100% { box-shadow: 0 0 18px rgba(250, 204, 21, 0.4), inset 0 0 12px rgba(250, 204, 21, 0.25); }
+  50% { box-shadow: 0 0 32px rgba(250, 204, 21, 0.72), inset 0 0 18px rgba(250, 204, 21, 0.42); }
+}
+
+.rank-badge-slam {
+  animation: rankBadgeSlam 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards, rankGlowPulse 2.4s ease-in-out infinite 0.55s;
+}
+

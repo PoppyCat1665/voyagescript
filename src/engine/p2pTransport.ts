@@ -6,7 +6,7 @@ import type {
   PeerIntent,
   RoomPlayer,
 } from '../types/multiplayer';
-import type { Character, Scenario } from '../types/scenario';
+import type { CampaignResultsPayload, Character, Scenario } from '../types/scenario';
 
 export const TRYSTERO_APP_ID = 'voyagescript-p2p-v1';
 export const SCENARIO_CHUNK_SIZE = 16384;
@@ -711,5 +711,21 @@ export function finalizeLobbyStart(state: LobbyState, scenario: Scenario): Final
     },
     claimedHeroes,
     benchedHeroIds,
+  };
+}
+
+export function buildCampaignCompletedBroadcast(
+  results: CampaignResultsPayload
+): HostBroadcast {
+  return {
+    type: 'CampaignCompleted',
+    results,
+  };
+}
+
+export function resetLobbyToWaiting(state: LobbyState): LobbyState {
+  return {
+    ...state,
+    phase: 'lobby',
   };
 }

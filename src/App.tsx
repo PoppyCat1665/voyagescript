@@ -500,6 +500,11 @@ export function App() {
           setPendingSave(null);
           handleExitPlayerMode();
         }}
+        onExitToMainMenu={() => {
+          setPendingSave(null);
+          handleExitPlayerMode();
+          setView('home');
+        }}
       />
     );
   }
@@ -897,6 +902,7 @@ export function App() {
                 setInventory(items);
               }}
               onLog={addLog}
+              onExitToMainMenu={() => setView('home')}
             />
           )}
 

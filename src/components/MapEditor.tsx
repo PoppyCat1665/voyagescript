@@ -1587,7 +1587,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                 Close
               </button>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginBottom: 8 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, marginBottom: 8 }}>
               <input
                 value={evt.eventTitle ?? ''}
                 onChange={(e) => updateEvt({ eventTitle: e.target.value })}
@@ -1598,6 +1598,19 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                 onChange={(e) => updateEvt({ label: e.target.value })}
                 placeholder="Map Label"
               />
+              <select
+                value={evt.questKind ?? ''}
+                onChange={(e) =>
+                  updateEvt({
+                    questKind: (e.target.value || undefined) as 'main' | 'side' | undefined,
+                  })
+                }
+                title="Quest classification for Campaign Results tracking"
+              >
+                <option value="">Quest Type: Auto</option>
+                <option value="main">Main Quest</option>
+                <option value="side">Side Quest</option>
+              </select>
               <select
                 value={evt.persistAfterResolve ? 'stay' : 'disappear'}
                 onChange={(e) => updateEvt({ persistAfterResolve: e.target.value === 'stay' })}
@@ -1614,6 +1627,14 @@ export const MapEditor: React.FC<MapEditorProps> = ({
               onChange={(e) => updateEvt({ eventNarrative: e.target.value })}
               placeholder="Event narrative..."
             />
+
+            <div style={{ marginBottom: 10 }}>
+              <EffectBuilder
+                blocks={evt.onInteractBlocks ?? []}
+                onChange={(onInteractBlocks) => updateEvt({ onInteractBlocks })}
+                title="On Event Resolve Script (Optional — e.g. Complete Campaign)"
+              />
+            </div>
 
             {/* Optional Event-Level Combat Trigger (works even with 0 actions) */}
             <div className="card" style={{ background: 'var(--surface-2)', marginBottom: 10, padding: '8px 10px' }}>
