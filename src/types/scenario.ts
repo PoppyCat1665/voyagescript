@@ -149,6 +149,7 @@ export interface MapPlacement {
   spawnRadius?: number;
   spawnCount?: number;
   minPlayerDist?: number;
+  spawnGroups?: string[][];
   x: number;
   y: number;
   targetX?: number;

@@ -423,30 +423,15 @@ function buildMap(): ScenarioMap {
   m.place(P.chest('p2_pl_ch3', 'ch_p2_trunk', 32, 25, 'Unmarked Sedan Trunk'));
   m.place(P.chest('p2_pl_ch4', 'ch_p2_boss', 40, 6, 'Impound Safe'));
 
-  // Patrols (no battleBgmId override so Ambush / Danger tracks play!)
+  // Spawn Zone for roaming patrols (grouped encounters, no BGM override so Ambush / Danger tracks play!)
   m.place(
-    P.patrol('p2_pl_pat1', [EN_HOUND.id, EN_METER.id], 16, 23, 'Lower Bay Patrol', {
-      enemySkillSequences: [
-        seq('p2p1a', ['sk_p2_hound_glare', 'sk_p2_hound_lunge', 'sk_p2_hound_snarl']),
-        seq('p2p1b', ['sk_p2_meter_zap', 'sk_p2_meter_charge', 'sk_p2_meter_clamp']),
-      ],
-    })
-  );
-  m.place(
-    P.patrol('p2_pl_pat2', [EN_METER.id, EN_METER.id], 17, 10, 'Concourse Meter Pair', {
-      enemySkillSequences: [
-        seq('p2p2a', ['sk_p2_meter_zap', 'sk_p2_meter_clamp', 'sk_p2_meter_charge']),
-        seq('p2p2b', ['sk_p2_meter_clamp', 'sk_p2_meter_zap', 'sk_p2_meter_charge']),
-      ],
-    })
-  );
-  m.place(
-    P.patrol('p2_pl_pat3', [EN_HOUND.id, EN_METER.id], 28, 22, 'Overflow Deck Patrol', {
-      enemySkillSequences: [
-        seq('p2p3a', ['sk_p2_hound_lunge', 'sk_p2_hound_glare', 'sk_p2_hound_snarl']),
-        seq('p2p3b', ['sk_p2_meter_charge', 'sk_p2_meter_zap', 'sk_p2_meter_clamp']),
-      ],
-    })
+    P.spawnZone(
+      "p2_zone_patrol",
+      [[EN_HOUND.id, EN_METER.id], [EN_METER.id, EN_METER.id], [EN_HOUND.id, EN_METER.id]],
+      19,
+      18,
+      { count: 3, radius: 10, minPlayerDist: 4, label: "Lot B-4 Patrol Zone" }
+    )
   );
 
   // Miniboss + Door + Pre-Boss Savepoint + Main Boss

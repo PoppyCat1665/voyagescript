@@ -430,38 +430,15 @@ function buildMap(): ScenarioMap {
   m.place(P.chest('p4_pl_ch3', 'ch_p4_scroll2', 25, 6, "Warden's Signal Box"));
   m.place(P.chest('p4_pl_ch4', 'ch_p4_boss', 40, 6, 'Timber Heart Reliquary'));
 
-  // Patrols (no battleBgmId override so Ambush / Danger tracks play!)
+  // Spawn Zone for roaming patrols (grouped encounters, no BGM override so Ambush / Danger tracks play!)
   m.place(
-    P.patrol('p4_pl_pat1', [EN_STALKER.id, EN_WISP.id], 15, 24, 'Timberline Patrol', {
-      enemySkillSequences: [
-        seq('p4p1a', ['sk_p4_stalker_lash', 'sk_p4_stalker_sap', 'sk_p4_stalker_coil']),
-        seq('p4p1b', ['sk_p4_wisp_spores', 'sk_p4_wisp_wail', 'sk_p4_wisp_flare']),
-      ],
-    })
-  );
-  m.place(
-    P.patrol('p4_pl_pat2', [EN_WISP.id, EN_WISP.id], 17, 12, 'Embercap Pair', {
-      enemySkillSequences: [
-        seq('p4p2a', ['sk_p4_wisp_spores', 'sk_p4_wisp_wail', 'sk_p4_wisp_flare']),
-        seq('p4p2b', ['sk_p4_wisp_wail', 'sk_p4_wisp_flare', 'sk_p4_wisp_spores']),
-      ],
-    })
-  );
-  m.place(
-    P.patrol('p4_pl_pat3', [EN_STALKER.id, EN_STALKER.id], 29, 22, 'Briar Stalker Pair', {
-      enemySkillSequences: [
-        seq('p4p3a', ['sk_p4_stalker_lash', 'sk_p4_stalker_coil', 'sk_p4_stalker_sap']),
-        seq('p4p3b', ['sk_p4_stalker_sap', 'sk_p4_stalker_lash', 'sk_p4_stalker_coil']),
-      ],
-    })
-  );
-  m.place(
-    P.patrol('p4_pl_pat4', [EN_STALKER.id, EN_WISP.id], 19, 16, 'Glade Ambushers', {
-      enemySkillSequences: [
-        seq('p4p4a', ['sk_p4_stalker_sap', 'sk_p4_stalker_lash', 'sk_p4_stalker_coil']),
-        seq('p4p4b', ['sk_p4_wisp_flare', 'sk_p4_wisp_spores', 'sk_p4_wisp_wail']),
-      ],
-    })
+    P.spawnZone(
+      "p4_zone_patrol",
+      [[EN_STALKER.id, EN_WISP.id], [EN_WISP.id, EN_WISP.id], [EN_STALKER.id, EN_STALKER.id], [EN_STALKER.id, EN_WISP.id]],
+      19,
+      18,
+      { count: 4, radius: 10, minPlayerDist: 4, label: "Timberline Patrol Zone" }
+    )
   );
 
   // Miniboss + Door + Pre-Boss Savepoint + Main Boss

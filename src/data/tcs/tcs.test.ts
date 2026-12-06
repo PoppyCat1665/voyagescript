@@ -164,7 +164,8 @@ describe('TCS Campaign structural & balance validation', () => {
 
     for (const c of cases) {
       const m = maps.find((x) => x.id === c.mapId)!;
-      const pat = m.placements.find((p) => p.kind === 'enemy' && p.ambushable)!;
+      const zone = m.placements.find((p) => p.kind === 'spawn_zone');
+      const patEnemyIds = zone?.spawnGroups?.[0] ?? zone?.enemyIds ?? [];
       const mini = m.placements.find((p) => p.id === PORTAL_META[c.wing].minibossPlacementId)!;
       const boss = m.placements.find((p) => p.id === PORTAL_META[c.wing].bossPlacementId)!;
 
@@ -174,8 +175,7 @@ describe('TCS Campaign structural & balance validation', () => {
         heroLevel: c.lvl,
         batonBonus: c.baton,
         extraSkills: c.extra,
-        enemies: (pat.enemyIds ?? []).map((id) => enemyById.get(id)!),
-        sequences: pat.enemySkillSequences,
+        enemies: patEnemyIds.map((id) => enemyById.get(id)!),
         ambush: true,
       });
       const rMini = simulateEncounter(scenario, {

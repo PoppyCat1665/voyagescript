@@ -1456,8 +1456,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           facing: dirs[Math.floor(Math.random() * dirs.length)],
         });
       } else if (p.kind === 'spawn_zone') {
-        const pool = p.enemyIds && p.enemyIds.length > 0 ? p.enemyIds : p.refId ? [p.refId] : [];
-        if (pool.length === 0) continue;
+        const groups: string[][] =
+          p.spawnGroups && p.spawnGroups.length > 0
+            ? p.spawnGroups.filter((g) => g.length > 0)
+            : (p.enemyIds && p.enemyIds.length > 0 ? p.enemyIds : p.refId ? [p.refId] : []).map((id) => [id]);
+        if (groups.length === 0) continue;
         const count = p.spawnCount ?? 2;
         const radius = p.spawnRadius ?? 6;
         const minDist = p.minPlayerDist ?? 5;
@@ -1465,7 +1468,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         for (let yy = Math.max(1, p.y - radius); yy <= Math.min(map.height - 2, p.y + radius); yy++) {
           for (let xx = Math.max(1, p.x - radius); xx <= Math.min(map.width - 2, p.x + radius); xx++) {
             const tile = map.tiles[yy * map.width + xx];
-            if (tile === 'wall' || tile === 'water') continue;
+            const ct = liveCustomTerrains.find((t) => t.id === tile);
+            if (ct ? !ct.passable : (tile === 'wall' || tile === 'water')) continue;
             const distToPlayer = Math.abs(xx - safeOrigin.x) + Math.abs(yy - safeOrigin.y);
             if (distToPlayer < minDist) continue;
             const hasBlockingToken = map.placements.some(
@@ -1479,16 +1483,22 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           if (defeatedPlacementIds.includes(spawnId)) continue;
           const pickIdx = Math.floor(Math.random() * candidates.length);
           const cell = candidates.splice(pickIdx, 1)[0];
-          const eid = pool[i % pool.length];
-          const tmpl = liveEnemiesCatalog.find((e) => e.id === eid);
+          const group = groups[i % groups.length];
+          const leadTmpl = liveEnemiesCatalog.find((e) => e.id === group[0]);
+          const ambushable = group.every(
+            (id) => liveEnemiesCatalog.find((e) => e.id === id)?.encounterBehavior !== 'direct_fight'
+          );
           const dirs: FacingDir[] = ['N', 'S', 'E', 'W'];
           nextLive.push({
             id: spawnId,
             x: cell.x,
             y: cell.y,
-            enemyIds: [eid],
-            label: tmpl?.name ?? 'Roaming Foe',
-            ambushable: tmpl?.encounterBehavior !== 'direct_fight',
+            enemyIds: group,
+            label:
+              group.length > 1
+                ? `${leadTmpl?.name ?? 'Patrol'} (+${group.length - 1})`
+                : leadTmpl?.name ?? 'Roaming Foe',
+            ambushable,
             roamMode: 'wander_chase',
             chasing: false,
             facing: dirs[Math.floor(Math.random() * dirs.length)],

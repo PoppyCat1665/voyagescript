@@ -2616,42 +2616,126 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                 <input type="number" min={2} max={15} style={{ width: 54, marginLeft: 4 }} value={zone.minPlayerDist ?? 5} onChange={(e) => updateZone({ minPlayerDist: Math.max(2, Number(e.target.value)) })} />
               </label>
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-              {poolIds.map((eid, idx) => {
-                const tmpl = enemies.find((e) => e.id === eid);
-                return (
-                  <span key={`${eid}-${idx}`} className="badge badge-crimson" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    {tmpl?.name ?? eid}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div>
+                <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#d8b4fe', marginBottom: 4 }}>
+                  Spawn Groups (Multi-Enemy Encounters — optional; overrides single pool)
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  {(zone.spawnGroups ?? []).map((grp, gIdx) => (
+                    <div
+                      key={gIdx}
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        gap: 5,
+                        padding: '4px 6px',
+                        borderRadius: 6,
+                        background: 'var(--surface-2)',
+                        border: '1px solid var(--border)',
+                      }}
+                    >
+                      <span style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>Group {gIdx + 1}:</span>
+                      {grp.map((eid, mIdx) => {
+                        const tmpl = enemies.find((e) => e.id === eid);
+                        return (
+                          <span key={`${eid}-${mIdx}`} className="badge badge-crimson" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            {tmpl?.name ?? eid}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextGrp = grp.filter((_, j) => j !== mIdx);
+                                const nextGroups = nextGrp.length > 0
+                                  ? (zone.spawnGroups ?? []).map((g, gi) => (gi === gIdx ? nextGrp : g))
+                                  : (zone.spawnGroups ?? []).filter((_, gi) => gi !== gIdx);
+                                updateZone({ spawnGroups: nextGroups.length > 0 ? nextGroups : undefined });
+                              }}
+                              style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: 0 }}
+                            >
+                              ×
+                            </button>
+                          </span>
+                        );
+                      })}
+                      {enemies.length > 0 && (
+                        <>
+                          <select id={`zone-grp-${zone.id}-${gIdx}`} defaultValue={enemies[0].id} style={{ maxWidth: 150, fontSize: '0.74rem' }}>
+                            {enemies.map((e) => (
+                              <option key={e.id} value={e.id}>{e.name}</option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => {
+                              const sel = document.getElementById(`zone-grp-${zone.id}-${gIdx}`) as HTMLSelectElement | null;
+                              const picked = sel?.value || enemies[0].id;
+                              updateZone({
+                                spawnGroups: (zone.spawnGroups ?? []).map((g, gi) =>
+                                  gi === gIdx ? [...g, picked] : g
+                                ),
+                              });
+                            }}
+                          >
+                            + Add Member
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  ))}
+                  {enemies.length > 0 && (
+                    <div>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => updateZone({ spawnGroups: [...(zone.spawnGroups ?? []), [enemies[0].id]] })}
+                      >
+                        + New Enemy Group
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                <span style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>Single-Enemy Pool:</span>
+                {poolIds.map((eid, idx) => {
+                  const tmpl = enemies.find((e) => e.id === eid);
+                  return (
+                    <span key={`${eid}-${idx}`} className="badge badge-crimson" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      {tmpl?.name ?? eid}
+                      <button
+                        type="button"
+                        onClick={() => updateZone({ enemyIds: poolIds.filter((_, i) => i !== idx) })}
+                        style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: 0 }}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  );
+                })}
+                {enemies.length > 0 && (
+                  <>
+                    <select id={`zone-en-${zone.id}`} defaultValue={enemies[0].id} style={{ maxWidth: 180 }}>
+                      {enemies.map((e) => (
+                        <option key={e.id} value={e.id}>{e.name}</option>
+                      ))}
+                    </select>
                     <button
                       type="button"
-                      onClick={() => updateZone({ enemyIds: poolIds.filter((_, i) => i !== idx) })}
-                      style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: 0 }}
+                      className="btn btn-sm"
+                      onClick={() => {
+                        const sel = document.getElementById(`zone-en-${zone.id}`) as HTMLSelectElement | null;
+                        const picked = sel?.value || enemies[0].id;
+                        updateZone({ enemyIds: [...poolIds, picked] });
+                      }}
                     >
-                      ×
+                      + Add to Pool
                     </button>
-                  </span>
-                );
-              })}
-              {enemies.length > 0 && (
-                <>
-                  <select id={`zone-en-${zone.id}`} defaultValue={enemies[0].id} style={{ maxWidth: 180 }}>
-                    {enemies.map((e) => (
-                      <option key={e.id} value={e.id}>{e.name}</option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => {
-                      const sel = document.getElementById(`zone-en-${zone.id}`) as HTMLSelectElement | null;
-                      const picked = sel?.value || enemies[0].id;
-                      updateZone({ enemyIds: [...poolIds, picked] });
-                    }}
-                  >
-                    + Add to Pool
-                  </button>
-                </>
-              )}
+                  </>
+                )}
+              </div>
             </div>
           </div>
         );

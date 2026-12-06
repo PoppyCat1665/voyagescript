@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev29';
+export const APP_VERSION = 'v2.10.0-dev30';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev30',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Grouped Enemy Spawn Zones (spawnGroups) & TCS Patrol Conversion',
+    highlights: [
+      'Spawn Zone Enemy Groups (`MapPlacement.spawnGroups`, `PlayAdventure.tsx`, `MapEditor.tsx`): Enemy Spawn Zones now support multi-enemy encounter groups (`spawnGroups?: string[][]`), custom terrain passability checks when picking spawn tiles, and a Spawn Groups editor in Studio.',
+      'TCS Portals 1–5: Converted all roaming dungeon patrols into `spawn_zone` placements with `spawnGroups` while keeping Minibosses and Main Bosses as stationary guardians.',
+    ],
+  },
   {
     version: 'v2.10.0-dev29',
     date: '2026-12-06',

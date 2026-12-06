@@ -433,39 +433,15 @@ function buildMap(): ScenarioMap {
   m.place(P.chest('p3_pl_ch3', 'ch_p3_security', 25, 5, 'Security Mezzanine Locker'));
   m.place(P.chest('p3_pl_ch4', 'ch_p3_boss', 40, 6, 'Anchor Store Vault'));
 
-  // Patrols (no battleBgmId override so Ambush / Danger tracks play!)
+  // Spawn Zone for roaming patrols (grouped encounters, no BGM override so Ambush / Danger tracks play!)
   m.place(
-    P.patrol('p3_pl_pat1', [EN_MANNEQUIN.id, EN_DRONE.id], 16, 23, 'Concourse Patrol', {
-      enemySkillSequences: [
-        seq('p3p1a', ['sk_p3_mann_swipe', 'sk_p3_mann_glare', 'sk_p3_mann_pose']),
-        seq('p3p1b', ['sk_p3_drone_taser', 'sk_p3_drone_laser', 'sk_p3_drone_siren']),
-      ],
-    })
-  );
-  m.place(
-    P.patrol('p3_pl_pat2', [EN_MANNEQUIN.id, EN_MANNEQUIN.id], 17, 13, 'Mannequin Pair', {
-      enemySkillSequences: [
-        seq('p3p2a', ['sk_p3_mann_swipe', 'sk_p3_mann_glare', 'sk_p3_mann_pose']),
-        seq('p3p2b', ['sk_p3_mann_glare', 'sk_p3_mann_swipe', 'sk_p3_mann_pose']),
-      ],
-    })
-  );
-  m.place(
-    P.patrol('p3_pl_pat3', [EN_DRONE.id, EN_DRONE.id, EN_DRONE.id], 29, 22, 'Security Drone Swarm', {
-      enemySkillSequences: [
-        seq('p3p3a', ['sk_p3_drone_taser', 'sk_p3_drone_laser', 'sk_p3_drone_siren']),
-        seq('p3p3b', ['sk_p3_drone_laser', 'sk_p3_drone_siren', 'sk_p3_drone_taser']),
-        seq('p3p3c', ['sk_p3_drone_siren', 'sk_p3_drone_taser', 'sk_p3_drone_laser']),
-      ],
-    })
-  );
-  m.place(
-    P.patrol('p3_pl_pat4', [EN_MANNEQUIN.id, EN_DRONE.id], 29, 13, 'Mezzanine Guard', {
-      enemySkillSequences: [
-        seq('p3p4a', ['sk_p3_mann_glare', 'sk_p3_mann_swipe', 'sk_p3_mann_pose']),
-        seq('p3p4b', ['sk_p3_drone_laser', 'sk_p3_drone_taser', 'sk_p3_drone_siren']),
-      ],
-    })
+    P.spawnZone(
+      "p3_zone_patrol",
+      [[EN_MANNEQUIN.id, EN_DRONE.id], [EN_MANNEQUIN.id, EN_MANNEQUIN.id], [EN_DRONE.id, EN_DRONE.id, EN_DRONE.id], [EN_MANNEQUIN.id, EN_DRONE.id]],
+      20,
+      18,
+      { count: 4, radius: 10, minPlayerDist: 4, label: "Galleria Patrol Zone" }
+    )
   );
 
   // Miniboss + Door + Pre-Boss Savepoint + Main Boss

@@ -493,38 +493,15 @@ function buildMap(): ScenarioMap {
   m.place(P.chest('p5_pl_ch3', 'ch_p5_supply', 25, 5, 'Sanctum Field Pack'));
   m.place(P.chest('p5_pl_ch4', 'ch_p5_boss', 40, 5, 'Sovereign Containment Vault'));
 
-  // Patrols (4 patrols, no battleBgmId override)
+  // Spawn Zone for roaming patrols (grouped encounters, no BGM override so Ambush / Danger tracks play!)
   m.place(
-    P.patrol('p5_pl_pat1', [EN_REVENANT.id, EN_HOUND.id], 16, 23, 'Outer Graveyard Patrol', {
-      enemySkillSequences: [
-        seq('p5p1a', ['sk_p5_rev_cleave', 'sk_p5_rev_chill', 'sk_p5_rev_ember', 'sk_p5_rev_guard']),
-        seq('p5p1b', ['sk_p5_hound_bite', 'sk_p5_hound_howl', 'sk_p5_hound_maul', 'sk_p5_hound_ash']),
-      ],
-    })
-  );
-  m.place(
-    P.patrol('p5_pl_pat2', [EN_HOUND.id, EN_HOUND.id], 18, 12, 'Ossuary Hound Pack', {
-      enemySkillSequences: [
-        seq('p5p2a', ['sk_p5_hound_bite', 'sk_p5_hound_maul', 'sk_p5_hound_howl', 'sk_p5_hound_ash']),
-        seq('p5p2b', ['sk_p5_hound_howl', 'sk_p5_hound_bite', 'sk_p5_hound_ash', 'sk_p5_hound_maul']),
-      ],
-    })
-  );
-  m.place(
-    P.patrol('p5_pl_pat3', [EN_REVENANT.id, EN_REVENANT.id], 29, 22, 'Mausoleum Guard', {
-      enemySkillSequences: [
-        seq('p5p3a', ['sk_p5_rev_cleave', 'sk_p5_rev_ember', 'sk_p5_rev_chill', 'sk_p5_rev_guard']),
-        seq('p5p3b', ['sk_p5_rev_chill', 'sk_p5_rev_cleave', 'sk_p5_rev_guard', 'sk_p5_rev_ember']),
-      ],
-    })
-  );
-  m.place(
-    P.patrol('p5_pl_pat4', [EN_REVENANT.id, EN_HOUND.id], 26, 13, 'Vestibule Sentinels', {
-      enemySkillSequences: [
-        seq('p5p4a', ['sk_p5_rev_ember', 'sk_p5_rev_cleave', 'sk_p5_rev_guard', 'sk_p5_rev_chill']),
-        seq('p5p4b', ['sk_p5_hound_maul', 'sk_p5_hound_bite', 'sk_p5_hound_ash', 'sk_p5_hound_howl']),
-      ],
-    })
+    P.spawnZone(
+      "p5_zone_patrol",
+      [[EN_REVENANT.id, EN_HOUND.id], [EN_HOUND.id, EN_HOUND.id], [EN_REVENANT.id, EN_REVENANT.id], [EN_REVENANT.id, EN_HOUND.id]],
+      20,
+      18,
+      { count: 4, radius: 10, minPlayerDist: 4, label: "Graveyard Patrol Zone" }
+    )
   );
 
   // Miniboss + Door + Pre-Boss Savepoint + Final Main Boss

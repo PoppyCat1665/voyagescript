@@ -366,27 +366,15 @@ function buildMap(): ScenarioMap {
   m.place(P.chest('p1_pl_ch3', 'ch_p1_supply', 25, 6, 'Pre-Vault Supply Crate'));
   m.place(P.chest('p1_pl_ch4', 'ch_p1_boss', 40, 6, 'Boiler Containment Cache'));
 
-  // Patrols (no battleBgmId override so Ambush / Danger tracks play!)
+  // Spawn Zone for roaming patrols (grouped encounters, no BGM override so Ambush / Danger tracks play!)
   m.place(
-    P.patrol('p1_pl_pat1', [EN_SLIME.id], 15, 24, 'Sump Ooze', {
-      enemySkillSequences: [seq('p1p1', ['sk_p1_ooze_slap', 'sk_p1_ooze_slap', 'sk_p1_ooze_coat'])],
-    })
-  );
-  m.place(
-    P.patrol('p1_pl_pat2', [EN_PIPE_MITE.id, EN_PIPE_MITE.id], 17, 13, 'Copper Mite Pair', {
-      enemySkillSequences: [
-        seq('p1p2a', ['sk_p1_mite_bite', 'sk_p1_mite_screech']),
-        seq('p1p2b', ['sk_p1_mite_screech', 'sk_p1_mite_bite']),
-      ],
-    })
-  );
-  m.place(
-    P.patrol('p1_pl_pat3', [EN_SLIME.id, EN_PIPE_MITE.id], 29, 22, 'Sump Patrol', {
-      enemySkillSequences: [
-        seq('p1p3a', ['sk_p1_ooze_slap', 'sk_p1_ooze_coat']),
-        seq('p1p3b', ['sk_p1_mite_bite', 'sk_p1_mite_screech']),
-      ],
-    })
+    P.spawnZone(
+      "p1_zone_patrol",
+      [[EN_SLIME.id], [EN_PIPE_MITE.id, EN_PIPE_MITE.id], [EN_SLIME.id, EN_PIPE_MITE.id]],
+      19,
+      18,
+      { count: 3, radius: 10, minPlayerDist: 4, label: "Basement Patrol Zone" }
+    )
   );
 
   // Miniboss + Door + Pre-Boss Savepoint + Main Boss

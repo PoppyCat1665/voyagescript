@@ -418,6 +418,29 @@ export const P = {
       ...opts,
     };
   },
+  /** Roaming spawn zone supporting multi-enemy spawnGroups. */
+  spawnZone(
+    id: string,
+    groups: string[][],
+    x: number,
+    y: number,
+    opts: { count?: number; radius?: number; minPlayerDist?: number; label?: string } = {}
+  ): MapPlacement {
+    const first = groups[0]?.[0] ?? '';
+    return {
+      id,
+      kind: 'spawn_zone',
+      refId: first,
+      enemyIds: Array.from(new Set(groups.flat())),
+      spawnGroups: groups,
+      spawnCount: opts.count ?? groups.length,
+      spawnRadius: opts.radius ?? 5,
+      minPlayerDist: opts.minPlayerDist ?? 3,
+      x,
+      y,
+      label: opts.label ?? 'Enemy Spawn Zone',
+    };
+  },
   /** Stationary guardian (miniboss / boss). Direct fight, no ambush. */
   guardian(
     id: string,
