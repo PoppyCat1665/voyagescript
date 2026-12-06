@@ -465,6 +465,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   const playerFacingRef = useRef(playerFacing);
   const keysHeldRef = useRef<Record<string, boolean>>({});
   const joystickVecRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const activeJoystickPointerIdRef = useRef<number | null>(null);
   const [joystickKnob, setJoystickKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const lastTrapTileRef = useRef<string | null>(null);
   const lastTerrainTouchRef = useRef<{ key: string; at: number } | null>(null);
@@ -5040,6 +5041,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             <>
               <div
                 onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  activeJoystickPointerIdRef.current = e.pointerId;
                   e.currentTarget.setPointerCapture(e.pointerId);
                   const rect = e.currentTarget.getBoundingClientRect();
                   const cx = rect.left + rect.width / 2;
@@ -5056,7 +5060,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 }}
                 onPointerMove={(e) => {
                   if (e.buttons === 0 && e.pointerType === 'mouse') return;
-                  if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+                  if (activeJoystickPointerIdRef.current !== e.pointerId) return;
                   const rect = e.currentTarget.getBoundingClientRect();
                   const cx = rect.left + rect.width / 2;
                   const cy = rect.top + rect.height / 2;
@@ -5070,11 +5074,15 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   joystickVecRef.current = { x: kx / maxR, y: ky / maxR };
                   setJoystickKnob({ x: kx, y: ky });
                 }}
-                onPointerUp={() => {
+                onPointerUp={(e) => {
+                  if (activeJoystickPointerIdRef.current !== null && activeJoystickPointerIdRef.current !== e.pointerId) return;
+                  activeJoystickPointerIdRef.current = null;
                   joystickVecRef.current = { x: 0, y: 0 };
                   setJoystickKnob({ x: 0, y: 0 });
                 }}
-                onPointerCancel={() => {
+                onPointerCancel={(e) => {
+                  if (activeJoystickPointerIdRef.current !== null && activeJoystickPointerIdRef.current !== e.pointerId) return;
+                  activeJoystickPointerIdRef.current = null;
                   joystickVecRef.current = { x: 0, y: 0 };
                   setJoystickKnob({ x: 0, y: 0 });
                 }}
@@ -5094,6 +5102,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   alignItems: 'center',
                   justifyContent: 'center',
                   touchAction: 'none',
+                  userSelect: 'none',
                 }}
               >
                 <div
@@ -5112,14 +5121,24 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
               <button
                 type="button"
-                onClick={() => swingSword()}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  swingSword();
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    swingSword();
+                  }
+                }}
                 style={{
                   position: 'absolute',
-                  bottom: 32,
-                  right: 118,
+                  bottom: isCompactMobile ? 16 : 32,
+                  right: isCompactMobile ? 88 : 118,
                   zIndex: 25,
-                  width: 72,
-                  height: 72,
+                  width: isCompactMobile ? 60 : 72,
+                  height: isCompactMobile ? 60 : 72,
                   borderRadius: '50%',
                   background: 'radial-gradient(circle, #ef4444, #991b1b)',
                   border: '2px solid #fecaca',
@@ -5130,22 +5149,31 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: 2,
-                  fontSize: '0.66rem',
+                  fontSize: isCompactMobile ? '0.6rem' : '0.66rem',
                   fontWeight: 800,
                   cursor: 'pointer',
-                  touchAction: 'manipulation',
+                  touchAction: 'none',
+                  userSelect: 'none',
                 }}
                 title="Swing Sword (Space)"
               >
-                <Swords size={20} />
+                <Swords size={isCompactMobile ? 17 : 20} />
                 <span>Sword</span>
               </button>
 
               <button
                 type="button"
                 disabled={!nearbyInteractable}
-                onClick={() => {
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
                   if (nearbyInteractable) interactWith(nearbyInteractable.placement);
+                }}
+                onKeyDown={(e) => {
+                  if ((e.key === 'Enter' || e.key === ' ') && nearbyInteractable) {
+                    e.preventDefault();
+                    interactWith(nearbyInteractable.placement);
+                  }
                 }}
                 style={{
                   position: 'absolute',
@@ -5171,7 +5199,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   fontSize: isCompactMobile ? '0.62rem' : '0.68rem',
                   fontWeight: 800,
                   cursor: nearbyInteractable ? 'pointer' : 'default',
-                  touchAction: 'manipulation',
+                  touchAction: 'none',
+                  userSelect: 'none',
                 }}
               >
                 <Hand size={isCompactMobile ? 18 : 22} />
@@ -5206,14 +5235,39 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           }}
         >
           {/* Top-center Battle Banner */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 10, flexShrink: 0, gap: 6 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 10, flexShrink: 0, gap: 6, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flexWrap: 'wrap' }}>
               <span
                 className="badge badge-crimson"
                 style={{ fontSize: isCompactMobile ? '0.72rem' : '0.82rem', padding: isCompactMobile ? '3px 8px' : '5px 10px' }}
               >
                 <Swords size={isCompactMobile ? 11 : 13} /> {activeActor?.name}'s Turn
               </span>
+              {combatEntryTag && (
+                <span
+                  style={{
+                    transform: 'skewX(-12deg)',
+                    padding: isCompactMobile ? '2px 10px' : '4px 18px',
+                    background:
+                      combatEntryTag === 'ambush'
+                        ? 'linear-gradient(135deg, rgba(6,78,59,0.96), rgba(16,185,129,0.92))'
+                        : 'linear-gradient(135deg, rgba(127,29,29,0.96), rgba(220,38,38,0.92))',
+                    border: combatEntryTag === 'ambush' ? '2px solid #fde047' : '2px solid #fca5a5',
+                    boxShadow:
+                      combatEntryTag === 'ambush'
+                        ? '0 0 16px rgba(250,204,21,0.45), 0 4px 12px rgba(0,0,0,0.65)'
+                        : '0 0 16px rgba(239,68,68,0.5), 0 4px 12px rgba(0,0,0,0.65)',
+                    color: combatEntryTag === 'ambush' ? '#fef08a' : '#fff',
+                    fontSize: isCompactMobile ? '0.78rem' : '1.05rem',
+                    fontWeight: 900,
+                    letterSpacing: '0.1em',
+                    textShadow: '0 2px 6px rgba(0,0,0,0.85)',
+                    userSelect: 'none',
+                  }}
+                >
+                  {combatEntryTag === 'ambush' ? 'AMBUSH!!' : 'DANGER!!'}
+                </span>
+              )}
               {banner && (
                 <span
                   style={{
@@ -5222,6 +5276,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     background: 'rgba(0,0,0,0.45)',
                     padding: isCompactMobile ? '2px 7px' : '4px 10px',
                     borderRadius: 6,
+                    maxWidth: isCompactMobile ? '46vw' : undefined,
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
                     whiteSpace: 'nowrap',
@@ -5247,37 +5302,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               )}
             </div>
           </div>
-
-          {combatEntryTag && (
-            <div
-              style={{
-                position: 'absolute',
-                top: 14,
-                left: '50%',
-                transform: 'translateX(-50%) skewX(-12deg)',
-                zIndex: 12,
-                pointerEvents: 'none',
-                padding: '5px 22px',
-                background:
-                  combatEntryTag === 'ambush'
-                    ? 'linear-gradient(135deg, rgba(6,78,59,0.96), rgba(16,185,129,0.92))'
-                    : 'linear-gradient(135deg, rgba(127,29,29,0.96), rgba(220,38,38,0.92))',
-                border: combatEntryTag === 'ambush' ? '2px solid #fde047' : '2px solid #fca5a5',
-                boxShadow:
-                  combatEntryTag === 'ambush'
-                    ? '0 0 22px rgba(250,204,21,0.55), 0 6px 18px rgba(0,0,0,0.7)'
-                    : '0 0 22px rgba(239,68,68,0.6), 0 6px 18px rgba(0,0,0,0.7)',
-                color: combatEntryTag === 'ambush' ? '#fef08a' : '#fff',
-                fontSize: '1.15rem',
-                fontWeight: 900,
-                letterSpacing: '0.1em',
-                textShadow: '0 2px 8px rgba(0,0,0,0.85)',
-                userSelect: 'none',
-              }}
-            >
-              {combatEntryTag === 'ambush' ? 'AMBUSH!!' : 'DANGER!!'}
-            </div>
-          )}
 
           {/* Center Arena: Left Party Tokens vs Right Enemy Tokens */}
           <div

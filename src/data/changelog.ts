@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev2';
+export const APP_VERSION = 'v2.10.0-dev3';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev3',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Mobile Layout Polish, Multi-Touch Joystick/Action Fix & Top Bar Cleanup',
+    highlights: [
+      'Multi-Touch Controls: Tracked active joystick pointer ID and triggered Sword & Interact on pointerdown so mobile players can move and swing/interact simultaneously.',
+      'Combat & Mobile Layout: Moved AMBUSH!!/DANGER!! inline in the combat top bar to prevent overlap, scaled Sword button for compact screens, and updated File Manager & P2P Co-op bar layouts so mobile screens fit cleanly without zooming out.',
+      'Top Bar Cleanup: Removed the redundant Host Multiplayer button from the top P2P Co-op bar (keeping per-scenario Host Multiplayer buttons on each card).',
+    ],
+  },
   {
     version: 'v2.10.0-dev2',
     date: '2026-12-05',

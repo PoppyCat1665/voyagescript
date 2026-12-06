@@ -58,7 +58,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
   const vspRef = useRef<HTMLInputElement>(null);
 
   return (
-    <div style={{ maxWidth: 1080, margin: '0 auto', padding: '18px 14px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <div style={{ maxWidth: 1080, margin: '0 auto', padding: '14px 12px', display: 'flex', flexDirection: 'column', gap: 14, width: '100%', boxSizing: 'border-box' }}>
       {/* Hero Banner */}
       <div
         className="card"
@@ -69,12 +69,12 @@ export const FileManager: React.FC<FileManagerProps> = ({
           flexWrap: 'wrap',
           justifyContent: 'space-between',
           alignItems: 'center',
-          gap: 16,
-          padding: 18,
+          gap: 14,
+          padding: 14,
           overflow: 'hidden',
         }}
       >
-        <div style={{ minWidth: 0, flex: '1 1 320px' }}>
+        <div style={{ minWidth: 0, flex: '1 1 240px' }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 8 }}>
             <span className="badge badge-gold">VoyageScript</span>
             <span className="badge badge-purple">Scenario File Manager</span>
@@ -96,13 +96,21 @@ export const FileManager: React.FC<FileManagerProps> = ({
               </a>
             )}
           </div>
-          <h1 style={{ margin: '0 0 6px 0', fontSize: 'clamp(1.25rem, 4vw, 1.55rem)' }}>Your VoyageScript Scenarios</h1>
-          <div style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
+          <h1 style={{ margin: '0 0 6px 0', fontSize: 'clamp(1.2rem, 4vw, 1.55rem)' }}>Your VoyageScript Scenarios</h1>
+          <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
             Create a blank scenario template, import a <code>.vss</code> / <code>.json</code> scenario or folder, edit in Studio, or resume a <code>.vsp</code> save.
           </div>
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(144px, 1fr))',
+            gap: 8,
+            flex: '1 1 280px',
+            width: '100%',
+          }}
+        >
           <input
             ref={zipRef}
             type="file"
@@ -141,20 +149,20 @@ export const FileManager: React.FC<FileManagerProps> = ({
             />
           )}
 
-          <button type="button" className="btn btn-primary" onClick={onCreateBlank}>
-            <FilePlus2 size={15} /> New Blank Template
+          <button type="button" className="btn btn-primary" style={{ justifyContent: 'center' }} onClick={onCreateBlank}>
+            <FilePlus2 size={15} /> New Blank
           </button>
-          <button type="button" className="btn" onClick={onCreateFromStarter}>
-            <CopyPlus size={15} /> New from Starter
+          <button type="button" className="btn" style={{ justifyContent: 'center' }} onClick={onCreateFromStarter}>
+            <CopyPlus size={15} /> From Starter
           </button>
-          <button type="button" className="btn" onClick={() => folderRef.current?.click()}>
+          <button type="button" className="btn" style={{ justifyContent: 'center' }} onClick={() => folderRef.current?.click()}>
             <FolderOpen size={15} /> Import Folder
           </button>
-          <button type="button" className="btn" onClick={() => zipRef.current?.click()}>
-            <Upload size={15} /> Import .vss / .json
+          <button type="button" className="btn" style={{ justifyContent: 'center' }} onClick={() => zipRef.current?.click()}>
+            <Upload size={15} /> Import .vss/.json
           </button>
           {onImportVsp && (
-            <button type="button" className="btn" onClick={() => vspRef.current?.click()} title="Resume from a .vsp VoyageScript Save file">
+            <button type="button" className="btn" style={{ justifyContent: 'center' }} onClick={() => vspRef.current?.click()} title="Resume from a .vsp VoyageScript Save file">
               <Upload size={15} color="var(--emerald)" /> Load Save (.vsp)
             </button>
           )}
@@ -168,7 +176,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
             <h2 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--gold)' }}>Official Scenarios</h2>
             <span className="badge badge-gold">{officialScenarios.length}</span>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 270px), 1fr))', gap: 12 }}>
             {officialScenarios.map((scn) => {
               const areaCount = scn.maps?.length ?? (scn.map ? 1 : 0);
               const isActive = scn.meta.id === activeScenarioId;
@@ -260,7 +268,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
                 </div>
               </div>
             ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))', gap: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 270px), 1fr))', gap: 12 }}>
                 {customScenarios.map((scn) => {
                   const areaCount = scn.maps?.length ?? (scn.map ? 1 : 0);
                   const isActive = scn.meta.id === activeScenarioId;

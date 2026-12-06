@@ -509,37 +509,28 @@ export function App() {
       <div style={{ minHeight: '100vh', background: 'var(--bg)' }}>
         <div
           style={{
-            maxWidth: 1200,
+            maxWidth: 1080,
             margin: '0 auto',
-            padding: '12px 24px 0',
+            padding: '10px 12px 0',
             display: 'flex',
             flexWrap: 'wrap',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: 10,
+            gap: 8,
+            boxSizing: 'border-box',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span className="badge badge-purple">
-              <Wifi size={12} /> P2P Co-op
-            </span>
-            <button
-              type="button"
-              className="btn btn-sm btn-primary"
-              onClick={() => handleHostMultiplayer(scenario)}
-              title={`Host "${scenario.meta.name}" as a P2P Multiplayer Room`}
-            >
-              <Users size={14} /> Host Multiplayer ({scenario.meta.name})
-            </button>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <span className="badge badge-purple">
+            <Wifi size={12} /> P2P Co-op
+          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: '1 1 260px', justifyContent: 'flex-end' }}>
             <input
               type="text"
               className="input"
               placeholder="Room Code (e.g. ABC123)"
               value={joinRoomInput}
               onChange={(e) => setJoinRoomInput(e.target.value.toUpperCase())}
-              style={{ width: 170, padding: '5px 10px', fontSize: '0.82rem' }}
+              style={{ flex: '1 1 130px', minWidth: 110, maxWidth: 170, padding: '5px 10px', fontSize: '0.82rem' }}
             />
             <input
               type="text"
@@ -547,7 +538,7 @@ export function App() {
               placeholder="Your Name"
               value={joinNameInput}
               onChange={(e) => setJoinNameInput(e.target.value)}
-              style={{ width: 120, padding: '5px 10px', fontSize: '0.82rem' }}
+              style={{ flex: '1 1 100px', minWidth: 90, maxWidth: 130, padding: '5px 10px', fontSize: '0.82rem' }}
             />
             <button
               type="button"

@@ -45,6 +45,10 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v2.10.0-dev3 (2026-12-06)
+- **Multi-Touch Controls**: Tracked active joystick pointer ID and triggered **Sword** & **Interact** on `pointerdown` so you can move and swing/interact simultaneously on mobile.
+- **Mobile Layout & Top Bar Cleanup**: Moved `AMBUSH!!`/`DANGER!!` inline in the combat top bar, redesigned the Scenario File Manager hero/action grid and scenario cards (`minmax(min(100%, 270px), 1fr)`) so mobile doesn't zoom out, and removed the redundant **Host Multiplayer** button from the top P2P Co-op bar.
+
 ### v2.10.0-dev2 (2026-12-05)
 - **Lobby Skill Inspector**: Clicking the `N skills` badge on any hero card in the Multiplayer Lobby expands a list of that hero's skills, costs, targets, and descriptions.
 - **Per-Scenario Host Multiplayer**: Added a **Host Multiplayer** button right next to **Start** on every scenario card.
