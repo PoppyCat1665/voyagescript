@@ -64,6 +64,11 @@ import { summarizeOutcomeRange } from '../engine/scriptCodec';
 import { randomInt, rollDice, tossCoin } from '../engine/dice';
 import { evaluateFormula } from '../engine/formula';
 import { openChest } from '../engine/loot';
+import {
+  applyHeroLevelUpMilestones,
+  replaceHeroSkillAtSlot,
+  type PendingSkillChoice,
+} from '../engine/levelUpEngine';
 import { audioEngine } from '../engine/audioEngine';
 import { exportSaveVsp, importSaveVsp } from '../engine/scenarioIO';
 import { PARTICLE_PRESETS, ParticleSystem } from '../engine/particleEngine';
@@ -365,9 +370,16 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
       xpNeeded: number;
       hpGain: number;
       atkGain: number;
+      spGain?: number;
+      manaGain?: number;
+      acGain?: number;
+      learnedSkills?: Array<{ name: string; description: string }>;
+      upgradedSkills?: Array<{ oldName: string; newName: string; description: string }>;
+      notes?: string[];
       survived: boolean;
     }>;
   } | null>(null);
+  const [pendingSkillChoices, setPendingSkillChoices] = useState<PendingSkillChoice[]>([]);
   const [exitFade, setExitFade] = useState<number | null>(null);
   const [showTouchControls, setShowTouchControls] = useState(() =>
     typeof window !== 'undefined' &&
@@ -1053,6 +1065,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       const hpFormula = scenario.rules?.hpPerLevelFormula ?? '8';
       const dmgFormula = scenario.rules?.dmgPerLevelFormula ?? 'level * 2';
       const levelUpMsgs: string[] = [];
+      const collectedPendingSkillChoices: PendingSkillChoice[] = [];
       const heroSummaries: Array<{
         instanceId: string;
         name: string;
@@ -1062,6 +1075,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         xpNeeded: number;
         hpGain: number;
         atkGain: number;
+        spGain?: number;
+        manaGain?: number;
+        acGain?: number;
+        learnedSkills?: Array<{ name: string; description: string }>;
+        upgradedSkills?: Array<{ oldName: string; newName: string; description: string }>;
+        notes?: string[];
         survived: boolean;
       }> = [];
 
@@ -1083,25 +1102,66 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           });
           return { ...unit, encounterId: null };
         }
+        let workingUnit: CombatantState = { ...unit };
+        const charDef = scenario.characters.find((c) => c.id === unit.sourceId);
         let lvl = prevLevel;
         let xp = (unit.xp ?? 0) + totalXp;
-        let maxHp = unit.maxHp;
-        let curHp = unit.currentHp;
         let totalHpGain = 0;
+        let totalSpGain = 0;
+        let totalManaGain = 0;
+        let totalAcGain = 0;
+        const learnedSkills: Array<{ name: string; description: string }> = [];
+        const upgradedSkills: Array<{ oldName: string; newName: string; description: string }> = [];
+        const notes: string[] = [];
         const weaponAtk = equippedGear[unit.sourceId]?.weapon?.atkBonus ?? 0;
-        const prevAtk = unit.atkBonus ?? evalLevelFormula(dmgFormula, prevLevel, prevLevel * 2) + weaponAtk;
+        const prevAtk =
+          unit.atkBonus ??
+          evalLevelFormula(dmgFormula, prevLevel, prevLevel * 2) + weaponAtk + (unit.bonusAtkOffset ?? 0);
         let needed = Math.max(1, evalLevelFormula(xpFormula, lvl, lvl * 100));
         while (xp >= needed) {
           xp -= needed;
           lvl += 1;
           const hpGain = evalLevelFormula(hpFormula, lvl, 8);
-          maxHp += hpGain;
-          curHp += hpGain;
+          workingUnit = {
+            ...workingUnit,
+            level: lvl,
+            maxHp: workingUnit.maxHp + hpGain,
+            currentHp: workingUnit.currentHp + hpGain,
+          };
           totalHpGain += hpGain;
-          levelUpMsgs.push(`${unit.name} reached Lv.${lvl}! (+${hpGain} Max HP)`);
+
+          const { unit: rewardedUnit, summary } = applyHeroLevelUpMilestones(workingUnit, charDef, lvl);
+          workingUnit = rewardedUnit;
+          totalHpGain += summary.bonusHp;
+          totalSpGain += summary.bonusSp;
+          totalManaGain += summary.bonusMana;
+          totalAcGain += summary.bonusAc;
+          for (const sk of summary.learnedSkills) {
+            learnedSkills.push({ name: sk.name, description: sk.description });
+          }
+          for (const up of summary.upgradedSkills) {
+            upgradedSkills.push({
+              oldName: up.oldName,
+              newName: up.newSkill.name,
+              description: up.newSkill.description,
+            });
+          }
+          notes.push(...summary.notes);
+          collectedPendingSkillChoices.push(...summary.pendingSkillChoices);
+
+          const rewardParts = [`+${hpGain + summary.bonusHp} Max HP`];
+          if (summary.bonusSp > 0) rewardParts.push(`+${summary.bonusSp} SP`);
+          if (summary.bonusMana > 0) rewardParts.push(`+${summary.bonusMana} Mana`);
+          if (summary.bonusAc !== 0) rewardParts.push(`+${summary.bonusAc} AC`);
+          if (summary.bonusAtk !== 0) rewardParts.push(`+${summary.bonusAtk} ATK`);
+          for (const sk of summary.learnedSkills) rewardParts.push(`Learned ${sk.name}`);
+          for (const up of summary.upgradedSkills) rewardParts.push(`Upgraded ${up.oldName} → ${up.newSkill.name}`);
+          levelUpMsgs.push(`${unit.name} reached Lv.${lvl}! (${rewardParts.join(', ')})`);
+
           needed = Math.max(1, evalLevelFormula(xpFormula, lvl, lvl * 100));
         }
-        const atkBonus = evalLevelFormula(dmgFormula, lvl, lvl * 2) + weaponAtk;
+        const atkBonus =
+          evalLevelFormula(dmgFormula, lvl, lvl * 2) + weaponAtk + (workingUnit.bonusAtkOffset ?? 0);
         heroSummaries.push({
           instanceId: unit.instanceId,
           name: unit.name,
@@ -1111,10 +1171,20 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           xpNeeded: needed,
           hpGain: totalHpGain,
           atkGain: Math.max(0, atkBonus - prevAtk),
+          spGain: totalSpGain,
+          manaGain: totalManaGain,
+          acGain: totalAcGain,
+          learnedSkills,
+          upgradedSkills,
+          notes,
           survived: true,
         });
-        return { ...unit, level: lvl, xp, maxHp, currentHp: curHp, atkBonus, encounterId: null };
+        return { ...workingUnit, level: lvl, xp, atkBonus, encounterId: null };
       });
+
+      if (collectedPendingSkillChoices.length > 0) {
+        setPendingSkillChoices((prev) => [...prev, ...collectedPendingSkillChoices]);
+      }
 
       if (curCombatants.some((c) => c.instanceId === localHeroId)) {
         setVictoryResult({
@@ -2198,7 +2268,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         if (c.sourceId !== targetHero.sourceId) return c;
         const lvl = c.level ?? 1;
         const baseAtk = evalLevelFormula(dmgFormula, lvl, lvl * 2);
-        const newAtk = baseAtk + (nextGear.weapon?.atkBonus ?? 0);
+        const newAtk = baseAtk + (nextGear.weapon?.atkBonus ?? 0) + (c.bonusAtkOffset ?? 0);
         const acDiff = (nextGear.armor?.acBonus ?? 0) - (prevInSlot?.acBonus ?? 0);
         return { ...c, atkBonus: newAtk, ac: c.ac + acDiff };
       });
@@ -7427,8 +7497,97 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                             {h.atkGain > 0 && (
                               <span style={{ color: '#fb923c', fontWeight: 700 }}>+{h.atkGain} ATK</span>
                             )}
+                            {(h.spGain ?? 0) > 0 && (
+                              <span style={{ color: '#fde047', fontWeight: 700 }}>+{h.spGain} SP</span>
+                            )}
+                            {(h.manaGain ?? 0) > 0 && (
+                              <span style={{ color: '#38bdf8', fontWeight: 700 }}>+{h.manaGain} Mana</span>
+                            )}
+                            {(h.acGain ?? 0) !== 0 && (
+                              <span style={{ color: '#c084fc', fontWeight: 700 }}>+{h.acGain} AC</span>
+                            )}
                           </div>
                         </div>
+                        {/* Persona-style Level-Up Skill & Milestone Rewards */}
+                        {((h.learnedSkills?.length ?? 0) > 0 || (h.upgradedSkills?.length ?? 0) > 0 || (h.notes?.length ?? 0) > 0) && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 2 }}>
+                            {h.learnedSkills?.map((sk, si) => (
+                              <div
+                                key={`learn-${si}`}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 6,
+                                  flexWrap: 'wrap',
+                                  padding: '4px 8px',
+                                  borderRadius: 6,
+                                  background: 'rgba(34, 211, 238, 0.12)',
+                                  border: '1px solid rgba(34, 211, 238, 0.45)',
+                                  fontSize: isCompactMobile ? '0.72rem' : '0.8rem',
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    background: '#22d3ee',
+                                    color: '#082f49',
+                                    fontWeight: 900,
+                                    fontSize: '0.64rem',
+                                    padding: '1px 5px',
+                                    borderRadius: 4,
+                                    transform: 'skewX(-8deg)',
+                                  }}
+                                >
+                                  NEW SKILL!
+                                </span>
+                                <strong style={{ color: '#67e8f9' }}>{sk.name}</strong>
+                                {sk.description && (
+                                  <span style={{ color: '#cbd5e1', fontSize: '0.72rem' }}>— {sk.description}</span>
+                                )}
+                              </div>
+                            ))}
+                            {h.upgradedSkills?.map((up, ui) => (
+                              <div
+                                key={`upg-${ui}`}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 6,
+                                  flexWrap: 'wrap',
+                                  padding: '4px 8px',
+                                  borderRadius: 6,
+                                  background: 'rgba(250, 204, 21, 0.12)',
+                                  border: '1px solid rgba(250, 204, 21, 0.45)',
+                                  fontSize: isCompactMobile ? '0.72rem' : '0.8rem',
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    background: '#facc15',
+                                    color: '#111827',
+                                    fontWeight: 900,
+                                    fontSize: '0.64rem',
+                                    padding: '1px 5px',
+                                    borderRadius: 4,
+                                    transform: 'skewX(-8deg)',
+                                  }}
+                                >
+                                  UPGRADED!
+                                </span>
+                                <span style={{ color: '#94a3b8', textDecoration: 'line-through' }}>{up.oldName}</span>
+                                <span style={{ color: '#fde047' }}>→</span>
+                                <strong style={{ color: '#fef08a' }}>{up.newName}</strong>
+                                {up.description && (
+                                  <span style={{ color: '#cbd5e1', fontSize: '0.72rem' }}>— {up.description}</span>
+                                )}
+                              </div>
+                            ))}
+                            {h.notes?.map((n, ni) => (
+                              <div key={`note-${ni}`} style={{ fontSize: '0.72rem', color: '#fde047', fontStyle: 'italic' }}>
+                                ★ {n}
+                              </div>
+                            ))}
+                          </div>
+                        )}
                         {/* XP Bar */}
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <div
@@ -7571,6 +7730,97 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           setAiErrorMsg(null);
         }}
       />
+
+      {/* Persona-style Skill Slots Full Replacement Modal */}
+      {!victoryResult && pendingSkillChoices.length > 0 && (() => {
+        const choice = pendingSkillChoices[0];
+        const targetHero = heroes.find((h) => h.instanceId === choice.heroInstanceId);
+        if (!targetHero) return null;
+        return (
+          <div
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 1300,
+              background: 'rgba(6, 8, 16, 0.84)',
+              backdropFilter: 'blur(5px)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 14,
+            }}
+          >
+            <div
+              className="card"
+              style={{
+                width: 'min(520px, 100%)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+                border: '2px solid rgba(250, 204, 21, 0.55)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <h3 style={{ margin: 0, color: '#fde047', fontSize: '1rem' }}>
+                  {choice.heroName} (Lv.{choice.level}) — Skill Slots Full ({choice.maxSkillSlots})
+                </h3>
+              </div>
+              <div
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  background: 'rgba(34, 211, 238, 0.1)',
+                  border: '1px solid rgba(34, 211, 238, 0.4)',
+                }}
+              >
+                <div style={{ fontSize: '0.72rem', color: '#67e8f9', fontWeight: 800 }}>NEW SKILL TO LEARN</div>
+                <div style={{ fontWeight: 800, fontSize: '0.92rem', color: '#f8fafc' }}>{choice.newSkill.name}</div>
+                <div style={{ fontSize: '0.76rem', color: '#cbd5e1' }}>{choice.newSkill.description}</div>
+              </div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
+                Select an existing skill to forget and replace with <strong>{choice.newSkill.name}</strong>:
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 240, overflowY: 'auto' }}>
+                {targetHero.skills.map((oldSk) => (
+                  <button
+                    key={oldSk.id}
+                    type="button"
+                    className="btn"
+                    style={{ justifyContent: 'space-between', textAlign: 'left', padding: '7px 10px' }}
+                    onClick={() => {
+                      setHeroes((prev) =>
+                        prev.map((h) =>
+                          h.instanceId === choice.heroInstanceId
+                            ? replaceHeroSkillAtSlot(h, oldSk.id, choice.newSkill)
+                            : h
+                        )
+                      );
+                      setBanner(`${choice.heroName} forgot ${oldSk.name} and learned ${choice.newSkill.name}!`);
+                      setPendingSkillChoices((prev) => prev.slice(1));
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: '0.84rem' }}>{oldSk.name}</div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>{oldSk.description}</div>
+                    </div>
+                    <span className="badge badge-gold" style={{ fontSize: '0.68rem' }}>Replace</span>
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  setBanner(`${choice.heroName} kept existing skills and skipped ${choice.newSkill.name}.`);
+                  setPendingSkillChoices((prev) => prev.slice(1));
+                }}
+              >
+                Keep Current Skills (Skip {choice.newSkill.name})
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Smooth Screen Cross-Fade Curtain (Result Screen -> Map) */}
       {exitFade && (

@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev11';
+export const APP_VERSION = 'v2.10.0-dev12';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev12',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Persona-Style Custom Hero Level-Up Rewards & Skill Upgrades',
+    highlights: [
+      'Per-Hero Level-Up Milestones: Added a Level-Up Rewards builder in EntityCreator for each Hero to configure custom level milestones (Learn New Skill, Upgrade/Replace Existing Skill with "Clone Base Skill", Bonus Stats +HP/+SP/+Mana/+AC/+ATK, and flavor notes).',
+      'Optional Max Skill Slots & Forget/Replace Modal: Heroes can optionally set Max Skill Slots (0 = unlimited); learning a new skill when full opens a Persona-style replacement picker after victory.',
+      'Victory Screen Showcase: Level-up cards in the Victory Screen now highlight NEW SKILL!, UPGRADED! (Old → New), and +SP / +Mana / +AC stat gains.',
+    ],
+  },
   {
     version: 'v2.10.0-dev11',
     date: '2026-12-06',

@@ -355,6 +355,20 @@ export interface Skill {
   blocks: EffectBlock[];
 }
 
+export interface LevelUpReward {
+  id: string;
+  level: number;
+  kind: 'learn_skill' | 'upgrade_skill' | 'stat_boost';
+  skill?: Skill;
+  replacesSkillId?: string;
+  bonusHp?: number;
+  bonusSp?: number;
+  bonusMana?: number;
+  bonusAc?: number;
+  bonusAtk?: number;
+  note?: string;
+}
+
 export interface Character {
   id: string;
   name: string;
@@ -368,6 +382,8 @@ export interface Character {
   ac: number;
   backstory: string;
   skills: Skill[];
+  maxSkillSlots?: number;
+  levelUpRewards?: LevelUpReward[];
   onTurnStart?: EffectBlock[];
   onTurnEnd?: EffectBlock[];
   onCombatStart?: EffectBlock[];
@@ -526,6 +542,7 @@ export interface CombatantState {
   level?: number;
   xp?: number;
   atkBonus?: number;
+  bonusAtkOffset?: number;
   maxHp: number;
   currentHp: number;
   maxSp?: number;

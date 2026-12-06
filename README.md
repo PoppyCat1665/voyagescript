@@ -45,6 +45,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v2.10.0-dev12 (2026-12-06)
+- **Persona-Style Custom Hero Level-Up Rewards**: Added `Character.levelUpRewards` and optional `maxSkillSlots` in `EntityCreator`, `levelUpEngine.ts`, and `PlayAdventure.tsx` so creators can define per-level milestones per hero (Learn New Skill, Upgrade/Replace Existing Skill, and Bonus Stats `+HP/+SP/+Mana/+AC/+ATK`), showcased in the Victory Screen with `NEW SKILL!` / `UPGRADED!` badges and a Forget/Replace picker when skill slots are full.
+
 ### v2.10.0-dev11 (2026-12-06)
 - **Zero-API-Key Direct SFX Browser & Offline Synth Importer**: Added `SfxBrowserModal` in the Media & Audio tab with 3 key-free sources: a curated CC0 Game Audio Library (jsDelivr CDN), Internet Archive public-domain audio search (`archive.org/advancedsearch.php`), and an offline `jsfxr`-style procedural `.wav` synthesizer (Hit, Magic Cast, Explosion, Coin/Pickup, UI Click + Pitch/Decay sliders), each with instant Play/Stop preview and one-click **Import to Scenario** by clean editable ID.
 

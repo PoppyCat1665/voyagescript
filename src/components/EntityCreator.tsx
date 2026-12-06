@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ClipboardPaste, Copy, GripVertical, Package, Plus, Skull, Swords, Trash2, User } from 'lucide-react';
-import type { Character, EffectBlock, Enemy, ItemRarity, ItemType, LootItem, ParticleEmitterConfig, Skill, SkillAttackType, VariableDef } from '../types/scenario';
+import { ClipboardPaste, Copy, GripVertical, Package, Plus, Skull, Sparkles, Swords, Trash2, User } from 'lucide-react';
+import type { Character, EffectBlock, Enemy, ItemRarity, ItemType, LevelUpReward, LootItem, ParticleEmitterConfig, Skill, SkillAttackType, VariableDef } from '../types/scenario';
 import { EffectBuilder } from './EffectBuilder';
 import { nextBlockId } from '../engine/scriptCodec';
 
@@ -242,6 +242,18 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
                     onChange={(e) => updateChar({ ...activeChar, xp: Math.max(0, Number(e.target.value)) })}
                   />
                 </div>
+                <div>
+                  <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }} title="0 = Unlimited skills. If set (e.g. 6), learning a new skill when full prompts to forget an old skill.">
+                    Max Skill Slots (0 = ∞)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    style={{ width: '100%' }}
+                    value={activeChar.maxSkillSlots ?? 0}
+                    onChange={(e) => updateChar({ ...activeChar, maxSkillSlots: Math.max(0, Number(e.target.value)) || undefined })}
+                  />
+                </div>
               </div>
 
               <div>
@@ -265,6 +277,257 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
                 onOpenParticleEditor={onOpenParticleEditor}
                 onChange={(skills) => updateChar({ ...activeChar, skills })}
               />
+
+              {/* Per-Level Milestone Rewards */}
+              <div
+                className="card"
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                  border: '1px solid rgba(250, 204, 21, 0.35)',
+                  background: 'rgba(250, 204, 21, 0.04)',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <div>
+                    <h4 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6, color: 'var(--gold)' }}>
+                      <Sparkles size={15} /> Level-Up Rewards ({(activeChar.levelUpRewards ?? []).length})
+                    </h4>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>
+                      Define custom per-level milestones for {activeChar.name}: learn new skills, upgrade existing skills, or grant bonus stats.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => {
+                      const existing = activeChar.levelUpRewards ?? [];
+                      const nextLevel = existing.length > 0 ? Math.max(...existing.map((r) => r.level)) + 1 : (activeChar.level || 1) + 1;
+                      const newReward: LevelUpReward = {
+                        id: `lvlr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+                        level: nextLevel,
+                        kind: 'learn_skill',
+                        skill: makeBlankSkill(),
+                      };
+                      updateChar({
+                        ...activeChar,
+                        levelUpRewards: [...existing, newReward].sort((a, b) => a.level - b.level),
+                      });
+                    }}
+                  >
+                    <Plus size={13} /> Add Level Reward
+                  </button>
+                </div>
+
+                {(activeChar.levelUpRewards ?? []).length === 0 ? (
+                  <div style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
+                    No custom level-up rewards yet. Add one (e.g. Level 5: Learn a new skill or upgrade an old skill).
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {(activeChar.levelUpRewards ?? []).map((reward, rIdx) => {
+                      const allRewards = activeChar.levelUpRewards ?? [];
+                      const updateReward = (next: LevelUpReward) => {
+                        const copy = [...allRewards];
+                        copy[rIdx] = next;
+                        updateChar({ ...activeChar, levelUpRewards: copy });
+                      };
+                      const deleteReward = () => {
+                        updateChar({
+                          ...activeChar,
+                          levelUpRewards: allRewards.filter((_, i) => i !== rIdx),
+                        });
+                      };
+                      const upgradeCandidates = [
+                        ...activeChar.skills,
+                        ...allRewards
+                          .filter((other, i) => i !== rIdx && other.skill)
+                          .map((other) => other.skill!),
+                      ];
+
+                      return (
+                        <div
+                          key={reward.id}
+                          style={{
+                            padding: 10,
+                            borderRadius: 8,
+                            background: 'var(--surface-2)',
+                            border: '1px solid var(--border)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 8,
+                          }}
+                        >
+                          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.78rem', fontWeight: 700 }}>
+                              Lv.
+                              <input
+                                type="number"
+                                min={2}
+                                style={{ width: 60, fontSize: '0.8rem' }}
+                                value={reward.level}
+                                onChange={(e) =>
+                                  updateReward({ ...reward, level: Math.max(2, Number(e.target.value) || 2) })
+                                }
+                              />
+                            </label>
+                            <select
+                              value={reward.kind}
+                              onChange={(e) => {
+                                const nextKind = e.target.value as LevelUpReward['kind'];
+                                updateReward({
+                                  ...reward,
+                                  kind: nextKind,
+                                  skill:
+                                    nextKind === 'stat_boost'
+                                      ? undefined
+                                      : reward.skill ?? makeBlankSkill(),
+                                  replacesSkillId:
+                                    nextKind === 'upgrade_skill'
+                                      ? reward.replacesSkillId ?? activeChar.skills[0]?.id ?? ''
+                                      : undefined,
+                                });
+                              }}
+                              style={{ fontSize: '0.78rem' }}
+                            >
+                              <option value="learn_skill">Learn New Skill</option>
+                              <option value="upgrade_skill">Upgrade / Replace Existing Skill</option>
+                              <option value="stat_boost">Bonus Stats Only</option>
+                            </select>
+
+                            {reward.kind === 'upgrade_skill' && (
+                              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                                <span style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>Replaces:</span>
+                                <select
+                                  value={reward.replacesSkillId ?? ''}
+                                  onChange={(e) => updateReward({ ...reward, replacesSkillId: e.target.value })}
+                                  style={{ fontSize: '0.78rem' }}
+                                >
+                                  <option value="">-- Select Skill --</option>
+                                  {upgradeCandidates.map((s) => (
+                                    <option key={s.id} value={s.id}>
+                                      {s.name}
+                                    </option>
+                                  ))}
+                                </select>
+                                {reward.replacesSkillId && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm"
+                                    style={{ fontSize: '0.7rem', padding: '2px 7px' }}
+                                    onClick={() => {
+                                      const base = upgradeCandidates.find((s) => s.id === reward.replacesSkillId);
+                                      if (!base) return;
+                                      updateReward({
+                                        ...reward,
+                                        skill: {
+                                          ...base,
+                                          id: `sk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+                                          name: `${base.name}+`,
+                                          blocks: base.blocks.map((b) => ({ ...b, id: nextBlockId('blk') })),
+                                        },
+                                      });
+                                    }}
+                                    title="Copy the selected skill's effects so you can power it up"
+                                  >
+                                    <Copy size={11} /> Clone Base Skill
+                                  </button>
+                                )}
+                              </div>
+                            )}
+
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-danger"
+                              style={{ marginLeft: 'auto' }}
+                              onClick={deleteReward}
+                              title="Delete level reward"
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+
+                          {/* Optional Bonus Stats Row */}
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(88px, 1fr))', gap: 6 }}>
+                            <label style={{ fontSize: '0.7rem', color: 'var(--muted)' }}>
+                              +Max HP
+                              <input
+                                type="number"
+                                style={{ width: '100%', fontSize: '0.75rem' }}
+                                value={reward.bonusHp ?? 0}
+                                onChange={(e) => updateReward({ ...reward, bonusHp: Number(e.target.value) || 0 })}
+                              />
+                            </label>
+                            <label style={{ fontSize: '0.7rem', color: 'var(--muted)' }}>
+                              +Max SP
+                              <input
+                                type="number"
+                                style={{ width: '100%', fontSize: '0.75rem' }}
+                                value={reward.bonusSp ?? 0}
+                                onChange={(e) => updateReward({ ...reward, bonusSp: Number(e.target.value) || 0 })}
+                              />
+                            </label>
+                            <label style={{ fontSize: '0.7rem', color: 'var(--muted)' }}>
+                              +Max Mana
+                              <input
+                                type="number"
+                                style={{ width: '100%', fontSize: '0.75rem' }}
+                                value={reward.bonusMana ?? 0}
+                                onChange={(e) => updateReward({ ...reward, bonusMana: Number(e.target.value) || 0 })}
+                              />
+                            </label>
+                            <label style={{ fontSize: '0.7rem', color: 'var(--muted)' }}>
+                              +AC
+                              <input
+                                type="number"
+                                style={{ width: '100%', fontSize: '0.75rem' }}
+                                value={reward.bonusAc ?? 0}
+                                onChange={(e) => updateReward({ ...reward, bonusAc: Number(e.target.value) || 0 })}
+                              />
+                            </label>
+                            <label style={{ fontSize: '0.7rem', color: 'var(--muted)' }}>
+                              +ATK Bonus
+                              <input
+                                type="number"
+                                style={{ width: '100%', fontSize: '0.75rem' }}
+                                value={reward.bonusAtk ?? 0}
+                                onChange={(e) => updateReward({ ...reward, bonusAtk: Number(e.target.value) || 0 })}
+                              />
+                            </label>
+                          </div>
+
+                          <input
+                            type="text"
+                            placeholder="Optional level-up note (e.g. Awakening! Learned Agilao)"
+                            value={reward.note ?? ''}
+                            onChange={(e) => updateReward({ ...reward, note: e.target.value })}
+                            style={{ fontSize: '0.76rem' }}
+                          />
+
+                          {reward.kind !== 'stat_boost' && reward.skill && (
+                            <SkillListEditor
+                              title={reward.kind === 'upgrade_skill' ? `Upgraded Skill (Lv.${reward.level})` : `New Skill (Lv.${reward.level})`}
+                              skills={[reward.skill]}
+                              advancedMode={advancedMode}
+                              varNames={varNames}
+                              variableDefs={variableDefs}
+                              itemNames={itemNames}
+                              particles={particles}
+                              onOpenParticleEditor={onOpenParticleEditor}
+                              onChange={(list) => {
+                                if (list[0]) {
+                                  updateReward({ ...reward, skill: list[0] });
+                                }
+                              }}
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
 
               {advancedMode && (
                 <>
