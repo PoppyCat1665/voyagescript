@@ -17,7 +17,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import type { MediaAsset, ScenarioRules } from '../types/scenario';
-import { STARTER_SOUNDS, audioEngine } from '../engine/audioEngine';
+import { STARTER_SOUNDS, audioEngine, getBgmIdList } from '../engine/audioEngine';
 import { SfxBrowserModal } from './SfxBrowserModal';
 
 interface MediaPoolManagerProps {
@@ -698,37 +698,84 @@ export const MediaPoolManager: React.FC<MediaPoolManagerProps> = ({
       {/* Base Scenario Music (Explore, Battle Normal, Advantage, Disadvantage, Boss) */}
       {rules && onChangeRules && (
         <div className="card">
-          <strong style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--gold)', marginBottom: 10 }}>
-            <Music size={15} /> Base Scenario Music (Defaults — Maps &amp; Enemy Nodes can override per-place)
+          <strong style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--gold)', marginBottom: 4 }}>
+            <Music size={15} /> Base Scenario Music (Multi-Track Random Playlists)
           </strong>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
+          <p style={{ margin: '0 0 10px', fontSize: '0.75rem', color: 'var(--muted)' }}>
+            Select one or more tracks per category. When multiple tracks are selected, one loops per encounter and re-randomizes on the next encounter.
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
             {[
-              { key: 'exploreBgmId' as const, label: 'Base Explore Music', fallback: 'bgm_dungeon' },
-              { key: 'battleBgmId' as const, label: 'Normal Battle Music', fallback: 'bgm_battle' },
-              { key: 'advantageBgmId' as const, label: 'Advantage / Ambush Music', fallback: 'bgm_advantage' },
-              { key: 'disadvantageBgmId' as const, label: 'Disadvantage / Caught Music', fallback: 'bgm_disadvantage' },
-              { key: 'bossBgmId' as const, label: 'Boss Battle Music', fallback: 'bgm_boss' },
-            ].map((slot) => (
-              <label key={slot.key} style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.78rem' }}>
-                <span style={{ color: 'var(--muted)' }}>{slot.label}</span>
-                <select
-                  value={rules[slot.key] ?? ''}
-                  onChange={(e) => onChangeRules({ ...rules, [slot.key]: e.target.value || undefined })}
+              { key: 'exploreBgmId' as const, listKey: 'exploreBgmIds' as const, label: 'Base Explore Music', fallback: 'bgm_dungeon' },
+              { key: 'battleBgmId' as const, listKey: 'battleBgmIds' as const, label: 'Normal Battle Music', fallback: 'bgm_battle' },
+              { key: 'advantageBgmId' as const, listKey: 'advantageBgmIds' as const, label: 'Advantage / Ambush Music', fallback: 'bgm_advantage' },
+              { key: 'disadvantageBgmId' as const, listKey: 'disadvantageBgmIds' as const, label: 'Disadvantage / Caught Music', fallback: 'bgm_disadvantage' },
+              { key: 'bossBgmId' as const, listKey: 'bossBgmIds' as const, label: 'Boss Battle Music', fallback: 'bgm_boss' },
+            ].map((slot) => {
+              const selected = getBgmIdList(rules[slot.listKey], rules[slot.key]);
+              const toggleTrack = (id: string) => {
+                const exists = selected.includes(id);
+                const next = exists ? selected.filter((x) => x !== id) : [...selected, id];
+                onChangeRules({
+                  ...rules,
+                  [slot.listKey]: next.length > 0 ? next : undefined,
+                  [slot.key]: next[0] || undefined,
+                });
+              };
+              const allOptions = [
+                ...starterBgms.map((s) => ({ id: s.id, label: s.name })),
+                ...musicList.map((m) => ({ id: m.id, label: m.name })),
+              ];
+              return (
+                <div
+                  key={slot.key}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                    padding: 8,
+                    borderRadius: 8,
+                    background: 'var(--surface-2)',
+                    border: '1px solid var(--border)',
+                    fontSize: '0.78rem',
+                  }}
                 >
-                  <option value="">Default ({slot.fallback})</option>
-                  {starterBgms.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                  {musicList.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      [Custom] {m.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                    <span style={{ fontWeight: 600 }}>{slot.label}</span>
+                    <span style={{ fontSize: '0.7rem', color: selected.length > 1 ? '#fde047' : 'var(--muted)' }}>
+                      {selected.length === 0
+                        ? `Default (${slot.fallback})`
+                        : selected.length === 1
+                          ? '1 track'
+                          : `${selected.length} tracks · random`}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                    {allOptions.map((opt) => {
+                      const active = selected.includes(opt.id);
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => toggleTrack(opt.id)}
+                          className="btn btn-sm"
+                          style={{
+                            padding: '2px 7px',
+                            fontSize: '0.72rem',
+                            background: active ? 'rgba(250, 204, 21, 0.18)' : undefined,
+                            borderColor: active ? 'var(--gold)' : undefined,
+                            color: active ? '#fde047' : 'var(--muted)',
+                          }}
+                        >
+                          {active ? '✓ ' : ''}
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

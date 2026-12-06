@@ -2,7 +2,7 @@
  * Portal 3: The Abandoned Mall — Starlight Galleria (`tcs_p3_mall`).
  */
 import type { Chest, DialogueTree, NpcDefinition, ScenarioMap } from '../../types/scenario';
-import { BGM, BOSS_BGM, COIN, MINIBOSS_BGM, PX } from './core';
+import { BGM, BOSS_BGM, COIN, PX } from './core';
 import { HUB_ID, PORTAL_META, type PortalContent } from './contract';
 import { linearTree, npc } from './dlg';
 import { SCR_CLEARANCE, SCR_HAYMAKER } from './hero';
@@ -350,7 +350,7 @@ const NPCS: NpcDefinition[] = [
 // ---------------------------------------------------------------------------
 
 function buildMap(): ScenarioMap {
-  const m = new MapBuilder(META.mapId, META.name, 44, 30, T.mall_wall, BGM.normal3);
+  const m = new MapBuilder(META.mapId, META.name, 44, 30, T.mall_wall, BGM.dungeon);
 
   // Room 1: Galleria Entrance
   m.fill({ x: 2, y: 21, w: 7, h: 7 }, T.mall_tile);
@@ -476,7 +476,7 @@ function buildMap(): ScenarioMap {
       28,
       9,
       'Escalator Sentinel (Miniboss)',
-      MINIBOSS_BGM[3],
+      undefined,
       {
         enemySkillSequences: [
           seq('p3mb', ['sk_p3_mb_gear', 'sk_p3_mb_rail', 'sk_p3_mb_lock', 'sk_p3_mb_surge']),

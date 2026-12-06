@@ -3,6 +3,7 @@
  */
 import { PARTICLE_PRESETS } from '../../engine/particleEngine';
 import type {
+  MediaAsset,
   ParticleEmitterConfig,
   ScenarioRules,
   VariableDef,
@@ -136,6 +137,30 @@ export const TCS_VARIABLES: VariableDef[] = [
 // Rules
 // ---------------------------------------------------------------------------
 
+export function buildTcsMusicAssets(): MediaAsset[] {
+  const tracks: Array<[string, string]> = [
+    [BGM.normal1, 'normal1'],
+    [BGM.normal2, 'normal2'],
+    [BGM.normal3, 'normal3'],
+    [BGM.normal4, 'normal4'],
+    [BGM.ambush, 'ambush'],
+    [BGM.danger, 'danger'],
+    [BGM.boss1, 'boss1'],
+    [BGM.boss2, 'boss2'],
+    [BGM.boss3, 'boss3'],
+    [BGM.boss4, 'boss4'],
+    [BGM.finalboss, 'finalboss'],
+  ];
+  return tracks.map(([id, name]) => ({
+    id,
+    name,
+    kind: 'music',
+    mimeType: 'audio/mpeg',
+    dataUrl: `./audio/tcs/${name}.mp3`,
+    createdAt: '2026-12-06T00:00:00.000Z',
+  }));
+}
+
 export function buildTcsRules(): ScenarioRules {
   return {
     coinHeadsFormula: COIN,
@@ -156,9 +181,13 @@ export function buildTcsRules(): ScenarioRules {
     backstabSuccessMin: 8,
     backstabFumbleMax: 1,
     battleBgmId: BGM.normal1,
+    battleBgmIds: [BGM.normal1, BGM.normal2, BGM.normal3, BGM.normal4],
     advantageBgmId: BGM.ambush,
+    advantageBgmIds: [BGM.ambush],
     disadvantageBgmId: BGM.danger,
+    disadvantageBgmIds: [BGM.danger],
     bossBgmId: BGM.boss1,
+    bossBgmIds: [BGM.boss1, BGM.boss2, BGM.boss3, BGM.boss4],
     exploreBgmId: BGM.dungeon,
   };
 }

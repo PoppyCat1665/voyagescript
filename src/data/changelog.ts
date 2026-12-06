@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev21';
+export const APP_VERSION = 'v2.10.0-dev22';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev22',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Multi-Track Random BGM Playlists & Official TCS Soundtrack',
+    highlights: [
+      'Multi-Track Base Scenario Music (`ScenarioRules`, `MediaPoolManager.tsx`, `PlayAdventure.tsx`): All 5 Base Scenario Music categories (Base Explore, Normal Battle, Advantage/Ambush, Disadvantage/Caught, Boss Battle) now support selecting multiple tracks. One track is chosen at random when an encounter starts, loops for the entire encounter, and re-randomizes on the next encounter.',
+      'Official TCS Soundtrack (`public/audio/tcs/*.mp3`, `src/data/tcs/`): Added all 11 campaign MP3 tracks (`normal1`–`normal4` randomized for patrols & minibosses, `ambush` on hero ambush, `danger` on enemy advantage, `boss1`–`boss4` for Portals 1–4 bosses, and `finalboss` for Portal 5).',
+    ],
+  },
   {
     version: 'v2.10.0-dev21',
     date: '2026-12-06',

@@ -2,7 +2,7 @@
  * Portal 4: The Deep Forest — Whispering Timber (`tcs_p4_forest`).
  */
 import type { Chest, DialogueTree, NpcDefinition, ScenarioMap } from '../../types/scenario';
-import { BGM, BOSS_BGM, COIN, MINIBOSS_BGM, PX } from './core';
+import { BGM, BOSS_BGM, COIN, PX } from './core';
 import { HUB_ID, PORTAL_META, type PortalContent } from './contract';
 import { linearTree, npc } from './dlg';
 import { SCR_SALT_CIRCLE, SCR_WHISTLE } from './hero';
@@ -348,7 +348,7 @@ const NPCS: NpcDefinition[] = [
 // ---------------------------------------------------------------------------
 
 function buildMap(): ScenarioMap {
-  const m = new MapBuilder(META.mapId, META.name, 44, 30, T.for_trees, BGM.normal4);
+  const m = new MapBuilder(META.mapId, META.name, 44, 30, T.for_trees, BGM.dungeon);
 
   // Clearing 1: Trailhead Entry
   m.fill({ x: 2, y: 21, w: 7, h: 7 }, T.for_dirt);
@@ -466,7 +466,7 @@ function buildMap(): ScenarioMap {
 
   // Miniboss + Door + Pre-Boss Savepoint + Main Boss
   m.place(
-    P.guardian(META.minibossPlacementId, [EN_MINIBOSS.id], 28, 9, 'Hollowbark Stag (Miniboss)', MINIBOSS_BGM[4], {
+    P.guardian(META.minibossPlacementId, [EN_MINIBOSS.id], 28, 9, 'Hollowbark Stag (Miniboss)', undefined, {
       enemySkillSequences: [
         seq('p4mb', ['sk_p4_mb_antler', 'sk_p4_mb_cinder', 'sk_p4_mb_bark', 'sk_p4_mb_bellow']),
       ],

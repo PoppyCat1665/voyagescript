@@ -2,7 +2,7 @@
  * Portal 5: The Graveyard — Ashen Hollow (`tcs_p5_graveyard`).
  */
 import type { Chest, DialogueTree, NpcDefinition, ScenarioMap } from '../../types/scenario';
-import { BGM, BOSS_BGM, COIN, MINIBOSS_BGM, PX } from './core';
+import { BGM, BOSS_BGM, COIN, PX } from './core';
 import { HUB_ID, PORTAL_META, type PortalContent } from './contract';
 import { linearTree, npc } from './dlg';
 import { SCR_LAST_RITES } from './hero';
@@ -402,7 +402,7 @@ const NPCS: NpcDefinition[] = [
 // ---------------------------------------------------------------------------
 
 function buildMap(): ScenarioMap {
-  const m = new MapBuilder(META.mapId, META.name, 44, 30, T.grv_wall, BGM.normal4);
+  const m = new MapBuilder(META.mapId, META.name, 44, 30, T.grv_wall, BGM.dungeon);
 
   // Room 1: Entry Gatehouse
   m.fill({ x: 2, y: 21, w: 7, h: 7 }, T.grv_grass);
@@ -529,7 +529,7 @@ function buildMap(): ScenarioMap {
 
   // Miniboss + Door + Pre-Boss Savepoint + Final Main Boss
   m.place(
-    P.guardian(META.minibossPlacementId, [EN_MINIBOSS.id], 28, 9, 'The Pale Sexton (Miniboss)', MINIBOSS_BGM[5], {
+    P.guardian(META.minibossPlacementId, [EN_MINIBOSS.id], 28, 9, 'The Pale Sexton (Miniboss)', undefined, {
       enemySkillSequences: [
         seq('p5mb', ['sk_p5_mb_spade', 'sk_p5_mb_bell', 'sk_p5_mb_cinder', 'sk_p5_mb_shroud', 'sk_p5_mb_reckoning']),
       ],

@@ -72,7 +72,7 @@ import {
   replaceHeroSkillAtSlot,
   type PendingSkillChoice,
 } from '../engine/levelUpEngine';
-import { audioEngine } from '../engine/audioEngine';
+import { audioEngine, pickRandomBgmId } from '../engine/audioEngine';
 import { exportSaveVsp, importSaveVsp } from '../engine/scenarioIO';
 import { PARTICLE_PRESETS, ParticleSystem } from '../engine/particleEngine';
 import { computeWorldChecksum } from '../engine/worldChecksum';
@@ -636,6 +636,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     advMode: 'hero' | 'enemy' | 'none';
     isBoss: boolean;
     overrideBgmId?: string;
+    resolvedBgmId?: string;
   }>({ advMode: 'none', isBoss: false });
 
   const playScriptSounds = (triggers?: Array<{ soundId: string; volume?: number }>) => {
@@ -1304,7 +1305,16 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const isLocalEncounter = !triggerHeroIdOverride || triggerHeroIdOverride === localHeroId;
     if (isLocalEncounter) {
       const isBoss = spawnedEnemies.some((e) => catalog.find((t) => t.id === e.sourceId)?.tier === 'boss');
-      setCombatMusicContext({ advMode, isBoss, overrideBgmId: plc?.battleBgmId });
+      const resolvedBgmId = plc?.battleBgmId
+        ? plc.battleBgmId
+        : isBoss
+          ? pickRandomBgmId(scenario.rules?.bossBgmIds, scenario.rules?.bossBgmId, 'bgm_boss')
+          : advMode === 'hero'
+            ? pickRandomBgmId(scenario.rules?.advantageBgmIds, scenario.rules?.advantageBgmId, 'bgm_advantage')
+            : advMode === 'enemy'
+              ? pickRandomBgmId(scenario.rules?.disadvantageBgmIds, scenario.rules?.disadvantageBgmId, 'bgm_disadvantage')
+              : pickRandomBgmId(scenario.rules?.battleBgmIds, scenario.rules?.battleBgmId, 'bgm_battle');
+      setCombatMusicContext({ advMode, isBoss, overrideBgmId: plc?.battleBgmId, resolvedBgmId });
     }
 
     if (advMode === 'hero') {
@@ -1487,34 +1497,50 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   const inCombat = combatants.length > 0 && livingEnemies.length > 0 && livingHeroes.length > 0;
   const isDefeat = livingHeroes.length === 0;
 
+  const exploreResolvedBgmId = useMemo(
+    () =>
+      pickRandomBgmId(scenario.rules?.exploreBgmIds, scenario.rules?.exploreBgmId),
+    // Re-pick when returning from combat or changing maps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeMap?.id, inCombat, scenario.rules?.exploreBgmId, scenario.rules?.exploreBgmIds]
+  );
+
   useEffect(() => {
     audioEngine.setOverrides(scenario.rules?.audioOverrides);
     let bgmId: string | undefined;
     if (inCombat) {
-      if (combatMusicContext.overrideBgmId) {
+      if (combatMusicContext.resolvedBgmId) {
+        bgmId = combatMusicContext.resolvedBgmId;
+      } else if (combatMusicContext.overrideBgmId) {
         bgmId = combatMusicContext.overrideBgmId;
       } else if (combatMusicContext.isBoss) {
-        bgmId = scenario.rules?.bossBgmId ?? 'bgm_boss';
+        bgmId = pickRandomBgmId(scenario.rules?.bossBgmIds, scenario.rules?.bossBgmId, 'bgm_boss');
       } else if (combatMusicContext.advMode === 'hero') {
-        bgmId = scenario.rules?.advantageBgmId ?? 'bgm_advantage';
+        bgmId = pickRandomBgmId(scenario.rules?.advantageBgmIds, scenario.rules?.advantageBgmId, 'bgm_advantage');
       } else if (combatMusicContext.advMode === 'enemy') {
-        bgmId = scenario.rules?.disadvantageBgmId ?? 'bgm_disadvantage';
+        bgmId = pickRandomBgmId(scenario.rules?.disadvantageBgmIds, scenario.rules?.disadvantageBgmId, 'bgm_disadvantage');
       } else {
-        bgmId = scenario.rules?.battleBgmId ?? 'bgm_battle';
+        bgmId = pickRandomBgmId(scenario.rules?.battleBgmIds, scenario.rules?.battleBgmId, 'bgm_battle');
       }
     } else {
-      bgmId = activeMap?.bgmId ?? scenario.rules?.exploreBgmId;
+      bgmId = activeMap?.bgmId ?? exploreResolvedBgmId;
     }
     audioEngine.startBgm(bgmId, scenario.mediaPool ?? []);
   }, [
     inCombat,
     activeMap?.bgmId,
+    exploreResolvedBgmId,
     combatMusicContext,
     scenario.rules?.exploreBgmId,
+    scenario.rules?.exploreBgmIds,
     scenario.rules?.battleBgmId,
+    scenario.rules?.battleBgmIds,
     scenario.rules?.advantageBgmId,
+    scenario.rules?.advantageBgmIds,
     scenario.rules?.disadvantageBgmId,
+    scenario.rules?.disadvantageBgmIds,
     scenario.rules?.bossBgmId,
+    scenario.rules?.bossBgmIds,
     scenario.rules?.audioOverrides,
     scenario.mediaPool,
   ]);

@@ -2,7 +2,7 @@
  * Portal 1: The Basement — Sub-Level Zero (`tcs_p1_basement`).
  */
 import type { Chest, DialogueTree, NpcDefinition, ScenarioMap } from '../../types/scenario';
-import { BGM, BOSS_BGM, COIN, MINIBOSS_BGM, PX } from './core';
+import { BGM, BOSS_BGM, COIN, PX } from './core';
 import { HUB_ID, PORTAL_META, type PortalContent } from './contract';
 import { linearTree, npc } from './dlg';
 import { SCR_BREAKER } from './hero';
@@ -299,7 +299,7 @@ const NPCS: NpcDefinition[] = [
 // ---------------------------------------------------------------------------
 
 function buildMap(): ScenarioMap {
-  const m = new MapBuilder(META.mapId, META.name, 44, 30, T.bsmt_wall, BGM.normal1);
+  const m = new MapBuilder(META.mapId, META.name, 44, 30, T.bsmt_wall, BGM.dungeon);
 
   // Room 1: Entry Alcove
   m.fill({ x: 2, y: 21, w: 7, h: 7 }, T.bsmt_floor);
@@ -391,7 +391,7 @@ function buildMap(): ScenarioMap {
 
   // Miniboss + Door + Pre-Boss Savepoint + Main Boss
   m.place(
-    P.guardian(META.minibossPlacementId, [EN_MINIBOSS.id], 28, 9, 'Surge Gremlin (Miniboss)', MINIBOSS_BGM[1], {
+    P.guardian(META.minibossPlacementId, [EN_MINIBOSS.id], 28, 9, 'Surge Gremlin (Miniboss)', undefined, {
       enemySkillSequences: [seq('p1mb', ['sk_p1_mb_arc', 'sk_p1_mb_jolt', 'sk_p1_mb_overload'])],
     })
   );

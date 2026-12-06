@@ -29,6 +29,25 @@ export const STARTER_SOUNDS: StarterSoundDef[] = [
   { id: 'bgm_town', name: 'Safe Haven (Starter)', kind: 'bgm', description: 'Calm melodic tavern/enclave loop' },
 ];
 
+export function getBgmIdList(ids?: string[], singleId?: string): string[] {
+  const list = (ids ?? []).filter(Boolean);
+  if (list.length > 0) return list;
+  return singleId ? [singleId] : [];
+}
+
+export function pickRandomBgmId(
+  ids?: string[],
+  singleId?: string,
+  fallback?: string,
+  rng: () => number = Math.random
+): string | undefined {
+  const pool = getBgmIdList(ids, singleId);
+  if (pool.length === 0) return fallback;
+  if (pool.length === 1) return pool[0];
+  const idx = Math.floor(rng() * pool.length) % pool.length;
+  return pool[idx];
+}
+
 function isAudioAsset(a: MediaAsset): boolean {
   return a.kind === 'audio' || a.kind === 'sfx' || a.kind === 'music';
 }

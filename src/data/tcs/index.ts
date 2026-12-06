@@ -5,6 +5,7 @@
 import type { DialogueTree, Scenario } from '../../types/scenario';
 import {
   buildTcsHooks,
+  buildTcsMusicAssets,
   buildTcsParticles,
   buildTcsRules,
   TCS_VARIABLES,
@@ -65,9 +66,13 @@ export function buildTcsScenario(base?: Partial<Scenario>): Scenario {
     return true;
   });
 
-  // Preserve base mediaPool (11 music tracks) and append generated 16x16 terrain textures
+  // Preserve base mediaPool (base64 tracks when packing .vss) and fall back to static ./audio/tcs/*.mp3 + textures
   const seenMedia = new Set<string>();
-  const mediaPool = [...(base?.mediaPool ?? []), ...buildTcsTextureAssets()].filter((m) => {
+  const mediaPool = [
+    ...(base?.mediaPool ?? []),
+    ...buildTcsMusicAssets(),
+    ...buildTcsTextureAssets(),
+  ].filter((m) => {
     if (seenMedia.has(m.id)) return false;
     seenMedia.add(m.id);
     return true;

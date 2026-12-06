@@ -538,10 +538,15 @@ export interface ScenarioRules {
   backstabFumbleMax?: number; // default 1 (on d20 -> Enemy Advantage)
   backstabCoinHeadsPct?: number; // default 85 (when backstabCheckMode === 'coin')
   battleBgmId?: string;
+  battleBgmIds?: string[];
   exploreBgmId?: string;
+  exploreBgmIds?: string[];
   advantageBgmId?: string;
+  advantageBgmIds?: string[];
   disadvantageBgmId?: string;
+  disadvantageBgmIds?: string[];
   bossBgmId?: string;
+  bossBgmIds?: string[];
   audioOverrides?: Record<string, string>;
 }
 

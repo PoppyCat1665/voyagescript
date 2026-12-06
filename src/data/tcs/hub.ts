@@ -191,7 +191,7 @@ export const HUB_NPCS: NpcDefinition[] = [
 // ---------------------------------------------------------------------------
 
 export function buildHubMap(): ScenarioMap {
-  const m = new MapBuilder(HUB_ID, 'TCS Facility — Normal World', 44, 30, T.hub_wall, BGM.normal1);
+  const m = new MapBuilder(HUB_ID, 'TCS Facility — Normal World', 44, 30, T.hub_wall, BGM.hub);
 
   // Quartermaster Depot (top-left)
   m.fill({ x: 2, y: 2, w: 10, h: 9 }, T.hub_floor);

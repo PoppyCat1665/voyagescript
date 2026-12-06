@@ -2,7 +2,7 @@
  * Portal 2: The Empty Parking Lot — Lot B-4 (`tcs_p2_parking`).
  */
 import type { Chest, DialogueTree, NpcDefinition, ScenarioMap } from '../../types/scenario';
-import { BGM, BOSS_BGM, COIN, MINIBOSS_BGM, PX } from './core';
+import { BGM, BOSS_BGM, COIN, PX } from './core';
 import { HUB_ID, PORTAL_META, type PortalContent } from './contract';
 import { linearTree, npc } from './dlg';
 import { SCR_DAZZLE, SCR_WRENCH } from './hero';
@@ -340,7 +340,7 @@ const NPCS: NpcDefinition[] = [
 // ---------------------------------------------------------------------------
 
 function buildMap(): ScenarioMap {
-  const m = new MapBuilder(META.mapId, META.name, 44, 30, T.lot_wall, BGM.normal2);
+  const m = new MapBuilder(META.mapId, META.name, 44, 30, T.lot_wall, BGM.dungeon);
 
   // Room 1: Entry Ramp & Booth
   m.fill({ x: 2, y: 20, w: 8, h: 8 }, T.lot_asphalt);
@@ -451,7 +451,7 @@ function buildMap(): ScenarioMap {
 
   // Miniboss + Door + Pre-Boss Savepoint + Main Boss
   m.place(
-    P.guardian(META.minibossPlacementId, [EN_MINIBOSS.id], 28, 9, 'Valet Phantasm (Miniboss)', MINIBOSS_BGM[2], {
+    P.guardian(META.minibossPlacementId, [EN_MINIBOSS.id], 28, 9, 'Valet Phantasm (Miniboss)', undefined, {
       enemySkillSequences: [
         seq('p2mb', ['sk_p2_mb_gate', 'sk_p2_mb_flash', 'sk_p2_mb_exhaust', 'sk_p2_mb_slick']),
       ],
