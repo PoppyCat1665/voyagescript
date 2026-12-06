@@ -758,6 +758,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       triggerPlacementId: placementId,
       fallbackEnemyIds: enemyIds,
       globalCombatStart: scenario.globalCombatStart,
+      globalHeroAmbush: scenario.globalHeroAmbush,
+      globalEnemyDanger: scenario.globalEnemyDanger,
       globalVars: globalVarsRef.current,
       inventory,
     });
@@ -2911,7 +2913,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         setBanner(`⚔️ Engaged ${hitFoe.label}!`);
         launchCombatWithTransition(hitFoe.enemyIds, hitFoe.label, 'none', hitFoe.id, false);
       } else if (!hitFoe.chasing) {
-        setBanner(`⚔️ AMBUSH!! Struck ${hitFoe.label} unaware — All Heroes First + 3 Shield!`);
+        setBanner(`⚔️ AMBUSH!! Struck ${hitFoe.label} unaware — All Heroes First!`);
         launchCombatWithTransition(hitFoe.enemyIds, `${hitFoe.label} (AMBUSH!)`, 'hero', hitFoe.id, true);
       } else {
         setBanner(`⚔️ Sword Clash with ${hitFoe.label}!`);

@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev4';
+export const APP_VERSION = 'v2.10.0-dev5';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev5',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Global On Hero Ambush & On Enemy Danger Scripts (No Default Ambush Shield)',
+    highlights: [
+      'Removed Hardcoded +3 Ambush Shield: Hero ambushes now grant first-turn initiative with no default shield unless customized.',
+      'Global On Hero Ambush & On Enemy Danger Hooks: Added Global On Hero Ambush (AMBUSH!!) and Global On Enemy Danger (DANGER!!) EffectBuilder scripts in Variables & Rules (serialized in hooks.json), running after On Combat Start.',
+    ],
+  },
   {
     version: 'v2.10.0-dev4',
     date: '2026-12-06',

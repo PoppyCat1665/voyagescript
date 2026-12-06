@@ -45,6 +45,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v2.10.0-dev5 (2026-12-06)
+- **Global On Hero Ambush & On Enemy Danger Scripts**: Removed the hardcoded `+3` Shield on hero ambush (defaults to nothing), and added **Global On Hero Ambush (AMBUSH!!)** and **Global On Enemy Danger (DANGER!!)** `EffectBuilder` scripts in **Variables & Rules** that run after `On Combat Start`.
+
 ### v2.10.0-dev4 (2026-12-06)
 - **Compact Victory Result Screen**: Bounded the Victory Result Screen to `calc(100dvh - 16px)` with a pinned header, scrollable body, and compact mobile landscape spacing so the `VICTORY!!` banner and **Continue to Map** button are never clipped.
 

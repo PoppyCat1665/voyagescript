@@ -438,6 +438,8 @@ export interface Scenario {
   globalTurnEnd?: EffectBlock[];
   globalCombatStart?: EffectBlock[];
   globalCombatEnd?: EffectBlock[];
+  globalHeroAmbush?: EffectBlock[];
+  globalEnemyDanger?: EffectBlock[];
 }
 
 export interface CombatantBuff {

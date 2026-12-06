@@ -61,7 +61,9 @@ export async function scenarioToZipBlob(scenario: Scenario): Promise<Blob> {
     (scenario.globalTurnStart && scenario.globalTurnStart.length > 0) ||
     (scenario.globalTurnEnd && scenario.globalTurnEnd.length > 0) ||
     (scenario.globalCombatStart && scenario.globalCombatStart.length > 0) ||
-    (scenario.globalCombatEnd && scenario.globalCombatEnd.length > 0)
+    (scenario.globalCombatEnd && scenario.globalCombatEnd.length > 0) ||
+    (scenario.globalHeroAmbush && scenario.globalHeroAmbush.length > 0) ||
+    (scenario.globalEnemyDanger && scenario.globalEnemyDanger.length > 0)
   ) {
     root.file(
       'hooks.json',
@@ -71,6 +73,8 @@ export async function scenarioToZipBlob(scenario: Scenario): Promise<Blob> {
           globalTurnEnd: scenario.globalTurnEnd ?? [],
           globalCombatStart: scenario.globalCombatStart ?? [],
           globalCombatEnd: scenario.globalCombatEnd ?? [],
+          globalHeroAmbush: scenario.globalHeroAmbush ?? [],
+          globalEnemyDanger: scenario.globalEnemyDanger ?? [],
         },
         null,
         2
@@ -123,6 +127,8 @@ function parseScenarioEntries(entries: RawFileEntry[], fallbackName = 'Imported 
   let globalTurnEnd: Scenario['globalTurnEnd'] = undefined;
   let globalCombatStart: Scenario['globalCombatStart'] = undefined;
   let globalCombatEnd: Scenario['globalCombatEnd'] = undefined;
+  let globalHeroAmbush: Scenario['globalHeroAmbush'] = undefined;
+  let globalEnemyDanger: Scenario['globalEnemyDanger'] = undefined;
 
   for (const entry of entries) {
     const norm = entry.path.replace(/\\/g, '/');
@@ -170,6 +176,8 @@ function parseScenarioEntries(entries: RawFileEntry[], fallbackName = 'Imported 
       globalTurnEnd = parsed.globalTurnEnd;
       globalCombatStart = parsed.globalCombatStart;
       globalCombatEnd = parsed.globalCombatEnd;
+      globalHeroAmbush = parsed.globalHeroAmbush;
+      globalEnemyDanger = parsed.globalEnemyDanger;
     } else if (rel[0] === 'characters' && joined.endsWith('.json')) {
       characters.push(JSON.parse(entry.text));
     } else if (rel[0] === 'enemies' && joined.endsWith('.json')) {
@@ -196,6 +204,8 @@ function parseScenarioEntries(entries: RawFileEntry[], fallbackName = 'Imported 
     globalTurnEnd,
     globalCombatStart,
     globalCombatEnd,
+    globalHeroAmbush,
+    globalEnemyDanger,
   };
 }
 

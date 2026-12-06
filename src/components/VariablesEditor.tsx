@@ -11,12 +11,16 @@ interface VariablesEditorProps {
   globalTurnEnd: EffectBlock[];
   globalCombatStart: EffectBlock[];
   globalCombatEnd: EffectBlock[];
+  globalHeroAmbush?: EffectBlock[];
+  globalEnemyDanger?: EffectBlock[];
   onChangeVariables: (vars: VariableDef[]) => void;
   onChangeRules: (rules: ScenarioRules) => void;
   onChangeGlobalTurnStart: (blocks: EffectBlock[]) => void;
   onChangeGlobalTurnEnd: (blocks: EffectBlock[]) => void;
   onChangeGlobalCombatStart: (blocks: EffectBlock[]) => void;
   onChangeGlobalCombatEnd: (blocks: EffectBlock[]) => void;
+  onChangeGlobalHeroAmbush?: (blocks: EffectBlock[]) => void;
+  onChangeGlobalEnemyDanger?: (blocks: EffectBlock[]) => void;
 }
 
 export const VariablesEditor: React.FC<VariablesEditorProps> = ({
@@ -27,12 +31,16 @@ export const VariablesEditor: React.FC<VariablesEditorProps> = ({
   globalTurnEnd,
   globalCombatStart,
   globalCombatEnd,
+  globalHeroAmbush = [],
+  globalEnemyDanger = [],
   onChangeVariables,
   onChangeRules,
   onChangeGlobalTurnStart,
   onChangeGlobalTurnEnd,
   onChangeGlobalCombatStart,
   onChangeGlobalCombatEnd,
+  onChangeGlobalHeroAmbush,
+  onChangeGlobalEnemyDanger,
 }) => {
   const addVar = () => {
     const next: VariableDef = {
@@ -470,6 +478,24 @@ export const VariablesEditor: React.FC<VariablesEditorProps> = ({
           variableDefs={variables}
           title="Global On Turn End"
         />
+        {onChangeGlobalHeroAmbush && (
+          <EffectBuilder
+            blocks={globalHeroAmbush}
+            onChange={onChangeGlobalHeroAmbush}
+            varNames={variables.map((v) => v.name).filter(Boolean)}
+            variableDefs={variables}
+            title="Global On Hero Ambush (AMBUSH!!)"
+          />
+        )}
+        {onChangeGlobalEnemyDanger && (
+          <EffectBuilder
+            blocks={globalEnemyDanger}
+            onChange={onChangeGlobalEnemyDanger}
+            varNames={variables.map((v) => v.name).filter(Boolean)}
+            variableDefs={variables}
+            title="Global On Enemy Danger (DANGER!!)"
+          />
+        )}
       </div>
     </div>
   );

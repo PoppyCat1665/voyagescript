@@ -256,6 +256,8 @@ export interface CreateEncounterFromProximityInput {
   triggerPlacementId?: string;
   fallbackEnemyIds?: string[];
   globalCombatStart?: EffectBlock[];
+  globalHeroAmbush?: EffectBlock[];
+  globalEnemyDanger?: EffectBlock[];
   globalVars?: Record<string, VariableState>;
   inventory?: AwardedItem[];
   rng?: () => number;
@@ -305,7 +307,7 @@ export function createEncounterFromProximity(
       ...hero,
       encounterId: input.encounterId,
       initiative: input.advantageState === 'advantage' ? freshInit + 100 : freshInit,
-      shield: input.advantageState === 'advantage' ? hero.shield + 3 : hero.shield,
+      shield: hero.shield,
     });
   }
 
@@ -384,6 +386,54 @@ export function createEncounterFromProximity(
         hooks,
         currentUnit.instanceId,
         undefined,
+        allCombatants,
+        rng,
+        curGlobalVars,
+        curInventory
+      );
+      allCombatants = res.updatedCombatants;
+      curGlobalVars = res.updatedGlobalVars;
+      curInventory = res.updatedInventory;
+      totalGoldDelta += res.goldDelta;
+      logs.push(...res.logs);
+    }
+  }
+
+  if (
+    input.advantageState === 'advantage' &&
+    input.globalHeroAmbush &&
+    input.globalHeroAmbush.length > 0
+  ) {
+    const leadHero = allCombatants.find((c) => c.kind === 'character' && c.currentHp > 0);
+    const leadEnemy = allCombatants.find((c) => c.kind === 'enemy' && c.currentHp > 0);
+    if (leadHero) {
+      const res = executeEffectBlocks(
+        input.globalHeroAmbush,
+        leadHero.instanceId,
+        leadEnemy?.instanceId,
+        allCombatants,
+        rng,
+        curGlobalVars,
+        curInventory
+      );
+      allCombatants = res.updatedCombatants;
+      curGlobalVars = res.updatedGlobalVars;
+      curInventory = res.updatedInventory;
+      totalGoldDelta += res.goldDelta;
+      logs.push(...res.logs);
+    }
+  } else if (
+    input.advantageState === 'disadvantage' &&
+    input.globalEnemyDanger &&
+    input.globalEnemyDanger.length > 0
+  ) {
+    const leadEnemy = allCombatants.find((c) => c.kind === 'enemy' && c.currentHp > 0);
+    const leadHero = allCombatants.find((c) => c.kind === 'character' && c.currentHp > 0);
+    if (leadEnemy) {
+      const res = executeEffectBlocks(
+        input.globalEnemyDanger,
+        leadEnemy.instanceId,
+        leadHero?.instanceId,
         allCombatants,
         rng,
         curGlobalVars,

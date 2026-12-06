@@ -286,6 +286,65 @@ describe('encounterEngine', () => {
         'h_high',
       ]);
     });
+
+    it('grants no default shield on hero ambush and runs globalHeroAmbush / globalEnemyDanger hooks when configured', () => {
+      const h1 = makeHero('h_1', { shield: 0 });
+      const foe = makeEnemyTemplate('slime');
+      const heroWorlds: Record<string, HeroWorldState> = {
+        h_1: { heroId: 'h_1', sourceId: 'src_h_1', controllerId: 'host', mapId: 'm1', x: 5, y: 5, facing: 'E', encounterId: null },
+      };
+      const liveEnemies: AiLiveEnemyInstance[] = [
+        { id: 'p_1', x: 5, y: 5, enemyIds: ['slime'], label: 'Slime', ambushable: true, roamMode: 'stationary', chasing: false, facing: 'W' },
+      ];
+
+      const plainAdv = createEncounterFromProximity({
+        encounterId: 'enc_plain_adv',
+        mapId: 'm1',
+        combatTile: { x: 5, y: 5 },
+        reason: 'Ambush',
+        advantageState: 'advantage',
+        heroWorlds,
+        heroes: [h1],
+        liveEnemies,
+        enemyCatalog: [foe],
+        rng: () => 0.5,
+      });
+      expect(plainAdv.encounter.combatants.find((c) => c.instanceId === 'h_1')?.shield).toBe(0);
+
+      const customAdv = createEncounterFromProximity({
+        encounterId: 'enc_custom_adv',
+        mapId: 'm1',
+        combatTile: { x: 5, y: 5 },
+        reason: 'Ambush',
+        advantageState: 'advantage',
+        heroWorlds,
+        heroes: [h1],
+        liveEnemies,
+        enemyCatalog: [foe],
+        globalHeroAmbush: [{ id: 'ga1', type: 'shield', min: 5, max: 5, scope: 'all_heroes' }],
+        globalEnemyDanger: [{ id: 'gd1', type: 'damage', min: 4, max: 4, scope: 'all_heroes' }],
+        rng: () => 0.5,
+      });
+      expect(customAdv.encounter.combatants.find((c) => c.instanceId === 'h_1')?.shield).toBe(5);
+      expect(customAdv.encounter.combatants.find((c) => c.instanceId === 'h_1')?.currentHp).toBe(30);
+
+      const customDis = createEncounterFromProximity({
+        encounterId: 'enc_custom_dis',
+        mapId: 'm1',
+        combatTile: { x: 5, y: 5 },
+        reason: 'Danger',
+        advantageState: 'disadvantage',
+        heroWorlds,
+        heroes: [h1],
+        liveEnemies,
+        enemyCatalog: [foe],
+        globalHeroAmbush: [{ id: 'ga1', type: 'shield', min: 5, max: 5, scope: 'all_heroes' }],
+        globalEnemyDanger: [{ id: 'gd1', type: 'damage', min: 4, max: 4, scope: 'all_heroes' }],
+        rng: () => 0.5,
+      });
+      expect(customDis.encounter.combatants.find((c) => c.instanceId === 'h_1')?.shield).toBe(0);
+      expect(customDis.encounter.combatants.find((c) => c.instanceId === 'h_1')?.currentHp).toBe(26);
+    });
   });
 
   describe('3. Free-Roam Enemy Patrol & Aggro Chase', () => {
