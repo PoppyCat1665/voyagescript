@@ -6897,7 +6897,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            padding: 20,
+            padding: isCompactMobile ? 8 : 20,
           }}
         >
           <div
@@ -6905,6 +6905,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             style={{
               maxWidth: 660,
               width: '100%',
+              maxHeight: 'calc(100dvh - 16px)',
+              display: 'flex',
+              flexDirection: 'column',
               background: 'linear-gradient(155deg, rgba(16, 22, 36, 0.98) 0%, rgba(10, 14, 24, 0.98) 100%)',
               border: '2px solid rgba(250, 204, 21, 0.75)',
               boxShadow: '0 0 50px rgba(250, 204, 21, 0.2), 0 20px 50px rgba(0, 0, 0, 0.85)',
@@ -6916,19 +6919,20 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             <div
               style={{
                 background: 'linear-gradient(105deg, #facc15 0%, #f59e0b 65%, #d97706 100%)',
-                padding: '14px 24px',
+                padding: isCompactMobile ? '7px 14px' : '14px 24px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: 12,
+                gap: 8,
+                flexShrink: 0,
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, transform: 'skewX(-8deg)' }}>
-                <Trophy size={24} color="#111827" />
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, transform: 'skewX(-8deg)' }}>
+                <Trophy size={isCompactMobile ? 18 : 24} color="#111827" />
                 <span
                   style={{
                     color: '#111827',
-                    fontSize: '1.55rem',
+                    fontSize: isCompactMobile ? '1.1rem' : '1.55rem',
                     fontWeight: 900,
                     letterSpacing: '0.08em',
                   }}
@@ -6936,15 +6940,15 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   VICTORY!!
                 </span>
               </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 <span
                   style={{
                     background: 'rgba(17, 24, 39, 0.88)',
                     color: '#fde047',
-                    padding: '4px 10px',
+                    padding: isCompactMobile ? '2px 8px' : '4px 10px',
                     borderRadius: 6,
                     fontWeight: 800,
-                    fontSize: '0.88rem',
+                    fontSize: isCompactMobile ? '0.75rem' : '0.88rem',
                   }}
                 >
                   +{victoryResult.totalXp} XP
@@ -6953,10 +6957,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   style={{
                     background: 'rgba(17, 24, 39, 0.88)',
                     color: '#fbbf24',
-                    padding: '4px 10px',
+                    padding: isCompactMobile ? '2px 8px' : '4px 10px',
                     borderRadius: 6,
                     fontWeight: 800,
-                    fontSize: '0.88rem',
+                    fontSize: isCompactMobile ? '0.75rem' : '0.88rem',
                   }}
                 >
                   +{victoryResult.totalGold} Gold
@@ -6964,22 +6968,22 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               </div>
             </div>
 
-            <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div style={{ padding: isCompactMobile ? '10px 12px' : 20, display: 'flex', flexDirection: 'column', gap: isCompactMobile ? 8 : 16, overflowY: 'auto', minHeight: 0 }}>
               {/* Party Levels & Stat Gains */}
               <div>
                 <div
                   style={{
-                    fontSize: '0.75rem',
+                    fontSize: isCompactMobile ? '0.68rem' : '0.75rem',
                     fontWeight: 800,
                     letterSpacing: '0.1em',
                     color: '#94a3b8',
                     textTransform: 'uppercase',
-                    marginBottom: 8,
+                    marginBottom: isCompactMobile ? 5 : 8,
                   }}
                 >
                   Party Experience &amp; Growth
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: isCompactMobile ? 5 : 8 }}>
                   {victoryResult.heroSummaries.map((h) => {
                     const leveledUp = h.newLevel > h.prevLevel;
                     const xpPct = Math.max(0, Math.min(100, Math.round((h.xp / Math.max(1, h.xpNeeded)) * 100)));
@@ -6987,32 +6991,32 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       <div
                         key={h.instanceId}
                         style={{
-                          padding: '10px 12px',
+                          padding: isCompactMobile ? '6px 10px' : '10px 12px',
                           borderRadius: 8,
                           background: leveledUp ? 'rgba(250, 204, 21, 0.08)' : 'rgba(255, 255, 255, 0.03)',
                           border: leveledUp ? '1px solid rgba(250, 204, 21, 0.45)' : '1px solid rgba(148, 163, 184, 0.16)',
                           display: 'flex',
                           flexDirection: 'column',
-                          gap: 6,
+                          gap: isCompactMobile ? 4 : 6,
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <strong style={{ color: h.survived ? '#f8fafc' : '#94a3b8', fontSize: '0.96rem' }}>
+                            <strong style={{ color: h.survived ? '#f8fafc' : '#94a3b8', fontSize: isCompactMobile ? '0.82rem' : '0.96rem' }}>
                               {h.name}
                             </strong>
                             {!h.survived && (
-                              <span className="badge badge-crimson" style={{ fontSize: '0.7rem' }}>KO (No XP)</span>
+                              <span className="badge badge-crimson" style={{ fontSize: '0.65rem' }}>KO (No XP)</span>
                             )}
                             {leveledUp && (
                               <span
                                 style={{
                                   background: 'linear-gradient(90deg, #facc15, #f59e0b)',
                                   color: '#111827',
-                                  padding: '2px 8px',
+                                  padding: '2px 7px',
                                   borderRadius: 4,
                                   fontWeight: 900,
-                                  fontSize: '0.72rem',
+                                  fontSize: isCompactMobile ? '0.65rem' : '0.72rem',
                                   letterSpacing: '0.06em',
                                   transform: 'skewX(-8deg)',
                                 }}
@@ -7021,7 +7025,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                               </span>
                             )}
                           </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.84rem' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: isCompactMobile ? '0.75rem' : '0.84rem' }}>
                             {leveledUp ? (
                               <span style={{ color: '#fde047', fontWeight: 800 }}>
                                 Lv.{h.prevLevel} → Lv.{h.newLevel}
@@ -7042,7 +7046,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                           <div
                             style={{
                               flex: 1,
-                              height: 7,
+                              height: isCompactMobile ? 5 : 7,
                               borderRadius: 999,
                               background: 'rgba(15, 23, 42, 0.9)',
                               overflow: 'hidden',
@@ -7060,7 +7064,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                               }}
                             />
                           </div>
-                          <span style={{ fontSize: '0.75rem', color: '#94a3b8', minWidth: 88, textAlign: 'right' }}>
+                          <span style={{ fontSize: isCompactMobile ? '0.68rem' : '0.75rem', color: '#94a3b8', minWidth: isCompactMobile ? 74 : 88, textAlign: 'right' }}>
                             {h.xp} / {h.xpNeeded} XP
                           </span>
                         </div>
@@ -7074,32 +7078,32 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               <div>
                 <div
                   style={{
-                    fontSize: '0.75rem',
+                    fontSize: isCompactMobile ? '0.68rem' : '0.75rem',
                     fontWeight: 800,
                     letterSpacing: '0.1em',
                     color: '#94a3b8',
                     textTransform: 'uppercase',
-                    marginBottom: 8,
+                    marginBottom: isCompactMobile ? 4 : 8,
                   }}
                 >
                   Items Obtained
                 </div>
                 {victoryResult.droppedItems.length === 0 ? (
-                  <div style={{ fontSize: '0.84rem', color: '#64748b', fontStyle: 'italic' }}>
+                  <div style={{ fontSize: isCompactMobile ? '0.75rem' : '0.84rem', color: '#64748b', fontStyle: 'italic' }}>
                     No items dropped.
                   </div>
                 ) : (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                     {victoryResult.droppedItems.map((drop, i) => (
                       <div
                         key={`${drop.item.id}_${i}`}
                         style={{
-                          padding: '6px 12px',
+                          padding: isCompactMobile ? '4px 9px' : '6px 12px',
                           borderRadius: 6,
                           background: 'rgba(56, 189, 248, 0.1)',
                           border: '1px solid rgba(56, 189, 248, 0.35)',
                           color: '#e0f2fe',
-                          fontSize: '0.85rem',
+                          fontSize: isCompactMobile ? '0.75rem' : '0.85rem',
                           fontWeight: 700,
                         }}
                       >
@@ -7110,13 +7114,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 )}
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: isCompactMobile ? 0 : 4 }}>
                 <button
                   type="button"
                   className="btn btn-primary"
                   onClick={handleCloseVictoryResult}
                   style={{
-                    padding: '10px 26px',
+                    padding: isCompactMobile ? '7px 18px' : '10px 26px',
+                    fontSize: isCompactMobile ? '0.82rem' : undefined,
                     fontWeight: 800,
                     letterSpacing: '0.05em',
                     transform: 'skewX(-6deg)',

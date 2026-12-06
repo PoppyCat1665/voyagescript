@@ -45,6 +45,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v2.10.0-dev4 (2026-12-06)
+- **Compact Victory Result Screen**: Bounded the Victory Result Screen to `calc(100dvh - 16px)` with a pinned header, scrollable body, and compact mobile landscape spacing so the `VICTORY!!` banner and **Continue to Map** button are never clipped.
+
 ### v2.10.0-dev3 (2026-12-06)
 - **Multi-Touch Controls**: Tracked active joystick pointer ID and triggered **Sword** & **Interact** on `pointerdown` so you can move and swing/interact simultaneously on mobile.
 - **Mobile Layout & Top Bar Cleanup**: Moved `AMBUSH!!`/`DANGER!!` inline in the combat top bar, redesigned the Scenario File Manager hero/action grid and scenario cards (`minmax(min(100%, 270px), 1fr)`) so mobile doesn't zoom out, and removed the redundant **Host Multiplayer** button from the top P2P Co-op bar.

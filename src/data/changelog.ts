@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev3';
+export const APP_VERSION = 'v2.10.0-dev4';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev4',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Compact Scrollable Victory Result Screen on Mobile',
+    highlights: [
+      'Victory Result Screen: Bounded card height to calc(100dvh - 16px) with a pinned header, scrollable body, and compact mobile spacing/font sizes so the VICTORY!! header and Continue to Map button never clip off-screen.',
+    ],
+  },
   {
     version: 'v2.10.0-dev3',
     date: '2026-12-06',
