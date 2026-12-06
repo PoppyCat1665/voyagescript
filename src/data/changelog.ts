@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev19';
+export const APP_VERSION = 'v2.10.0-dev20';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev20',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Fix Official Scenario Launch on Large Libraries (?scenario= URL Param)',
+    highlights: [
+      'Fixed `handleStartScenario` and `handleHostMultiplayer` (`App.tsx`) writing `ACTIVE_KEY` after `LIBRARY_KEY` (which could fail on 5 MB `localStorage` quota) and added `?scenario=<id>` directly to the play URL so new tabs always launch the clicked scenario instead of falling back to an older IndexedDB `activeId`.',
+    ],
+  },
   {
     version: 'v2.10.0-dev19',
     date: '2026-12-06',
