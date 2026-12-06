@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev38';
+export const APP_VERSION = 'v2.10.0-dev39';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev39',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Mobile Floating Joystick with First-Touch Zone & Boundary Feedback',
+    highlights: [
+      'Replaced the fixed bottom-left joystick with `FloatingJoystick.tsx` (`maxRadius: 55px`, 10% deadzone, clamped thumb knob, `pointerId` multi-touch isolation, and 0.15s fade-out on release).',
+      'Added a one-time visible bottom-left activation zone + pulsing ghost joystick hint on initial load that permanently fades out (`0.25s`) on first touch.',
+      'Added >=95% boundary ring glow/brightening feedback and strict `zIndex: 17` stacking below all HUD elements, action buttons, and modals.',
+    ],
+  },
   {
     version: 'v2.10.0-dev38',
     date: '2026-12-06',

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   BookmarkCheck,
@@ -117,6 +117,7 @@ import {
 } from '../engine/aiDmEngine';
 import { AiDmDrawer } from './AiDmDrawer';
 import { CampaignResultsModal } from './CampaignResultsModal';
+import { FloatingJoystick } from './FloatingJoystick';
 import { LootToastFeed } from './LootToastFeed';
 import { NpcDialogueOverlay } from './NpcDialogueOverlay';
 import { PartyMenuModal, type TransferRecipient } from './PartyMenuModal';
@@ -629,8 +630,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   const playerFacingRef = useRef(playerFacing);
   const keysHeldRef = useRef<Record<string, boolean>>({});
   const joystickVecRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const activeJoystickPointerIdRef = useRef<number | null>(null);
-  const [joystickKnob, setJoystickKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const handleFloatingJoystickVector = useCallback((vec: { x: number; y: number }) => {
+    joystickVecRef.current = { x: vec.x, y: vec.y };
+  }, []);
   const lastTrapTileRef = useRef<string | null>(null);
   const lastTerrainTouchRef = useRef<{ key: string; at: number } | null>(null);
   const encounterCooldownRef = useRef<number>(0);
@@ -7437,88 +7439,16 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             </div>
           </div>
 
-          {/* MOBILE TOUCH CONTROLS: Virtual Analog Joystick (Bottom-Left) & Interact Button (Bottom-Right) */}
+          {/* MOBILE TOUCH CONTROLS: Floating Joystick (Bottom-Left, below HUD/modals) & Action Buttons (Bottom-Right) */}
+          <FloatingJoystick
+            enabled={showTouchControls || isCompactMobile}
+            disabled={isLocalInputPaused || Boolean(campaignResults || inspectedSkill || inspectedCombatantId)}
+            zIndex={17}
+            maxRadius={55}
+            onVectorChange={handleFloatingJoystickVector}
+          />
           {showTouchControls && (
             <>
-              <div
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  activeJoystickPointerIdRef.current = e.pointerId;
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const cx = rect.left + rect.width / 2;
-                  const cy = rect.top + rect.height / 2;
-                  const maxR = rect.width * 0.36;
-                  const dx = e.clientX - cx;
-                  const dy = e.clientY - cy;
-                  const dist = Math.hypot(dx, dy);
-                  const clamp = dist > maxR ? maxR / dist : 1;
-                  const kx = dx * clamp;
-                  const ky = dy * clamp;
-                  joystickVecRef.current = { x: kx / maxR, y: ky / maxR };
-                  setJoystickKnob({ x: kx, y: ky });
-                }}
-                onPointerMove={(e) => {
-                  if (e.buttons === 0 && e.pointerType === 'mouse') return;
-                  if (activeJoystickPointerIdRef.current !== e.pointerId) return;
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const cx = rect.left + rect.width / 2;
-                  const cy = rect.top + rect.height / 2;
-                  const maxR = rect.width * 0.36;
-                  const dx = e.clientX - cx;
-                  const dy = e.clientY - cy;
-                  const dist = Math.hypot(dx, dy);
-                  const clamp = dist > maxR ? maxR / dist : 1;
-                  const kx = dx * clamp;
-                  const ky = dy * clamp;
-                  joystickVecRef.current = { x: kx / maxR, y: ky / maxR };
-                  setJoystickKnob({ x: kx, y: ky });
-                }}
-                onPointerUp={(e) => {
-                  if (activeJoystickPointerIdRef.current !== null && activeJoystickPointerIdRef.current !== e.pointerId) return;
-                  activeJoystickPointerIdRef.current = null;
-                  joystickVecRef.current = { x: 0, y: 0 };
-                  setJoystickKnob({ x: 0, y: 0 });
-                }}
-                onPointerCancel={(e) => {
-                  if (activeJoystickPointerIdRef.current !== null && activeJoystickPointerIdRef.current !== e.pointerId) return;
-                  activeJoystickPointerIdRef.current = null;
-                  joystickVecRef.current = { x: 0, y: 0 };
-                  setJoystickKnob({ x: 0, y: 0 });
-                }}
-                style={{
-                  position: 'absolute',
-                  bottom: isCompactMobile ? 12 : 22,
-                  left: isCompactMobile ? 12 : 22,
-                  zIndex: 25,
-                  width: isCompactMobile ? 92 : 118,
-                  height: isCompactMobile ? 92 : 118,
-                  borderRadius: '50%',
-                  background: 'rgba(13, 17, 23, 0.55)',
-                  backdropFilter: 'blur(6px)',
-                  border: '2px solid rgba(56, 189, 248, 0.45)',
-                  boxShadow: '0 8px 24px rgba(0,0,0,0.45)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  touchAction: 'none',
-                  userSelect: 'none',
-                }}
-              >
-                <div
-                  style={{
-                    width: isCompactMobile ? 36 : 46,
-                    height: isCompactMobile ? 36 : 46,
-                    borderRadius: '50%',
-                    background: 'radial-gradient(circle, rgba(56, 189, 248, 0.9), rgba(2, 132, 199, 0.85))',
-                    border: '2px solid #e0f2fe',
-                    boxShadow: '0 4px 12px rgba(56, 189, 248, 0.5)',
-                    transform: `translate3d(${joystickKnob.x}px, ${joystickKnob.y}px, 0)`,
-                    pointerEvents: 'none',
-                  }}
-                />
-              </div>
 
               <button
                 type="button"
