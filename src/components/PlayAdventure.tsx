@@ -1279,26 +1279,31 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         }, 360);
       }
     }
+    const pendingEncInSnap = myHero
+      ? Object.values(snap.encounters).find(
+          (e) =>
+            e.victoryResult == null &&
+            e.pendingJoiners.some((pj) => pj.kind === 'character' && pj.heroId === myHero.instanceId)
+        )?.encounterId
+      : undefined;
+    const snapEncId = myHw?.encounterId ?? pendingEncInSnap ?? effectiveEncounterId;
+
     if (
       snap.lastCombatAnim &&
-      snap.lastCombatAnim.id !== lastSeenCombatAnimIdRef.current &&
-      Date.now() - snap.lastCombatAnim.at < 2500
+      snap.lastCombatAnim.id !== lastSeenCombatAnimIdRef.current
     ) {
       const anim = snap.lastCombatAnim;
-      const myEncId = myHw?.encounterId ?? effectiveEncounterId;
-      if (myEncId && anim.encounterId === myEncId) {
+      if (snapEncId && anim.encounterId === snapEncId) {
         lastSeenCombatAnimIdRef.current = anim.id;
         triggerCombatAnimationRef.current?.(anim.attackerId, anim.targetId, anim.kind, () => {});
       }
     }
     if (
       snap.lastLuckAnim &&
-      snap.lastLuckAnim.id !== lastSeenLuckAnimIdRef.current &&
-      Date.now() - snap.lastLuckAnim.at < 2500
+      snap.lastLuckAnim.id !== lastSeenLuckAnimIdRef.current
     ) {
       const luck = snap.lastLuckAnim;
-      const myEncId = myHw?.encounterId ?? effectiveEncounterId;
-      if (myEncId && luck.encounterId === myEncId) {
+      if (snapEncId && luck.encounterId === snapEncId) {
         lastSeenLuckAnimIdRef.current = luck.id;
         playLuckAnimationRef.current?.(luck.actorName, luck.skillName, luck.events, () => {});
       }
@@ -3164,6 +3169,35 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         getBagForController(target?.controllerId ?? localControllerId)
       );
       consumeScriptResultTelemetry(res, undefined, res.updatedCombatants);
+      const bgAtkType: SkillAttackType =
+        chosenSkill.attackType ??
+        (chosenSkill.target === 'single_monster' || chosenSkill.target === 'random_monster' || chosenSkill.target === 'all_monsters' || chosenSkill.target === 'random_all'
+          ? 'melee'
+          : 'support');
+      if (res.luckEvents && res.luckEvents.length > 0) {
+        broadcastWorldSnapshot({
+          lastLuckAnim: {
+            id: `luck_bg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            encounterId: latestEnc.encounterId,
+            actorName: actor.name,
+            skillName: chosenSkill.name,
+            events: res.luckEvents,
+            at: Date.now(),
+          },
+          includeStaticWorld: false,
+        });
+      }
+      broadcastWorldSnapshot({
+        lastCombatAnim: {
+          id: `anim_bg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          encounterId: latestEnc.encounterId,
+          attackerId: actor.instanceId,
+          targetId: target?.instanceId,
+          kind: bgAtkType,
+          at: Date.now(),
+        },
+        includeStaticWorld: false,
+      });
       runLifecycleAndAdvance(actor, res.updatedCombatants, res.updatedGlobalVars, latestEnc.encounterId);
     }, 650);
     return () => clearTimeout(timer);
@@ -6441,6 +6475,43 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           setHeroes(merged);
           triggerCampaignComplete(cc, { heroes: merged });
           return;
+        }
+        const peerAtkType: SkillAttackType =
+          skill.attackType ??
+          (skill.target === 'single_monster' || skill.target === 'random_monster' || skill.target === 'all_monsters' || skill.target === 'random_all'
+            ? 'melee'
+            : 'support');
+        if (res.luckEvents && res.luckEvents.length > 0) {
+          if (enc.encounterId === effectiveEncounterId) {
+            playLuckAnimation(actor.name, skill.name, res.luckEvents, () => {});
+          } else {
+            broadcastWorldSnapshot({
+              lastLuckAnim: {
+                id: `luck_peer_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                encounterId: enc.encounterId,
+                actorName: actor.name,
+                skillName: skill.name,
+                events: res.luckEvents,
+                at: Date.now(),
+              },
+              includeStaticWorld: false,
+            });
+          }
+        }
+        if (enc.encounterId === effectiveEncounterId) {
+          playSkillAnimation(actor.instanceId, targetId, peerAtkType, () => {}, skill.particleRef);
+        } else {
+          broadcastWorldSnapshot({
+            lastCombatAnim: {
+              id: `anim_peer_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              encounterId: enc.encounterId,
+              attackerId: actor.instanceId,
+              targetId,
+              kind: peerAtkType,
+              at: Date.now(),
+            },
+            includeStaticWorld: false,
+          });
         }
         runLifecycleAndAdvance(actor, res.updatedCombatants, res.updatedGlobalVars, enc.encounterId);
         return;

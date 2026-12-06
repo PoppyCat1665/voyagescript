@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev45';
+export const APP_VERSION = 'v2.10.0-dev46';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev46',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Fix Peer Coin Toss & Attack Animation Sync Across All Paths',
+    highlights: [
+      'Removed cross-device clock skew check (`Date.now() - .at < 2500`) in `applyWorldSnapshot` and resolved pending-joiner encounter IDs directly from `snap.encounters`.',
+      'Broadcast `lastLuckAnim` and `lastCombatAnim` from Host `CombatActionIntent` (Peer skills) and background Auto-AI (Peer-only encounters) so Peers see every coin toss, dice roll, and attack animation.',
+    ],
+  },
   {
     version: 'v2.10.0-dev45',
     date: '2026-12-06',
