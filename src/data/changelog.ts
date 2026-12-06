@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev26';
+export const APP_VERSION = 'v2.10.0-dev27';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev27',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Hero & Enemy Combatant Inspector with Active Status Effects',
+    highlights: [
+      'Unified Combatant Inspector (`PlayAdventure.tsx`): Clicking either a Hero or an Enemy in combat (when not targeting a skill or item) opens the Inspector modal showing live HP/SP/MP/Shield, active status effects & key-values (e.g. `Burn: dmg: 2, count: 2`, `Bleed`, `Resonance`, `ATK` buffs), and skills with Effect Block breakdowns (enemy skills stay `???` until used).',
+    ],
+  },
   {
     version: 'v2.10.0-dev26',
     date: '2026-12-06',

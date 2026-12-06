@@ -633,7 +633,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   const encounterCooldownRef = useRef<number>(0);
   const [muted, setMuted] = useState(() => audioEngine.isMuted());
   const [inspectedSkill, setInspectedSkill] = useState<Skill | null>(null);
-  const [inspectedEnemyId, setInspectedEnemyId] = useState<string | null>(null);
+  const [inspectedCombatantId, setInspectedCombatantId] = useState<string | null>(null);
   const [revealedEnemySkills, setRevealedEnemySkills] = useState<Record<string, string[]>>(
     () => initialSave?.revealedEnemySkills ?? {}
   );
@@ -7608,7 +7608,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                         }
                         return;
                       }
-                      setSelectedTargetId(h.instanceId);
+                      setInspectedCombatantId(h.instanceId);
                     }}
                     onMouseEnter={() => setHoveredCombatantId(h.instanceId)}
                     onMouseLeave={() => setHoveredCombatantId((cur) => (cur === h.instanceId ? null : cur))}
@@ -7791,7 +7791,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                         return;
                       }
                       setSelectedTargetId(c.instanceId);
-                      if (c.currentHp > 0) setInspectedEnemyId(c.instanceId);
+                      if (c.currentHp > 0) setInspectedCombatantId(c.instanceId);
                     }}
                     onMouseEnter={() => setHoveredCombatantId(c.instanceId)}
                     onMouseLeave={() => setHoveredCombatantId((cur) => (cur === c.instanceId ? null : cur))}
@@ -9982,17 +9982,48 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         </div>
       )}
 
-      {inspectedEnemyId && (() => {
-        const inspectedEnemy = combatants.find((c) => c.instanceId === inspectedEnemyId);
-        if (!inspectedEnemy) return null;
-        const learnedIds = new Set(revealedEnemySkills[inspectedEnemy.sourceId] ?? []);
-        const totalSkills = inspectedEnemy.skills.length;
-        const learnedCount = inspectedEnemy.skills.filter((s) => learnedIds.has(s.id)).length;
+      {inspectedCombatantId && (() => {
+        const inspected = combatants.find((c) => c.instanceId === inspectedCombatantId);
+        if (!inspected) return null;
+        const isHero = inspected.kind === 'character';
+        const learnedIds = isHero ? null : new Set(revealedEnemySkills[inspected.sourceId] ?? []);
+        const totalSkills = inspected.skills.length;
+        const learnedCount = isHero
+          ? totalSkills
+          : inspected.skills.filter((s) => learnedIds!.has(s.id)).length;
+
+        const statusEntries: Array<{ key: string; label: string; detail: string }> = [];
+        for (const [k, st] of Object.entries(inspected.localVars ?? {})) {
+          if (st.mode === 'dict') {
+            const nonZero = Object.entries(st.dict ?? {}).filter(([, v]) => v !== 0);
+            if (nonZero.length > 0) {
+              statusEntries.push({
+                key: `var_${k}`,
+                label: k,
+                detail: nonZero.map(([dk, dv]) => `${dk}: ${dv}`).join(', '),
+              });
+            }
+          } else if (st.value !== 0) {
+            statusEntries.push({
+              key: `var_${k}`,
+              label: k,
+              detail: String(st.value),
+            });
+          }
+        }
+        (inspected.buffs ?? []).forEach((b, bIdx) => {
+          statusEntries.push({
+            key: `buff_${bIdx}_${b.stat}`,
+            label: b.stat.toUpperCase(),
+            detail: `${b.amount >= 0 ? `+${b.amount}` : b.amount} (${b.turnsRemaining}T)`,
+          });
+        });
+
         return (
           <div
             role="dialog"
             aria-modal="true"
-            onClick={() => setInspectedEnemyId(null)}
+            onClick={() => setInspectedCombatantId(null)}
             style={{
               position: 'fixed',
               inset: 0,
@@ -10014,34 +10045,71 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 10,
-                borderColor: 'rgba(248, 113, 113, 0.45)',
+                borderColor: isHero ? 'rgba(56, 189, 248, 0.45)' : 'rgba(248, 113, 113, 0.45)',
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <strong style={{ fontSize: '1rem', color: '#fca5a5' }}>
-                  {inspectedEnemy.name} {inspectedEnemy.level ? `Lv.${inspectedEnemy.level}` : ''}
+                <strong style={{ fontSize: '1rem', color: isHero ? '#7dd3fc' : '#fca5a5' }}>
+                  {inspected.name} {inspected.level ? `Lv.${inspected.level}` : ''}
                 </strong>
-                <button type="button" className="btn btn-sm" onClick={() => setInspectedEnemyId(null)}>
+                <button type="button" className="btn btn-sm" onClick={() => setInspectedCombatantId(null)}>
                   Close
                 </button>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                <span className="badge badge-red">
-                  HP {inspectedEnemy.currentHp}/{inspectedEnemy.maxHp}
+                <span className="badge badge-emerald">
+                  HP {inspected.currentHp}/{inspected.maxHp}
                 </span>
                 <span className="badge badge-cyan">
-                  SP {inspectedEnemy.currentSp ?? 0}/{inspectedEnemy.maxSp ?? 45}
+                  SP {inspected.currentSp ?? 0}/{inspected.maxSp ?? (isHero ? 100 : 45)}
                 </span>
-                {inspectedEnemy.shield > 0 && (
-                  <span className="badge badge-purple">Shield {inspectedEnemy.shield}</span>
+                {isHero && (
+                  <span className="badge badge-purple">
+                    MP {inspected.currentMana ?? 0}/{inspected.maxMana ?? 50}
+                  </span>
+                )}
+                {inspected.shield > 0 && (
+                  <span className="badge badge-purple">Shield {inspected.shield}</span>
                 )}
                 <span className="badge badge-gold">
-                  {learnedCount}/{totalSkills} Skills Learned
+                  {isHero ? `${totalSkills} Skills` : `${learnedCount}/${totalSkills} Skills Learned`}
                 </span>
               </div>
+
+              <div
+                style={{
+                  padding: '7px 10px',
+                  borderRadius: 8,
+                  background: 'var(--surface-2)',
+                  border: '1px solid var(--border)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 4,
+                }}
+              >
+                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#fde047' }}>
+                  Status Effects &amp; Buffs
+                </div>
+                {statusEntries.length === 0 ? (
+                  <div style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>None active</div>
+                ) : (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                    {statusEntries.map((st) => (
+                      <span
+                        key={st.key}
+                        className="badge badge-purple"
+                        style={{ fontSize: '0.72rem', padding: '3px 7px' }}
+                      >
+                        {st.label}: {st.detail}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {inspectedEnemy.skills.map((sk, idx) => {
-                  const isKnown = learnedIds.has(sk.id);
+                {inspected.skills.map((sk, idx) => {
+                  const isKnown = isHero || learnedIds!.has(sk.id);
                   if (!isKnown) {
                     return (
                       <div
@@ -10074,9 +10142,21 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                         <strong style={{ fontSize: '0.84rem', color: 'var(--gold)' }}>{sk.name}</strong>
-                        <span className="badge badge-purple" style={{ fontSize: '0.64rem' }}>
-                          {sk.attackType ?? sk.target.replace(/_/g, ' ')}
-                        </span>
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          {(sk.manaCost ?? 0) > 0 && (
+                            <span className="badge badge-purple" style={{ fontSize: '0.62rem' }}>
+                              {sk.manaCost} MP
+                            </span>
+                          )}
+                          {(sk.spCost ?? 0) > 0 && (
+                            <span className="badge badge-cyan" style={{ fontSize: '0.62rem' }}>
+                              {sk.spCost} SP
+                            </span>
+                          )}
+                          <span className="badge badge-purple" style={{ fontSize: '0.64rem' }}>
+                            {sk.attackType ?? sk.target.replace(/_/g, ' ')}
+                          </span>
+                        </div>
                       </div>
                       {sk.description && (
                         <div style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>{sk.description}</div>
