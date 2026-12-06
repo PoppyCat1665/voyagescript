@@ -239,3 +239,23 @@ npm test         # Run Vitest suite
 
 ### v2.5.0 (2026-12-04)
 - Added Conditional Locked Doors, Python-dict variables (`target.Burn["dmg"]`), and the 10-area **Chronicles of Aethelgard** campaign.
+
+---
+
+## Versioning & Update Guide
+
+### 1. Game / Engine Updates (`v2.10.0-devN`)
+Whenever you modify the VoyageScript engine, UI, or editor and push to `vdev-1`:
+1. Bump `APP_VERSION` and prepend a `CHANGELOG` entry in `src/data/changelog.ts`.
+2. Bump `"version"` in `package.json` to match (without the leading `v`, e.g. `"2.10.0-dev30"`).
+3. Run `npx tsc -b && npx vitest run` before committing and pushing.
+
+### 2. Scenario-Only Updates (e.g. `Threshold Containment Services`)
+Whenever you only update a built-in scenario's maps, enemies, chests, dialogues, or balance **without** changing game/engine code:
+1. Bump `meta.version` in `src/data/tcs/index.ts` (e.g. `'1.0.0'` → `'1.0.1'`), leaving `APP_VERSION` and `package.json` unchanged.
+2. Run `npx tsc -b && npx vitest run` to verify structural reachability and Monte Carlo balance.
+3. (Optional) Rebuild the standalone `.vss` archive with embedded audio:
+   ```bash
+   npx tsx scripts/build-tcs-vss.ts <base.vss> <out.vss>
+   ```
+
