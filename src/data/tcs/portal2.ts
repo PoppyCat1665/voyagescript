@@ -310,8 +310,8 @@ const CHESTS: Chest[] = [
 
 const DIALOGUES: DialogueTree[] = [
   linearTree('dlg_p2_attendant_in', 'Parking Attendant Mira (Lot B-4)', 'Parking Attendant Mira', 'Lot B-4 Security', [
-    'Thank goodness—another TCS agent! The barrier arm dropped on its own and trapped me down on the lower ramp.',
-    'The Valet Phantasm at the northeast toll plaza holds the override to the upper deck.',
+    'Thank goodness—another TCS agent! The barrier arm dropped on its own and trapped me up on the entry ramp.',
+    'The Valet Phantasm at the southeast toll plaza holds the override to the upper deck.',
     'Watch your poise when those headlights flare—take down The Phantom Sedan and I will meet you back in the Hub!',
   ]),
   linearTree('dlg_p2_attendant_hub', 'Parking Attendant Mira (Hub)', 'Parking Attendant Mira', 'Lot B-4 Security', [
@@ -327,7 +327,7 @@ const NPCS: NpcDefinition[] = [
     title: 'Lot B-4 Security',
     mapId: META.mapId,
     x: 8,
-    y: 22,
+    y: 6,
     dialogueId: 'dlg_p2_attendant_in',
     icon: '🚧',
     color: '#facc15',
@@ -336,46 +336,57 @@ const NPCS: NpcDefinition[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Map (44 x 30)
+// Map (56 x 32) — Multi-lane parking deck & switchback ramps
 // ---------------------------------------------------------------------------
 
 function buildMap(): ScenarioMap {
-  const m = new MapBuilder(META.mapId, META.name, 44, 30, T.lot_wall, BGM.dungeon);
+  const m = new MapBuilder(META.mapId, META.name, 56, 32, T.lot_wall, BGM.dungeon);
 
-  // Room 1: Entry Ramp & Booth
-  m.fill({ x: 2, y: 20, w: 8, h: 8 }, T.lot_asphalt);
-  m.fill({ x: 3, y: 20, w: 6, h: 1 }, T.lot_curb);
-  // Room 2: Lower Parking Bay
-  m.fill({ x: 12, y: 19, w: 10, h: 9 }, T.lot_asphalt);
-  m.fill({ x: 14, y: 20, w: 6, h: 1 }, T.lot_lines);
-  m.fill({ x: 14, y: 26, w: 6, h: 1 }, T.lot_lines);
-  m.fill({ x: 16, y: 22, w: 3, h: 2 }, T.lot_oil);
-  // Room 3: Oil-Slicked Concourse
-  m.fill({ x: 11, y: 6, w: 11, h: 10 }, T.lot_asphalt);
-  m.fill({ x: 13, y: 8, w: 7, h: 1 }, T.lot_lines);
-  m.fill({ x: 14, y: 11, w: 4, h: 2 }, T.lot_oil);
-  // Room 4: Valet Overflow Deck
-  m.fill({ x: 24, y: 18, w: 10, h: 9 }, T.lot_asphalt);
-  m.fill({ x: 26, y: 20, w: 6, h: 1 }, T.lot_curb);
-  m.fill({ x: 26, y: 24, w: 6, h: 1 }, T.lot_lines);
-  // Room 5: Toll Plaza (Miniboss + Pre-Boss Savepoint)
-  m.fill({ x: 24, y: 4, w: 9, h: 11 }, T.lot_asphalt);
-  m.fill({ x: 26, y: 13, w: 5, h: 1 }, T.lot_lines);
-  // Room 6: Upper Deck Boss Chamber (gated by 1-tile door at x=33, y=9)
-  m.fill({ x: 34, y: 4, w: 8, h: 11 }, T.lot_asphalt);
-  m.fill({ x: 33, y: 4, w: 1, h: 11 }, T.lot_wall);
-  m.set(33, 9, T.lot_lines);
+  // Zone 1: Top-West Entry Ramp & Booth
+  m.fill({ x: 2, y: 2, w: 8, h: 7 }, T.lot_asphalt);
+  m.fill({ x: 3, y: 2, w: 6, h: 1 }, T.lot_curb);
+  // Zone 2: North Driving Lane
+  m.fill({ x: 12, y: 2, w: 18, h: 7 }, T.lot_asphalt);
+  m.fill({ x: 14, y: 3, w: 14, h: 1 }, T.lot_lines);
+  m.fill({ x: 14, y: 7, w: 14, h: 1 }, T.lot_lines);
+  m.fill({ x: 20, y: 4, w: 3, h: 2 }, T.lot_oil);
+  // Zone 3: East Valet Switchback Ramp
+  m.fill({ x: 32, y: 3, w: 10, h: 12 }, T.lot_asphalt);
+  m.fill({ x: 34, y: 4, w: 6, h: 1 }, T.lot_curb);
+  m.fill({ x: 34, y: 12, w: 6, h: 1 }, T.lot_lines);
+  m.fill({ x: 35, y: 8, w: 3, h: 2 }, T.lot_oil);
+  // Zone 4: Central Oil-Slicked Concourse
+  m.fill({ x: 18, y: 14, w: 12, h: 8 }, T.lot_asphalt);
+  m.fill({ x: 20, y: 15, w: 8, h: 1 }, T.lot_lines);
+  m.fill({ x: 22, y: 17, w: 4, h: 2 }, T.lot_oil);
+  // Zone 5: West Lower Bay & Valet Overflow
+  m.fill({ x: 4, y: 15, w: 12, h: 12 }, T.lot_asphalt);
+  m.fill({ x: 6, y: 17, w: 8, h: 1 }, T.lot_curb);
+  m.fill({ x: 6, y: 24, w: 8, h: 1 }, T.lot_lines);
+  // Zone 6: South Driving Lane
+  m.fill({ x: 18, y: 24, w: 14, h: 6 }, T.lot_asphalt);
+  m.fill({ x: 20, y: 25, w: 10, h: 1 }, T.lot_lines);
+  m.fill({ x: 20, y: 28, w: 10, h: 1 }, T.lot_lines);
+  // Zone 7: Southeast Toll Plaza (Miniboss + Pre-Boss Savepoint)
+  m.fill({ x: 34, y: 20, w: 10, h: 10 }, T.lot_asphalt);
+  m.fill({ x: 36, y: 28, w: 6, h: 1 }, T.lot_lines);
+  // Zone 8: Upper Deck Boss Chamber (gated by 1-tile door at x=44, y=25)
+  m.fill({ x: 45, y: 20, w: 9, h: 10 }, T.lot_asphalt);
+  m.fill({ x: 44, y: 20, w: 1, h: 10 }, T.lot_wall);
+  m.set(44, 25, T.lot_lines);
 
   // Corridors (2-tile)
-  m.corridor(9, 23, 12, 23, T.lot_asphalt, 2); // R1 -> R2
-  m.corridor(16, 15, 16, 19, T.lot_asphalt, 2); // R2 -> R3
-  m.corridor(21, 22, 24, 22, T.lot_asphalt, 2); // R2 -> R4
-  m.corridor(21, 10, 24, 10, T.lot_asphalt, 2); // R3 -> R5
-  m.corridor(28, 14, 28, 18, T.lot_asphalt, 2); // R4 -> R5
+  m.corridor(9, 5, 12, 5, T.lot_asphalt, 2); // Z1 -> Z2
+  m.corridor(29, 5, 32, 5, T.lot_asphalt, 2); // Z2 -> Z3
+  m.corridor(29, 13, 32, 13, T.lot_asphalt, 2); // Z3 -> Z4
+  m.corridor(15, 17, 18, 17, T.lot_asphalt, 2); // Z4 -> Z5
+  m.corridor(15, 25, 18, 25, T.lot_asphalt, 2); // Z5 -> Z6
+  m.corridor(23, 21, 23, 24, T.lot_asphalt, 2); // Z4 -> Z6
+  m.corridor(31, 25, 34, 25, T.lot_asphalt, 2); // Z6 -> Z7
 
   // Return portal to Hub
   m.place(
-    P.portal('p2_return', HUB_ID, 2, 24, META.hubReturn.x, META.hubReturn.y, 'Return to TCS Hub')
+    P.portal('p2_return', HUB_ID, 3, 5, META.hubReturn.x, META.hubReturn.y, 'Return to TCS Hub')
   );
 
   // Lore & decorations
@@ -383,7 +394,7 @@ function buildMap(): ScenarioMap {
     P.lore(
       'p2_lore_ticket',
       6,
-      22,
+      3,
       'Lot B-4 Gate Log',
       '03:40 AM — Automated ticket dispenser printed 400 blank stubs before the sodium lamps flickered out. A black sedan with no plates has been circling the upper deck.',
       'Read Gate Log'
@@ -392,24 +403,24 @@ function buildMap(): ScenarioMap {
   m.place(
     P.lore(
       'p2_lore_notice',
-      20,
-      7,
+      33,
+      14,
       'Valet Dispatch Clipboard',
       'Note to night shift: oil slicks slow your footing, and headlight flashes rattle your SP. Ambush patrols from behind whenever possible.',
       'Read Clipboard'
     )
   );
-  m.place(P.deco('p2_dec_crate1', 'crate', 13, 20));
-  m.place(P.deco('p2_dec_barrel1', 'barrel', 19, 14, { particleRef: { emitterId: PX.steam } }));
-  m.place(P.deco('p2_dec_sign1', 'signpost', 25, 19));
+  m.place(P.deco('p2_dec_crate1', 'crate', 13, 3));
+  m.place(P.deco('p2_dec_barrel1', 'barrel', 20, 15, { particleRef: { emitterId: PX.steam } }));
+  m.place(P.deco('p2_dec_sign1', 'signpost', 6, 22));
 
   // One-use recovery node
   m.place(
     P.recovery(
       'p2_rec_cooler',
       'fountain',
-      12,
-      7,
+      40,
+      4,
       'Emergency Water Cooler',
       'You crack open a chilled jug from the attendant’s cooler. (+30 HP, +12 Mana)',
       'heal(30, self)\nheal_mana(12, self)\nplay_sound("sfx_heal")',
@@ -418,25 +429,34 @@ function buildMap(): ScenarioMap {
   );
 
   // Chests
-  m.place(P.chest('p2_pl_ch1', 'ch_p2_glovebox', 20, 26, 'Security Booth'));
-  m.place(P.chest('p2_pl_ch2', 'ch_p2_toolbox', 12, 14, 'Valet Toolbox'));
-  m.place(P.chest('p2_pl_ch3', 'ch_p2_trunk', 32, 25, 'Unmarked Sedan Trunk'));
-  m.place(P.chest('p2_pl_ch4', 'ch_p2_boss', 40, 6, 'Impound Safe'));
+  m.place(P.chest('p2_pl_ch1', 'ch_p2_glovebox', 28, 7, 'Security Booth'));
+  m.place(P.chest('p2_pl_ch2', 'ch_p2_toolbox', 19, 20, 'Valet Toolbox'));
+  m.place(P.chest('p2_pl_ch3', 'ch_p2_trunk', 6, 25, 'Unmarked Sedan Trunk'));
+  m.place(P.chest('p2_pl_ch4', 'ch_p2_boss', 52, 21, 'Impound Safe'));
 
-  // Spawn Zone for roaming patrols (grouped encounters, no BGM override so Ambush / Danger tracks play!)
+  // Spawn Zones for roaming patrols (distributed along lanes, strictly outside Boss Chamber x >= 44)
   m.place(
     P.spawnZone(
-      "p2_zone_patrol",
+      'p2_zone_patrol',
       [[EN_HOUND.id, EN_METER.id], [EN_METER.id, EN_METER.id], [EN_HOUND.id, EN_METER.id]],
-      19,
+      26,
+      9,
+      { count: 2, radius: 6, minPlayerDist: 4, respawnSeconds: 20, disabledWhenDefeatedId: META.bossPlacementId, label: 'Lot B-4 North Patrol Zone' }
+    )
+  );
+  m.place(
+    P.spawnZone(
+      'p2_zone_patrol_south',
+      [[EN_HOUND.id, EN_METER.id], [EN_METER.id, EN_METER.id], [EN_HOUND.id, EN_METER.id]],
       18,
-      { count: 3, radius: 10, minPlayerDist: 4, respawnSeconds: 20, disabledWhenDefeatedId: META.bossPlacementId, label: "Lot B-4 Patrol Zone" }
+      25,
+      { count: 2, radius: 6, minPlayerDist: 4, respawnSeconds: 20, disabledWhenDefeatedId: META.bossPlacementId, label: 'Lot B-4 South Patrol Zone' }
     )
   );
 
   // Miniboss + Door + Pre-Boss Savepoint + Main Boss
   m.place(
-    P.guardian(META.minibossPlacementId, [EN_MINIBOSS.id], 28, 9, 'Valet Phantasm (Miniboss)', undefined, {
+    P.guardian(META.minibossPlacementId, [EN_MINIBOSS.id], 39, 25, 'Valet Phantasm (Miniboss)', undefined, {
       enemySkillSequences: [
         seq('p2mb', ['sk_p2_mb_gate', 'sk_p2_mb_flash', 'sk_p2_mb_exhaust', 'sk_p2_mb_slick']),
       ],
@@ -446,17 +466,17 @@ function buildMap(): ScenarioMap {
     id: 'p2_door_boss',
     kind: 'door',
     refId: 'door',
-    x: 33,
-    y: 9,
+    x: 44,
+    y: 25,
     label: 'Upper Deck Barrier (Defeat Valet Phantasm)',
     doorCondition: { kind: 'enemy_defeated', placementId: META.minibossPlacementId },
   });
   m.place({
-    ...P.savepoint('p2_sp_boss', 31, 6, 'Toll Plaza Savepoint', 'Save before confronting The Phantom Sedan.'),
+    ...P.savepoint('p2_sp_boss', 41, 21, 'Toll Plaza Savepoint', 'Save before confronting The Phantom Sedan.'),
     particleRef: { emitterId: PX.saveGlow },
   });
   m.place(
-    P.guardian(META.bossPlacementId, [EN_BOSS.id], 38, 9, 'The Phantom Sedan (Boss)', BOSS_BGM[2], {
+    P.guardian(META.bossPlacementId, [EN_BOSS.id], 49, 25, 'The Phantom Sedan (Boss)', BOSS_BGM[2], {
       particleRef: { emitterId: PX.bossAura },
       enemySkillSequences: [
         seq('p2b', [

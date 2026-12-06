@@ -222,4 +222,182 @@ describe('TCS Campaign structural & balance validation', () => {
       expect(ch.maxSp).toBe(SP_MAX);
     }
   });
+
+  it('gives Portals 2–5 unique silhouettes, distinct entries, and progressively longer area & entry-to-boss paths', () => {
+    const portalWings = [1, 2, 3, 4, 5] as const;
+
+    const shortestPathToBoss = (wing: (typeof portalWings)[number]): number => {
+      const meta = PORTAL_META[wing];
+      const m = maps.find((x) => x.id === meta.mapId)!;
+      const boss = m.placements.find((p) => p.id === meta.bossPlacementId)!;
+      const dist = new Map<string, number>([[`${meta.entry.x},${meta.entry.y}`, 0]]);
+      const queue = [{ x: meta.entry.x, y: meta.entry.y }];
+      while (queue.length > 0) {
+        const cur = queue.shift()!;
+        const d = dist.get(`${cur.x},${cur.y}`)!;
+        if (cur.x === boss.x && cur.y === boss.y) return d;
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          const nx = cur.x + dx;
+          const ny = cur.y + dy;
+          if (nx < 0 || ny < 0 || nx >= m.width || ny >= m.height) continue;
+          const key = `${nx},${ny}`;
+          if (dist.has(key)) continue;
+          const tile = terrainMap.get(m.tiles[ny * m.width + nx]);
+          if (!tile?.passable) continue;
+          dist.set(key, d + 1);
+          queue.push({ x: nx, y: ny });
+        }
+      }
+      return -1;
+    };
+
+    const areas: number[] = [];
+    const pathLengths: number[] = [];
+    const dimensionKeys = new Set<string>();
+    const entryKeys = new Set<string>();
+
+    for (const w of portalWings) {
+      const meta = PORTAL_META[w];
+      const m = maps.find((x) => x.id === meta.mapId)!;
+      expect(m.width).toBeLessThanOrEqual(100);
+      expect(m.height).toBeLessThanOrEqual(100);
+
+      const area = m.width * m.height;
+      const pathLen = shortestPathToBoss(w);
+      expect(pathLen, `Portal ${w} boss must be reachable`).toBeGreaterThan(0);
+
+      areas.push(area);
+      pathLengths.push(pathLen);
+      dimensionKeys.add(`${m.width}x${m.height}`);
+      entryKeys.add(`${meta.entry.x},${meta.entry.y}`);
+    }
+
+    // Portal 1 (Basement) remains 44x30
+    const p1 = maps.find((x) => x.id === PORTAL_META[1].mapId)!;
+    expect(p1.width).toBe(44);
+    expect(p1.height).toBe(30);
+
+    // Unique dimensions & entries across all 5 portals
+    expect(dimensionKeys.size).toBe(5);
+    expect(entryKeys.size).toBe(5);
+
+    // Strictly increasing area and shortest-path traversal across Portals 1 -> 2 -> 3 -> 4 -> 5
+    for (let i = 1; i < portalWings.length; i++) {
+      expect(
+        areas[i],
+        `Portal ${portalWings[i]} area (${areas[i]}) must exceed Portal ${portalWings[i - 1]} (${areas[i - 1]})`
+      ).toBeGreaterThan(areas[i - 1]);
+      expect(
+        pathLengths[i],
+        `Portal ${portalWings[i]} path (${pathLengths[i]}) must exceed Portal ${portalWings[i - 1]} (${pathLengths[i - 1]})`
+      ).toBeGreaterThan(pathLengths[i - 1]);
+    }
+  });
+
+  it('seals each Boss Chamber behind its 1-tile door and isolates spawn_zones outside', () => {
+    for (const w of [1, 2, 3, 4, 5] as const) {
+      const meta = PORTAL_META[w];
+      const m = maps.find((x) => x.id === meta.mapId)!;
+      const boss = m.placements.find((p) => p.id === meta.bossPlacementId)!;
+      const doors = m.placements.filter((p) => p.kind === 'door');
+      const doorSet = new Set(doors.map((d) => `${d.x},${d.y}`));
+      const blockedSet = new Set(
+        m.placements
+          .filter((p) => p.kind === 'door' || p.kind === 'portal' || p.kind === 'shop')
+          .map((p) => `${p.x},${p.y}`)
+      );
+
+      // Door tile itself must have a passable floor tile underneath
+      for (const d of doors) {
+        const under = terrainMap.get(m.tiles[d.y * m.width + d.x]);
+        expect(under?.passable, `Door ${d.id} in ${m.id} must sit on passable terrain`).toBe(true);
+      }
+
+      // BFS from entry with doors treated as blocked must NOT reach boss
+      const reachableNoDoors = new Set<string>([`${meta.entry.x},${meta.entry.y}`]);
+      const q1 = [{ x: meta.entry.x, y: meta.entry.y }];
+      while (q1.length > 0) {
+        const cur = q1.shift()!;
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          const nx = cur.x + dx;
+          const ny = cur.y + dy;
+          if (nx < 0 || ny < 0 || nx >= m.width || ny >= m.height) continue;
+          const key = `${nx},${ny}`;
+          if (reachableNoDoors.has(key) || doorSet.has(key)) continue;
+          const tile = terrainMap.get(m.tiles[ny * m.width + nx]);
+          if (!tile?.passable) continue;
+          reachableNoDoors.add(key);
+          q1.push({ x: nx, y: ny });
+        }
+      }
+      expect(
+        reachableNoDoors.has(`${boss.x},${boss.y}`),
+        `Boss ${boss.id} in ${m.id} must be unreachable with doors closed`
+      ).toBe(false);
+
+      // Collect Boss Chamber tiles (all passable tiles reachable from boss without crossing doors)
+      const bossChamberTiles = new Set<string>([`${boss.x},${boss.y}`]);
+      const q2 = [{ x: boss.x, y: boss.y }];
+      while (q2.length > 0) {
+        const cur = q2.shift()!;
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          const nx = cur.x + dx;
+          const ny = cur.y + dy;
+          if (nx < 0 || ny < 0 || nx >= m.width || ny >= m.height) continue;
+          const key = `${nx},${ny}`;
+          if (bossChamberTiles.has(key) || doorSet.has(key)) continue;
+          const tile = terrainMap.get(m.tiles[ny * m.width + nx]);
+          if (!tile?.passable) continue;
+          bossChamberTiles.add(key);
+          q2.push({ x: nx, y: ny });
+        }
+      }
+
+      // Every spawn_zone must have >= spawnCount valid candidate tiles and never overlap Boss Chamber
+      const zones = m.placements.filter((p) => p.kind === 'spawn_zone');
+      expect(zones.length).toBeGreaterThanOrEqual(1);
+      for (const z of zones) {
+        const r = z.spawnRadius ?? 5;
+        const minDist = z.minPlayerDist ?? 3;
+        const need = z.spawnCount ?? 1;
+        let candidates = 0;
+
+        for (let yy = Math.max(0, z.y - r); yy <= Math.min(m.height - 1, z.y + r); yy++) {
+          for (let xx = Math.max(0, z.x - r); xx <= Math.min(m.width - 1, z.x + r); xx++) {
+            const key = `${xx},${yy}`;
+            expect(
+              bossChamberTiles.has(key),
+              `spawn_zone ${z.id} in ${m.id} bounding box overlaps Boss Chamber at (${xx},${yy})`
+            ).toBe(false);
+
+            const tile = terrainMap.get(m.tiles[yy * m.width + xx]);
+            if (!tile?.passable) continue;
+            if (blockedSet.has(key)) continue;
+            const distFromEntry = Math.hypot(xx - meta.entry.x, yy - meta.entry.y);
+            if (distFromEntry < minDist) continue;
+            candidates++;
+          }
+        }
+        expect(
+          candidates,
+          `spawn_zone ${z.id} in ${m.id} has only ${candidates} valid tiles (needs ${need})`
+        ).toBeGreaterThanOrEqual(need);
+      }
+    }
+  });
 });

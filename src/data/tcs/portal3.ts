@@ -336,8 +336,8 @@ const NPCS: NpcDefinition[] = [
     name: 'Night Clerk Devon',
     title: 'Galleria Night Shift',
     mapId: META.mapId,
-    x: 12,
-    y: 11,
+    x: 25,
+    y: 14,
     dialogueId: 'dlg_p3_clerk_in',
     icon: '🪪',
     color: '#f472b6',
@@ -346,51 +346,62 @@ const NPCS: NpcDefinition[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Map (44 x 30)
+// Map (64 x 36) — Central Atrium & Branching Store Wings
 // ---------------------------------------------------------------------------
 
 function buildMap(): ScenarioMap {
-  const m = new MapBuilder(META.mapId, META.name, 44, 30, T.mall_wall, BGM.dungeon);
+  const m = new MapBuilder(META.mapId, META.name, 64, 36, T.mall_wall, BGM.dungeon);
 
-  // Room 1: Galleria Entrance
-  m.fill({ x: 2, y: 21, w: 7, h: 7 }, T.mall_tile);
-  m.fill({ x: 4, y: 22, w: 3, h: 5 }, T.mall_carpet);
-  // Room 2: Main Concourse
-  m.fill({ x: 11, y: 19, w: 11, h: 9 }, T.mall_tile);
-  m.fill({ x: 14, y: 22, w: 5, h: 3 }, T.mall_neon);
-  // Room 3: Starlight Fountain Atrium
-  m.fill({ x: 10, y: 6, w: 12, h: 11 }, T.mall_tile);
-  m.fill({ x: 14, y: 10, w: 4, h: 3 }, T.mall_glass);
-  // Room 4: Food Court & Arcade
-  m.fill({ x: 24, y: 18, w: 10, h: 9 }, T.mall_carpet);
-  m.fill({ x: 26, y: 20, w: 6, h: 5 }, T.mall_neon);
-  // Room 5: Security Mezzanine (Miniboss + Pre-Boss Savepoint)
-  m.fill({ x: 24, y: 4, w: 9, h: 11 }, T.mall_tile);
-  m.fill({ x: 26, y: 7, w: 5, h: 5 }, T.mall_carpet);
-  // Room 6: Anchor Store Vault (gated by 1-tile door at x=33, y=9)
-  m.fill({ x: 34, y: 4, w: 8, h: 11 }, T.mall_carpet);
-  m.fill({ x: 36, y: 6, w: 4, h: 7 }, T.mall_neon);
-  m.fill({ x: 33, y: 4, w: 1, h: 11 }, T.mall_wall);
-  m.set(33, 9, T.mall_tile);
+  // Room 1: Galleria South Entrance
+  m.fill({ x: 26, y: 28, w: 11, h: 6 }, T.mall_tile);
+  m.fill({ x: 29, y: 29, w: 5, h: 5 }, T.mall_carpet);
+  // Room 2: South Concourse
+  m.fill({ x: 25, y: 22, w: 13, h: 5 }, T.mall_tile);
+  m.fill({ x: 28, y: 23, w: 7, h: 3 }, T.mall_neon);
+  // Room 3: Starlight Fountain Atrium (Central Hub)
+  m.fill({ x: 23, y: 12, w: 17, h: 9 }, T.mall_tile);
+  m.fill({ x: 29, y: 15, w: 5, h: 3 }, T.mall_glass);
+  // Room 4: East Food Court & Arcade (Side Wing)
+  m.fill({ x: 42, y: 13, w: 17, h: 12 }, T.mall_carpet);
+  m.fill({ x: 45, y: 15, w: 11, h: 8 }, T.mall_neon);
+  // Room 5: West Boutique Wing
+  m.fill({ x: 4, y: 12, w: 16, h: 9 }, T.mall_tile);
+  m.fill({ x: 6, y: 14, w: 12, h: 5 }, T.mall_carpet);
+  // Room 6: North-West Escalator Hall
+  m.fill({ x: 4, y: 3, w: 13, h: 7 }, T.mall_tile);
+  m.fill({ x: 7, y: 5, w: 7, h: 3 }, T.mall_neon);
+  // Room 7: North Promenade
+  m.fill({ x: 19, y: 3, w: 20, h: 7 }, T.mall_tile);
+  m.fill({ x: 21, y: 5, w: 16, h: 3 }, T.mall_neon);
+  // Room 8: Security Mezzanine (Miniboss + Pre-Boss Savepoint)
+  m.fill({ x: 41, y: 2, w: 10, h: 9 }, T.mall_tile);
+  m.fill({ x: 43, y: 4, w: 6, h: 5 }, T.mall_carpet);
+  // Room 9: Anchor Store Vault (gated by 1-tile door at x=51, y=6)
+  m.fill({ x: 52, y: 2, w: 10, h: 9 }, T.mall_carpet);
+  m.fill({ x: 54, y: 4, w: 6, h: 5 }, T.mall_neon);
+  m.fill({ x: 51, y: 2, w: 1, h: 9 }, T.mall_wall);
+  m.set(51, 6, T.mall_tile);
 
   // Corridors (2-tile)
-  m.corridor(8, 24, 11, 24, T.mall_tile, 2); // R1 -> R2
-  m.corridor(15, 16, 15, 19, T.mall_tile, 2); // R2 -> R3
-  m.corridor(21, 23, 24, 23, T.mall_tile, 2); // R2 -> R4
-  m.corridor(28, 14, 28, 18, T.mall_tile, 2); // R4 -> R5
-  m.corridor(21, 10, 24, 10, T.mall_tile, 2); // R3 -> R5
+  m.corridor(30, 27, 30, 28, T.mall_tile, 2); // R1 -> R2
+  m.corridor(30, 20, 30, 22, T.mall_tile, 2); // R2 -> R3
+  m.corridor(39, 16, 42, 16, T.mall_tile, 2); // R3 -> R4
+  m.corridor(19, 16, 23, 16, T.mall_tile, 2); // R3 -> R5
+  m.corridor(9, 9, 9, 12, T.mall_tile, 2); // R5 -> R6
+  m.corridor(16, 5, 19, 5, T.mall_tile, 2); // R6 -> R7
+  m.corridor(38, 5, 41, 5, T.mall_tile, 2); // R7 -> R8
 
   // Return portal to Hub
   m.place(
-    P.portal('p3_return', HUB_ID, 2, 24, META.hubReturn.x, META.hubReturn.y, 'Return to TCS Hub')
+    P.portal('p3_return', HUB_ID, 31, 33, META.hubReturn.x, META.hubReturn.y, 'Return to TCS Hub')
   );
 
   // Lore & decorations
   m.place(
     P.lore(
       'p3_lore_directory',
-      6,
-      22,
+      35,
+      30,
       'Starlight Galleria Directory',
       'WELCOME TO STARLIGHT GALLERIA — ALL STORES CLOSED AFTER 11:00 PM. Report any unauthorized mannequin movement or hovering patrol units to Night Clerk Devon at the Fountain Atrium.',
       'Read Directory'
@@ -399,27 +410,27 @@ function buildMap(): ScenarioMap {
   m.place(
     P.lore(
       'p3_lore_receipt',
-      25,
-      25,
+      44,
+      23,
       'Arcade Security Memo',
       'MEMO: The Escalator Sentinel has sealed the Anchor Store roll-down gate. Multiple Security Drones are swarming the Food Court—sweep them all at once if you can.',
       'Read Memo'
     )
   );
-  m.place(P.deco('p3_dec_stall1', 'stall', 12, 20));
-  m.place(P.deco('p3_dec_crate1', 'crate', 19, 26));
-  m.place(P.deco('p3_dec_statue1', 'statue', 19, 8));
-  m.place(P.deco('p3_dec_stall2', 'stall', 25, 19));
-  m.place(P.deco('p3_dec_crate2', 'crate', 32, 19));
-  m.place(P.deco('p3_dec_statue2', 'statue', 40, 12));
+  m.place(P.deco('p3_dec_stall1', 'stall', 26, 23));
+  m.place(P.deco('p3_dec_crate1', 'crate', 5, 19));
+  m.place(P.deco('p3_dec_statue1', 'statue', 37, 13));
+  m.place(P.deco('p3_dec_stall2', 'stall', 43, 14));
+  m.place(P.deco('p3_dec_crate2', 'crate', 57, 14));
+  m.place(P.deco('p3_dec_statue2', 'statue', 60, 9));
 
   // One-use recovery node
   m.place(
     P.recovery(
       'p3_rec_fountain',
       'fountain',
-      11,
-      15,
+      31,
+      13,
       'Atrium Wishing Fountain',
       'You scoop cool filtered water from the starlit basin. (+35 HP, +15 Mana)',
       'heal(35, self)\nheal_mana(15, self)\nplay_sound("sfx_heal")',
@@ -428,19 +439,37 @@ function buildMap(): ScenarioMap {
   );
 
   // Chests
-  m.place(P.chest('p3_pl_ch1', 'ch_p3_kiosk', 20, 20, 'Information Kiosk Drawer'));
-  m.place(P.chest('p3_pl_ch2', 'ch_p3_arcade', 32, 25, 'Arcade Prize Counter'));
-  m.place(P.chest('p3_pl_ch3', 'ch_p3_security', 25, 5, 'Security Mezzanine Locker'));
-  m.place(P.chest('p3_pl_ch4', 'ch_p3_boss', 40, 6, 'Anchor Store Vault'));
+  m.place(P.chest('p3_pl_ch1', 'ch_p3_kiosk', 36, 23, 'Information Kiosk Drawer'));
+  m.place(P.chest('p3_pl_ch2', 'ch_p3_arcade', 57, 23, 'Arcade Prize Counter'));
+  m.place(P.chest('p3_pl_ch3', 'ch_p3_security', 42, 3, 'Security Mezzanine Locker'));
+  m.place(P.chest('p3_pl_ch4', 'ch_p3_boss', 60, 3, 'Anchor Store Vault'));
 
-  // Spawn Zone for roaming patrols (grouped encounters, no BGM override so Ambush / Danger tracks play!)
+  // Spawn Zones for roaming patrols (strictly outside Boss Chamber x >= 51, y <= 10)
   m.place(
     P.spawnZone(
-      "p3_zone_patrol",
+      'p3_zone_patrol',
       [[EN_MANNEQUIN.id, EN_DRONE.id], [EN_MANNEQUIN.id, EN_MANNEQUIN.id], [EN_DRONE.id, EN_DRONE.id, EN_DRONE.id], [EN_MANNEQUIN.id, EN_DRONE.id]],
-      20,
+      31,
       18,
-      { count: 4, radius: 10, minPlayerDist: 4, respawnSeconds: 20, disabledWhenDefeatedId: META.bossPlacementId, label: "Galleria Patrol Zone" }
+      { count: 2, radius: 7, minPlayerDist: 4, respawnSeconds: 20, disabledWhenDefeatedId: META.bossPlacementId, label: 'Galleria Atrium Patrol Zone' }
+    )
+  );
+  m.place(
+    P.spawnZone(
+      'p3_zone_patrol_east',
+      [[EN_MANNEQUIN.id, EN_DRONE.id], [EN_DRONE.id, EN_DRONE.id, EN_DRONE.id]],
+      50,
+      19,
+      { count: 2, radius: 6, minPlayerDist: 4, respawnSeconds: 20, disabledWhenDefeatedId: META.bossPlacementId, label: 'Galleria Food Court Patrol Zone' }
+    )
+  );
+  m.place(
+    P.spawnZone(
+      'p3_zone_patrol_north',
+      [[EN_MANNEQUIN.id, EN_MANNEQUIN.id], [EN_MANNEQUIN.id, EN_DRONE.id]],
+      20,
+      7,
+      { count: 2, radius: 6, minPlayerDist: 4, respawnSeconds: 20, disabledWhenDefeatedId: META.bossPlacementId, label: 'Galleria North Promenade Patrol Zone' }
     )
   );
 
@@ -449,8 +478,8 @@ function buildMap(): ScenarioMap {
     P.guardian(
       META.minibossPlacementId,
       [EN_MINIBOSS.id],
-      28,
-      9,
+      46,
+      6,
       'Escalator Sentinel (Miniboss)',
       undefined,
       {
@@ -464,16 +493,16 @@ function buildMap(): ScenarioMap {
     id: 'p3_door_boss',
     kind: 'door',
     refId: 'door',
-    x: 33,
-    y: 9,
+    x: 51,
+    y: 6,
     label: 'Anchor Store Gate (Defeat Escalator Sentinel)',
     doorCondition: { kind: 'enemy_defeated', placementId: META.minibossPlacementId },
   });
   m.place({
     ...P.savepoint(
       'p3_sp_boss',
-      31,
-      6,
+      49,
+      3,
       'Mezzanine Savepoint',
       'Save before confronting The Velvet Mannequin.'
     ),
@@ -483,8 +512,8 @@ function buildMap(): ScenarioMap {
     P.guardian(
       META.bossPlacementId,
       [EN_BOSS.id],
-      38,
-      9,
+      57,
+      6,
       'The Velvet Mannequin (Boss)',
       BOSS_BGM[3],
       {

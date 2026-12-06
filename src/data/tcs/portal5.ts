@@ -388,8 +388,8 @@ const NPCS: NpcDefinition[] = [
     name: 'Archivist-Chaplain Ward',
     title: 'TCS Liturgical Division',
     mapId: META.mapId,
-    x: 12,
-    y: 10,
+    x: 14,
+    y: 18,
     dialogueId: 'dlg_p5_chaplain_in',
     icon: '🕯️',
     color: '#c4b5fd',
@@ -398,51 +398,66 @@ const NPCS: NpcDefinition[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Map (44 x 30)
+// Map (80 x 44) — Processional Cemetery Avenue & Flanking Crypts
 // ---------------------------------------------------------------------------
 
 function buildMap(): ScenarioMap {
-  const m = new MapBuilder(META.mapId, META.name, 44, 30, T.grv_wall, BGM.dungeon);
+  const m = new MapBuilder(META.mapId, META.name, 80, 44, T.grv_wall, BGM.dungeon);
 
-  // Room 1: Entry Gatehouse
-  m.fill({ x: 2, y: 21, w: 7, h: 7 }, T.grv_grass);
-  m.fill({ x: 2, y: 23, w: 7, h: 3 }, T.grv_path);
-  // Room 2: Outer Graveyard Courtyard
-  m.fill({ x: 11, y: 19, w: 11, h: 9 }, T.grv_grass);
-  m.fill({ x: 13, y: 21, w: 7, h: 5 }, T.grv_dirt);
-  // Room 3: Ossuary Chapel
-  m.fill({ x: 10, y: 6, w: 12, h: 10 }, T.grv_path);
-  m.fill({ x: 14, y: 9, w: 4, h: 4 }, T.grv_ash);
-  // Room 4: Sunken Mausoleum
-  m.fill({ x: 24, y: 18, w: 11, h: 9 }, T.grv_dirt);
-  m.fill({ x: 26, y: 20, w: 7, h: 5 }, T.grv_grass);
-  // Room 5: Ashen Vestibule (Miniboss + Pre-Boss Savepoint)
-  m.fill({ x: 24, y: 4, w: 9, h: 11 }, T.grv_grass);
-  m.fill({ x: 26, y: 7, w: 5, h: 5 }, T.grv_ash);
-  // Room 6: Ashen Sanctum (gated by 1-tile door at x=33, y=9)
-  m.fill({ x: 34, y: 4, w: 8, h: 11 }, T.grv_dirt);
-  m.fill({ x: 36, y: 6, w: 4, h: 7 }, T.grv_ash);
-  m.fill({ x: 33, y: 4, w: 1, h: 11 }, T.grv_wall);
-  m.set(33, 9, T.grv_path);
+  // Zone 1: West Iron Gatehouse
+  m.fill({ x: 2, y: 18, w: 8, h: 9 }, T.grv_grass);
+  m.fill({ x: 2, y: 21, w: 8, h: 3 }, T.grv_path);
+  // Zone 2: Outer Graveyard Courtyard
+  m.fill({ x: 12, y: 16, w: 13, h: 13 }, T.grv_grass);
+  m.fill({ x: 15, y: 19, w: 7, h: 7 }, T.grv_dirt);
+  // Zone 3: West-South Caretaker Alcove
+  m.fill({ x: 12, y: 31, w: 11, h: 9 }, T.grv_grass);
+  m.fill({ x: 14, y: 33, w: 7, h: 5 }, T.grv_path);
+  // Zone 4: North Caretaker Crypts
+  m.fill({ x: 13, y: 4, w: 15, h: 9 }, T.grv_grass);
+  m.fill({ x: 16, y: 6, w: 9, h: 5 }, T.grv_dirt);
+  // Zone 5: North-East Ossuary Chapel
+  m.fill({ x: 31, y: 4, w: 17, h: 9 }, T.grv_path);
+  m.fill({ x: 36, y: 6, w: 7, h: 5 }, T.grv_ash);
+  // Zone 6: Central Funerary Plaza
+  m.fill({ x: 33, y: 17, w: 14, h: 10 }, T.grv_path);
+  m.fill({ x: 37, y: 20, w: 6, h: 4 }, T.grv_ash);
+  // Zone 7: South Sunken Mausoleum
+  m.fill({ x: 26, y: 31, w: 17, h: 9 }, T.grv_dirt);
+  m.fill({ x: 29, y: 33, w: 11, h: 5 }, T.grv_grass);
+  // Zone 8: South-East Ash Ridge
+  m.fill({ x: 46, y: 31, w: 14, h: 9 }, T.grv_dirt);
+  m.fill({ x: 49, y: 33, w: 8, h: 5 }, T.grv_ash);
+  // Zone 9: Ashen Vestibule (Miniboss + Pre-Boss Savepoint)
+  m.fill({ x: 56, y: 16, w: 11, h: 12 }, T.grv_grass);
+  m.fill({ x: 58, y: 19, w: 7, h: 6 }, T.grv_ash);
+  // Zone 10: Ashen Sanctum (gated by 1-tile door at x=67, y=22)
+  m.fill({ x: 68, y: 15, w: 10, h: 14 }, T.grv_dirt);
+  m.fill({ x: 70, y: 18, w: 6, h: 8 }, T.grv_ash);
+  m.fill({ x: 67, y: 15, w: 1, h: 14 }, T.grv_wall);
+  m.set(67, 22, T.grv_path);
 
   // Corridors (2-tile wide)
-  m.corridor(8, 24, 11, 24, T.grv_path, 2); // R1 -> R2
-  m.corridor(15, 16, 15, 19, T.grv_path, 2); // R2 -> R3
-  m.corridor(22, 22, 24, 22, T.grv_path, 2); // R2 -> R4
-  m.corridor(28, 15, 28, 18, T.grv_path, 2); // R4 -> R5
-  m.corridor(22, 10, 24, 10, T.grv_path, 2); // R3 -> R5
+  m.corridor(9, 21, 12, 21, T.grv_path, 2); // Z1 -> Z2
+  m.corridor(17, 28, 17, 31, T.grv_path, 2); // Z2 -> Z3
+  m.corridor(17, 12, 17, 16, T.grv_path, 2); // Z2 -> Z4
+  m.corridor(27, 8, 31, 8, T.grv_path, 2); // Z4 -> Z5
+  m.corridor(39, 12, 39, 17, T.grv_path, 2); // Z5 -> Z6
+  m.corridor(39, 26, 39, 31, T.grv_path, 2); // Z6 -> Z7
+  m.corridor(42, 35, 46, 35, T.grv_path, 2); // Z7 -> Z8
+  m.corridor(58, 27, 58, 31, T.grv_path, 2); // Z8 -> Z9
 
   // Return portal to Hub
   m.place(
-    P.portal('p5_return', HUB_ID, 2, 24, META.hubReturn.x, META.hubReturn.y, 'Return to TCS Hub')
+    P.portal('p5_return', HUB_ID, 3, 22, META.hubReturn.x, META.hubReturn.y, 'Return to TCS Hub')
   );
 
   // Lore & decorations
   m.place(
     P.lore(
       'p5_lore_gate',
-      6,
-      22,
+      7,
+      19,
       'Iron Gate Inscription',
       'Ashen Hollow — Sector 5. Residual threshold energy has fused the old cemetery stones with funerary ash. Seal the Ash Sovereign to close the final breach.',
       'Read Inscription'
@@ -451,35 +466,35 @@ function buildMap(): ScenarioMap {
   m.place(
     P.lore(
       'p5_lore_ossuary',
-      25,
-      25,
+      28,
+      38,
       'Sexton Ledger Fragment',
       'Entry 419 — The bells tolled without wind at midnight. Only those who silence the Pale Sexton may cross into the Ash Sanctum.',
       'Read Ledger'
     )
   );
-  m.place(P.deco('p5_dec_cobweb1', 'cobweb', 2, 21));
-  m.place(P.deco('p5_dec_grave1', 'gravestone', 7, 26));
-  m.place(P.deco('p5_dec_grave2', 'gravestone', 13, 21));
-  m.place(P.deco('p5_dec_grave3', 'gravestone', 18, 21));
-  m.place(P.deco('p5_dec_bones1', 'bone_pile', 12, 26));
-  m.place(P.deco('p5_dec_skel1', 'skeleton', 19, 7));
-  m.place(P.deco('p5_dec_cobweb2', 'cobweb', 10, 6));
-  m.place(P.deco('p5_dec_obelisk1', 'obelisk', 16, 7, { particleRef: { emitterId: PX.spirits } }));
-  m.place(P.deco('p5_dec_bones2', 'bone_pile', 26, 19));
-  m.place(P.deco('p5_dec_skel2', 'skeleton', 33, 19));
-  m.place(P.deco('p5_dec_obelisk2', 'obelisk', 25, 11, { particleRef: { emitterId: PX.spirits } }));
-  m.place(P.deco('p5_dec_obelisk3', 'obelisk', 35, 5));
-  m.place(P.deco('p5_dec_obelisk4', 'obelisk', 35, 13));
-  m.place(P.deco('p5_dec_altar1', 'altar', 40, 13));
+  m.place(P.deco('p5_dec_cobweb1', 'cobweb', 3, 19));
+  m.place(P.deco('p5_dec_grave1', 'gravestone', 8, 25));
+  m.place(P.deco('p5_dec_grave2', 'gravestone', 16, 17));
+  m.place(P.deco('p5_dec_grave3', 'gravestone', 21, 17));
+  m.place(P.deco('p5_dec_bones1', 'bone_pile', 14, 27));
+  m.place(P.deco('p5_dec_skel1', 'skeleton', 33, 5));
+  m.place(P.deco('p5_dec_cobweb2', 'cobweb', 14, 5));
+  m.place(P.deco('p5_dec_obelisk1', 'obelisk', 39, 5, { particleRef: { emitterId: PX.spirits } }));
+  m.place(P.deco('p5_dec_bones2', 'bone_pile', 35, 18));
+  m.place(P.deco('p5_dec_skel2', 'skeleton', 41, 38));
+  m.place(P.deco('p5_dec_obelisk2', 'obelisk', 57, 17, { particleRef: { emitterId: PX.spirits } }));
+  m.place(P.deco('p5_dec_obelisk3', 'obelisk', 69, 16));
+  m.place(P.deco('p5_dec_obelisk4', 'obelisk', 69, 27));
+  m.place(P.deco('p5_dec_altar1', 'altar', 76, 27));
 
   // One-use recovery node
   m.place(
     P.recovery(
       'p5_rec_font',
       'altar',
-      11,
-      14,
+      46,
+      5,
       'Consecrated Basin',
       'You wash the ash from your hands in the cool basin water. (+55 HP, +20 Mana, +10 SP)',
       'heal(55, self)\nheal_mana(20, self)\nheal_sp(10, self)\nplay_sound("sfx_heal")',
@@ -488,25 +503,43 @@ function buildMap(): ScenarioMap {
   );
 
   // Chests
-  m.place(P.chest('p5_pl_ch1', 'ch_p5_crypt_locker', 20, 26, 'Caretaker Iron Box'));
-  m.place(P.chest('p5_pl_ch2', 'ch_p5_scroll', 33, 25, 'Sunken Reliquary'));
-  m.place(P.chest('p5_pl_ch3', 'ch_p5_supply', 25, 5, 'Sanctum Field Pack'));
-  m.place(P.chest('p5_pl_ch4', 'ch_p5_boss', 40, 5, 'Sovereign Containment Vault'));
+  m.place(P.chest('p5_pl_ch1', 'ch_p5_crypt_locker', 21, 38, 'Caretaker Iron Box'));
+  m.place(P.chest('p5_pl_ch2', 'ch_p5_scroll', 27, 32, 'Sunken Reliquary'));
+  m.place(P.chest('p5_pl_ch3', 'ch_p5_supply', 57, 26, 'Sanctum Field Pack'));
+  m.place(P.chest('p5_pl_ch4', 'ch_p5_boss', 76, 16, 'Sovereign Containment Vault'));
 
-  // Spawn Zone for roaming patrols (grouped encounters, no BGM override so Ambush / Danger tracks play!)
+  // Spawn Zones for roaming patrols (strictly outside Boss Chamber x >= 67)
   m.place(
     P.spawnZone(
-      "p5_zone_patrol",
+      'p5_zone_patrol',
       [[EN_REVENANT.id, EN_HOUND.id], [EN_HOUND.id, EN_HOUND.id], [EN_REVENANT.id, EN_REVENANT.id], [EN_REVENANT.id, EN_HOUND.id]],
       20,
-      18,
-      { count: 4, radius: 10, minPlayerDist: 4, respawnSeconds: 20, disabledWhenDefeatedId: META.bossPlacementId, label: "Graveyard Patrol Zone" }
+      8,
+      { count: 2, radius: 6, minPlayerDist: 4, respawnSeconds: 20, disabledWhenDefeatedId: META.bossPlacementId, label: 'Graveyard North Crypt Patrol Zone' }
+    )
+  );
+  m.place(
+    P.spawnZone(
+      'p5_zone_patrol_plaza',
+      [[EN_REVENANT.id, EN_HOUND.id], [EN_REVENANT.id, EN_REVENANT.id]],
+      40,
+      21,
+      { count: 2, radius: 6, minPlayerDist: 4, respawnSeconds: 20, disabledWhenDefeatedId: META.bossPlacementId, label: 'Graveyard Plaza Patrol Zone' }
+    )
+  );
+  m.place(
+    P.spawnZone(
+      'p5_zone_patrol_south',
+      [[EN_HOUND.id, EN_HOUND.id], [EN_REVENANT.id, EN_HOUND.id]],
+      44,
+      35,
+      { count: 2, radius: 6, minPlayerDist: 4, respawnSeconds: 20, disabledWhenDefeatedId: META.bossPlacementId, label: 'Graveyard Mausoleum Patrol Zone' }
     )
   );
 
   // Miniboss + Door + Pre-Boss Savepoint + Final Main Boss
   m.place(
-    P.guardian(META.minibossPlacementId, [EN_MINIBOSS.id], 28, 9, 'The Pale Sexton (Miniboss)', undefined, {
+    P.guardian(META.minibossPlacementId, [EN_MINIBOSS.id], 61, 22, 'The Pale Sexton (Miniboss)', undefined, {
       enemySkillSequences: [
         seq('p5mb', ['sk_p5_mb_spade', 'sk_p5_mb_bell', 'sk_p5_mb_cinder', 'sk_p5_mb_shroud', 'sk_p5_mb_reckoning']),
       ],
@@ -516,17 +549,17 @@ function buildMap(): ScenarioMap {
     id: 'p5_door_boss',
     kind: 'door',
     refId: 'door',
-    x: 33,
-    y: 9,
+    x: 67,
+    y: 22,
     label: 'Sanctum Iron Gate (Defeat The Pale Sexton)',
     doorCondition: { kind: 'enemy_defeated', placementId: META.minibossPlacementId },
   });
   m.place({
-    ...P.savepoint('p5_sp_boss', 31, 6, 'Sanctum Gate Savepoint', 'Save before confronting The Ash Sovereign.'),
+    ...P.savepoint('p5_sp_boss', 64, 17, 'Sanctum Gate Savepoint', 'Save before confronting The Ash Sovereign.'),
     particleRef: { emitterId: PX.saveGlow },
   });
   m.place(
-    P.guardian(META.bossPlacementId, [EN_BOSS.id], 38, 9, 'The Ash Sovereign (Final Boss)', BOSS_BGM[5], {
+    P.guardian(META.bossPlacementId, [EN_BOSS.id], 73, 22, 'The Ash Sovereign (Final Boss)', BOSS_BGM[5], {
       particleRef: { emitterId: PX.bossAura },
       enemySkillSequences: [
         seq('p5b', [
