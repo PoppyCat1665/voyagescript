@@ -27,6 +27,7 @@ import { STARTER_SCENARIO } from './data/starterScenario';
 import { SHOWCASE_CAMPAIGN } from './data/showcaseCampaign';
 import { AETHELGARD_CAMPAIGN } from './data/aethelgardCampaign';
 import { VERIDIAN_CAMPAIGN } from './data/veridianCampaign';
+import { TCS_CAMPAIGN } from './data/tcs';
 import { APP_VERSION } from './data/changelog';
 import { exportScenarioVss, importSaveVsp, importScenarioFile, importScenarioFolder } from './engine/scenarioIO';
 import { idbLoadAutosave, idbSaveAutosave } from './engine/autosave';
@@ -146,6 +147,13 @@ export function App() {
           } else {
             localStorage.setItem('voyagescript_veridian_seeded_v1', '1');
           }
+          const tcsSeeded = localStorage.getItem('voyagescript_tcs_seeded_v1');
+          if (!tcsSeeded) {
+            localStorage.setItem('voyagescript_tcs_seeded_v1', '1');
+            list = [...list.filter((s: Scenario) => s.meta?.id !== TCS_CAMPAIGN.meta.id), TCS_CAMPAIGN];
+          } else {
+            localStorage.setItem('voyagescript_tcs_seeded_v1', '1');
+          }
           return list;
         }
       }
@@ -155,7 +163,8 @@ export function App() {
     localStorage.setItem('voyagescript_showcase_seeded_v2', '1');
     localStorage.setItem('voyagescript_aethelgard_seeded_v2', '1');
     localStorage.setItem('voyagescript_veridian_seeded_v1', '1');
-    return [STARTER_SCENARIO, SHOWCASE_CAMPAIGN, AETHELGARD_CAMPAIGN, VERIDIAN_CAMPAIGN];
+    localStorage.setItem('voyagescript_tcs_seeded_v1', '1');
+    return [STARTER_SCENARIO, SHOWCASE_CAMPAIGN, AETHELGARD_CAMPAIGN, VERIDIAN_CAMPAIGN, TCS_CAMPAIGN];
   });
 
   const [activeId, setActiveId] = useState<string>(() => {

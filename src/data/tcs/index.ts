@@ -104,3 +104,5 @@ export function buildTcsScenario(base?: Partial<Scenario>): Scenario {
     globalEnemyDanger: hooks.globalEnemyDanger,
   };
 }
+
+export const TCS_CAMPAIGN: Scenario = buildTcsScenario();

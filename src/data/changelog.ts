@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev17';
+export const APP_VERSION = 'v2.10.0-dev18';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev18',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Official Campaign: Threshold Containment Services (TCS) & Signed SP (-45..+45)',
+    highlights: [
+      'New Official Solo Campaign — Threshold Containment Services: Field Trainee (`src/data/tcs/`): A 1–1.5 hour pocket-dimension dungeon campaign featuring a 100% threat-free Normal World Hub (Quartermaster shop, Infirmary Medic full restore & SP reset, Archivist, Rival Cole, 2 Save Terminals) and 5 progressively gated portals (*Sub-Level Zero*, *Lot B-4*, *Starlight Galleria*, *Whispering Timber*, and *Ashen Hollow*).',
+      'Signed SP Range (`minSp` / `startSp` & Signed `heal_sp`): Characters and enemies now support negative SP bounds (`-45` to `+45`, starting at `0`), coin Heads% scaling (`50 + SP`), Ambush/Danger `±10 SP` hooks, and accurate SP bar percentage rendering (`computeSpBarPct`).',
+      'Dual Skill Progression & Boss Encounters: Hero levels 1–8 with skill upgrades (`Resonant Strike`, `Cascade Baton`, `Salt-Line Guard`, `Threshold Bulwark`, `Phosphor Flare`, `Triage Protocol`), 8 discoverable Skill Scrolls, Resonance stack mechanics, 30 custom 16×16 Tile Maker terrains, custom particle emitters, world-reactive NPCs, and final boss `complete_campaign` victory flow.',
+    ],
+  },
   {
     version: 'v2.10.0-dev17',
     date: '2026-12-06',
