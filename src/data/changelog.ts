@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev32';
+export const APP_VERSION = 'v2.10.0-dev33';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev33',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Guardian Level Warning in Fight / Retreat Prompt',
+    highlights: [
+      'Added a red level warning banner in the Guardian Fight / Retreat modal (`PlayAdventure.tsx`) whenever a Miniboss or Boss (`!isAmbushable`) has a higher level than the party (`enemyLevel > heroLevel`).',
+    ],
+  },
   {
     version: 'v2.10.0-dev32',
     date: '2026-12-06',

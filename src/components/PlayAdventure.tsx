@@ -8634,6 +8634,22 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 </>
               )}
             </p>
+            {!ambushPrompt.isAmbushable && enemyLevel > heroLevel && (
+              <div
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  marginBottom: 12,
+                  background: 'rgba(239, 68, 68, 0.16)',
+                  border: '1px solid rgba(248, 113, 113, 0.55)',
+                  color: '#fecaca',
+                  fontSize: '0.82rem',
+                  fontWeight: 600,
+                }}
+              >
+                ⚠️ Danger: This Guardian is Lv.{enemyLevel} (higher than your Lv.{heroLevel}). Consider leveling up or stocking supplies before engaging!
+              </div>
+            )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {ambushPrompt.isAmbushable && encDir === 'enemy_behind' && (
                 <button
