@@ -169,6 +169,8 @@ export function App() {
 
   const [activeId, setActiveId] = useState<string>(() => {
     try {
+      const urlScenario = new URLSearchParams(window.location.search).get('scenario');
+      if (urlScenario) return urlScenario;
       const savedActive = localStorage.getItem(ACTIVE_KEY) ?? localStorage.getItem(LEGACY_ACTIVE_KEY);
       if (savedActive) {
         localStorage.setItem(ACTIVE_KEY, savedActive);
@@ -260,7 +262,8 @@ export function App() {
           const restoredIds = new Set(idbPayload.library.map((s) => s.meta?.id));
           const missingOfficials = OFFICIAL_SCENARIOS.filter((o) => !restoredIds.has(o.meta.id));
           setLibrary([...idbPayload.library, ...missingOfficials]);
-          if (idbPayload.activeId) setActiveId(idbPayload.activeId);
+          const urlScenario = new URLSearchParams(window.location.search).get('scenario');
+          if (idbPayload.activeId && !urlScenario) setActiveId(idbPayload.activeId);
           setAutosaveLabel('Restored from Autosave');
         }
       })
@@ -422,17 +425,22 @@ export function App() {
     const nextLib = library.some((s) => s.meta.id === target.meta.id) ? library : [target, ...library];
     setActiveId(target.meta.id);
     try {
-      localStorage.setItem(LIBRARY_KEY, JSON.stringify(nextLib));
       localStorage.setItem(ACTIVE_KEY, target.meta.id);
       localStorage.setItem(UPDATED_AT_KEY, String(now));
     } catch {
       // ignore
+    }
+    try {
+      localStorage.setItem(LIBRARY_KEY, JSON.stringify(nextLib));
+    } catch {
+      // ignore 5MB quota on large media libraries
     }
     void idbSaveAutosave({ library: nextLib, activeId: target.meta.id, updatedAt: now });
     setMultiplayerRole('singleplayer');
     setRoomCode('');
     const url = new URL(window.location.href);
     url.searchParams.set('mode', 'play');
+    url.searchParams.set('scenario', target.meta.id);
     url.searchParams.delete('room');
     url.searchParams.delete('role');
     const win = window.open(url.toString(), '_blank');
@@ -447,11 +455,15 @@ export function App() {
     const nextLib = library.some((s) => s.meta.id === target.meta.id) ? library : [target, ...library];
     setActiveId(target.meta.id);
     try {
-      localStorage.setItem(LIBRARY_KEY, JSON.stringify(nextLib));
       localStorage.setItem(ACTIVE_KEY, target.meta.id);
       localStorage.setItem(UPDATED_AT_KEY, String(now));
     } catch {
       // ignore
+    }
+    try {
+      localStorage.setItem(LIBRARY_KEY, JSON.stringify(nextLib));
+    } catch {
+      // ignore 5MB quota on large media libraries
     }
     void idbSaveAutosave({ library: nextLib, activeId: target.meta.id, updatedAt: now });
     setPendingSave(null);
@@ -461,6 +473,7 @@ export function App() {
     setJoinModalOpen(false);
     const url = new URL(window.location.href);
     url.searchParams.set('mode', 'play');
+    url.searchParams.set('scenario', target.meta.id);
     url.searchParams.set('room', code);
     url.searchParams.set('role', 'host');
     window.history.replaceState({}, '', url.toString());
