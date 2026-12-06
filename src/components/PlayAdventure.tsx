@@ -100,6 +100,14 @@ import {
 } from '../engine/aiDmEngine';
 import { AiDmDrawer } from './AiDmDrawer';
 import { CampaignResultsModal } from './CampaignResultsModal';
+import { PartyMenuModal } from './PartyMenuModal';
+import {
+  applyGearSlotChange,
+  getWeaponAtkBonus,
+  isConsumableItem,
+  type EquippedSlots,
+  type GearSlot,
+} from '../engine/equipmentEngine';
 import { DECORATION_BY_ID } from '../data/decorations';
 import {
   buildCampaignCompletedBroadcast,
@@ -363,12 +371,10 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   const [unlockedDoorIds, setUnlockedDoorIds] = useState<string[]>(() => initialSave?.unlockedDoorIds ?? []);
   const [battleSubMenu, setBattleSubMenu] = useState<'skills' | 'items'>('skills');
   const [bagOpen, setBagOpen] = useState(false);
-  const [equippedGear, setEquippedGear] = useState<Record<string, { weapon?: LootItem; armor?: LootItem }>>(
+  const [bagInitialTab, setBagInitialTab] = useState<'items' | 'equip'>('items');
+  const [equippedGear, setEquippedGear] = useState<Record<string, EquippedSlots>>(
     () => initialSave?.equippedGear ?? {}
   );
-  const [pendingBagItem, setPendingBagItem] = useState<AwardedItem | null>(null);
-  const [pendingEquipItem, setPendingEquipItem] = useState<AwardedItem | null>(null);
-  const [pendingScrollItem, setPendingScrollItem] = useState<AwardedItem | null>(null);
   const [pendingTargetAction, setPendingTargetAction] = useState<
     | { kind: 'skill'; skill: Skill; targetSide: 'enemy' | 'ally' }
     | { kind: 'item'; awarded: AwardedItem; targetSide: 'enemy' | 'ally' }
@@ -1001,6 +1007,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     if (isLocalEncounter) {
       setSelectedTargetId(spawnedEnemies[0].instanceId);
       setBattleSubMenu('skills');
+      setBagOpen(false);
       setPendingTargetAction(null);
       setPendingConfirmSkill(null);
       setEscapeBonusQueue(null);
@@ -1312,7 +1319,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         const learnedSkills: Array<{ name: string; description: string }> = [];
         const upgradedSkills: Array<{ oldName: string; newName: string; description: string }> = [];
         const notes: string[] = [];
-        const weaponAtk = equippedGear[unit.sourceId]?.weapon?.atkBonus ?? 0;
+        const weaponAtk = getWeaponAtkBonus(equippedGear[unit.sourceId]?.weapon);
         const prevAtk =
           unit.atkBonus ??
           evalLevelFormula(dmgFormula, prevLevel, prevLevel * 2) + weaponAtk + (unit.bonusAtkOffset ?? 0);
@@ -2495,10 +2502,37 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     executeHeroSkillOnTarget(skill);
   };
 
+  const computeNextInventoryAfterSwap = (
+    curInv: AwardedItem[],
+    consumeId?: string,
+    returnedItem?: LootItem
+  ): AwardedItem[] => {
+    let next = curInv
+      .map((entry) =>
+        consumeId && entry.item.id === consumeId
+          ? { ...entry, quantity: entry.quantity - 1 }
+          : entry
+      )
+      .filter((entry) => entry.quantity > 0);
+    if (returnedItem) {
+      const idx = next.findIndex((i) => i.item.id === returnedItem.id);
+      if (idx >= 0) {
+        next = next.map((e, i) => (i === idx ? { ...e, quantity: e.quantity + 1 } : e));
+      } else {
+        next = [...next, { item: returnedItem, quantity: 1 }];
+      }
+    }
+    return next;
+  };
+
   const equipItemOnHero = (awarded: AwardedItem, heroInstanceId: string) => {
     const item = awarded.item;
     if (item.type !== 'weapon' && item.type !== 'armor') return;
-    setPendingEquipItem(null);
+    const targetHero = heroesRef.current.find((h) => h.instanceId === heroInstanceId);
+    if (inCombat || targetHero?.encounterId) {
+      setBanner('Cannot change equipment during combat!');
+      return;
+    }
     if (multiplayerRole === 'peer') {
       if (p2pSession) {
         void p2pSession.sendIntent({
@@ -2511,47 +2545,117 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       }
       return;
     }
-    const targetHero = heroes.find((h) => h.instanceId === heroInstanceId);
     if (!targetHero) return;
 
-    const prevGear = equippedGear[targetHero.sourceId] ?? {};
-    const slot = item.type === 'weapon' ? 'weapon' : 'armor';
-    const prevInSlot = prevGear[slot];
-    const nextGear = { ...prevGear, [slot]: item };
-    setEquippedGear((prev) => ({ ...prev, [targetHero.sourceId]: nextGear }));
-
     const dmgFormula = scenario.rules?.dmgPerLevelFormula ?? 'level * 2';
-    const applyGear = (list: CombatantState[]) =>
-      list.map((c) => {
-        if (c.sourceId !== targetHero.sourceId) return c;
-        const lvl = c.level ?? 1;
-        const baseAtk = evalLevelFormula(dmgFormula, lvl, lvl * 2);
-        const newAtk = baseAtk + (nextGear.weapon?.atkBonus ?? 0) + (c.bonusAtkOffset ?? 0);
-        const acDiff = (nextGear.armor?.acBonus ?? 0) - (prevInSlot?.acBonus ?? 0);
-        return { ...c, atkBonus: newAtk, ac: c.ac + acDiff };
-      });
-    setHeroes(applyGear);
-    if (combatants.length > 0) setCombatants(applyGear);
+    const baseAtk = evalLevelFormula(dmgFormula, targetHero.level ?? 1, (targetHero.level ?? 1) * 2);
+    const slot: GearSlot = item.type === 'weapon' ? 'weapon' : 'armor';
+    const prevGear = equippedGear[targetHero.sourceId];
+
+    const res = applyGearSlotChange(
+      heroesRef.current,
+      targetHero.sourceId,
+      prevGear,
+      slot,
+      item,
+      baseAtk
+    );
+    const nextEquippedGear = { ...equippedGear, [targetHero.sourceId]: res.nextGear };
+    setEquippedGear(nextEquippedGear);
+    heroesRef.current = res.heroes;
+    setHeroes(res.heroes);
 
     onConsumeItem(item.id);
-    if (prevInSlot) {
-      onAwardLoot(0, [{ item: prevInSlot, quantity: 1 }]);
+    if (res.returnedItem) {
+      onAwardLoot(0, [{ item: res.returnedItem, quantity: 1 }]);
     }
     const statMsg =
       item.type === 'weapon' ? `+${item.atkBonus ?? 3} Atk` : `+${item.acBonus ?? 2} AC`;
-    setBanner(`Equipped ${item.name} (${statMsg}) on ${targetHero.name}!`);
+    const msg = `Equipped ${item.name} (${statMsg}) on ${targetHero.name}!`;
+    setBanner(msg);
     onLog({
       category: 'item_use',
       title: `Equipped ${item.name}`,
       details: [`${targetHero.name} equipped ${item.name} (${statMsg})`],
     });
+    if (multiplayerRole === 'host') {
+      const nextInv = computeNextInventoryAfterSwap(inventory, item.id, res.returnedItem);
+      broadcastWorldSnapshot({
+        heroes: res.heroes,
+        equippedGear: nextEquippedGear,
+        inventory: nextInv,
+        banner: msg,
+      });
+    }
+  };
+
+  const unequipItemFromHero = (heroInstanceId: string, slot: GearSlot) => {
+    const targetHero = heroesRef.current.find((h) => h.instanceId === heroInstanceId);
+    if (inCombat || targetHero?.encounterId) {
+      setBanner('Cannot unequip equipment during combat!');
+      return;
+    }
+    if (multiplayerRole === 'peer') {
+      if (p2pSession) {
+        void p2pSession.sendIntent({
+          type: 'CombatActionIntent',
+          controllerId: localControllerId,
+          encounterId: localEncounterId ?? '',
+          actorInstanceId: heroInstanceId,
+          action: { kind: 'unequip', slot, heroInstanceId },
+        });
+      }
+      return;
+    }
+    if (!targetHero) return;
+    const prevGear = equippedGear[targetHero.sourceId];
+    if (!prevGear?.[slot]) return;
+
+    const dmgFormula = scenario.rules?.dmgPerLevelFormula ?? 'level * 2';
+    const baseAtk = evalLevelFormula(dmgFormula, targetHero.level ?? 1, (targetHero.level ?? 1) * 2);
+
+    const res = applyGearSlotChange(
+      heroesRef.current,
+      targetHero.sourceId,
+      prevGear,
+      slot,
+      null,
+      baseAtk
+    );
+    if (!res.returnedItem) return;
+
+    const nextEquippedGear = { ...equippedGear, [targetHero.sourceId]: res.nextGear };
+    setEquippedGear(nextEquippedGear);
+    heroesRef.current = res.heroes;
+    setHeroes(res.heroes);
+    onAwardLoot(0, [{ item: res.returnedItem, quantity: 1 }]);
+
+    const msg = `Unequipped ${res.returnedItem.name} from ${targetHero.name}.`;
+    setBanner(msg);
+    onLog({
+      category: 'item_use',
+      title: `Unequipped ${res.returnedItem.name}`,
+      details: [msg],
+    });
+    if (multiplayerRole === 'host') {
+      const nextInv = computeNextInventoryAfterSwap(inventory, undefined, res.returnedItem);
+      broadcastWorldSnapshot({
+        heroes: res.heroes,
+        equippedGear: nextEquippedGear,
+        inventory: nextInv,
+        banner: msg,
+      });
+    }
   };
 
   const learnScrollForHero = (awarded: AwardedItem, heroInstanceId: string) => {
     const item = awarded.item;
     const sk = item.teachesSkill;
     if (!sk) return;
-    setPendingScrollItem(null);
+    if (inCombat) {
+      setBanner('Skill Scrolls can only be learned outside of combat!');
+      return;
+    }
     const targetHero = heroes.find((h) => h.instanceId === heroInstanceId);
     if (!targetHero) return;
 
@@ -2599,6 +2703,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   };
 
   const handleUseItem = (awarded: AwardedItem, explicitTargetId?: string) => {
+    if (!isConsumableItem(awarded.item)) {
+      setBanner(
+        inCombat
+          ? 'Only consumable items can be used during combat!'
+          : `${awarded.item.name} cannot be consumed directly.`
+      );
+      return;
+    }
     const blocks = awarded.item.useBlocks ?? [];
     if (blocks.length === 0) {
       onLog({
@@ -2621,21 +2733,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           b.scope === 'ran_all')
     );
 
-    if (!explicitTargetId && !isAllScopeOnly) {
-      if (inCombat) {
-        const side = isDamageItem ? 'enemy' : 'ally';
-        setPendingTargetAction({ kind: 'item', awarded, targetSide: side });
-        setBanner(`Select ${side === 'enemy' ? 'an Enemy' : 'an Ally'} target for ${awarded.item.name}...`);
-        return;
-      }
-      if (heroes.length > 1) {
-        setPendingBagItem(awarded);
-        return;
-      }
+    if (!explicitTargetId && !isAllScopeOnly && inCombat) {
+      const side = isDamageItem ? 'enemy' : 'ally';
+      setPendingTargetAction({ kind: 'item', awarded, targetSide: side });
+      setBanner(`Select ${side === 'enemy' ? 'an Enemy' : 'an Ally'} target for ${awarded.item.name}...`);
+      return;
     }
 
     setPendingTargetAction(null);
-    setPendingBagItem(null);
     if (multiplayerRole === 'peer') {
       if (p2pSession && inCombat && localEncounterId && activeActor) {
         void p2pSession.sendIntent({
@@ -2653,7 +2758,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       return;
     }
     const pool = combatants.length > 0 ? combatants : heroes;
-    const chosenUnit = explicitTargetId ? pool.find((c) => c.instanceId === explicitTargetId) : undefined;
+    const resolvedExplicit =
+      explicitTargetId ?? (!isAllScopeOnly && !inCombat ? heroes[0]?.instanceId : undefined);
+    const chosenUnit = resolvedExplicit ? pool.find((c) => c.instanceId === resolvedExplicit) : undefined;
     const actor =
       (!isDamageItem && chosenUnit) ||
       (activeActor && activeActor.kind === 'character' ? activeActor : undefined) ||
@@ -3823,7 +3930,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     setDefeatedPlacementIds([]);
     setUnlockedDoorIds([]);
     setEquippedGear({});
-    setPendingEquipItem(null);
+    setBagOpen(false);
     setAmbushPrompt(null);
     setActiveEvent(null);
     setBanner('Adventure restarted!');
@@ -4536,13 +4643,30 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           reject('You do not control that hero');
           return;
         }
+        if (hero.encounterId) {
+          reject('Cannot change equipment during combat');
+          return;
+        }
         const awarded = inventory.find((e) => e.item.id === equipAction.itemId);
         if (!awarded) {
           reject('Item not found in inventory');
           return;
         }
         equipItemOnHero(awarded, hero.instanceId);
-        broadcastWorldSnapshot();
+        return;
+      }
+      if (intent.action.kind === 'unequip') {
+        const unequipAction = intent.action;
+        const hero = heroesRef.current.find((h) => h.instanceId === unequipAction.heroInstanceId);
+        if (!hero || hero.controllerId !== intent.controllerId) {
+          reject('You do not control that hero');
+          return;
+        }
+        if (hero.encounterId) {
+          reject('Cannot unequip equipment during combat');
+          return;
+        }
+        unequipItemFromHero(hero.instanceId, unequipAction.slot);
         return;
       }
 
@@ -4613,6 +4737,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         const awarded = inventory.find((e) => e.item.id === itemId);
         if (!awarded) {
           reject('Item not in inventory');
+          return;
+        }
+        if (!isConsumableItem(awarded.item)) {
+          reject('Only consumable items can be used during combat');
           return;
         }
         const blocks = awarded.item.useBlocks ?? [];
@@ -5601,10 +5729,32 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   </span>
                   <button
                     type="button"
-                    className={`btn btn-sm ${bagOpen ? 'btn-primary' : ''}`}
-                    onClick={() => setBagOpen((v) => !v)}
+                    className={`btn btn-sm ${bagOpen && bagInitialTab === 'items' ? 'btn-primary' : ''}`}
+                    onClick={() => {
+                      if (bagOpen && bagInitialTab === 'items') {
+                        setBagOpen(false);
+                      } else {
+                        setBagInitialTab('items');
+                        setBagOpen(true);
+                      }
+                    }}
                   >
                     <Briefcase size={11} /> Bag ({inventory.reduce((acc, i) => acc + i.quantity, 0)})
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${bagOpen && bagInitialTab === 'equip' ? 'btn-primary' : ''}`}
+                    onClick={() => {
+                      if (bagOpen && bagInitialTab === 'equip') {
+                        setBagOpen(false);
+                      } else {
+                        setBagInitialTab('equip');
+                        setBagOpen(true);
+                      }
+                    }}
+                    title="Manage Hero Equipment & Stats"
+                  >
+                    <Swords size={11} color={bagOpen && bagInitialTab === 'equip' ? undefined : 'var(--gold)'} /> Equip
                   </button>
                 </div>
               </div>
@@ -5630,194 +5780,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 </>
               )}
             </div>
-
-            {bagOpen && (
-              <div
-                style={{
-                  padding: 10,
-                  borderRadius: 10,
-                  background: 'rgba(13, 17, 23, 0.94)',
-                  border: '1px solid var(--cyan)',
-                  boxShadow: '0 10px 26px rgba(0,0,0,0.6)',
-                  maxHeight: 240,
-                  overflowY: 'auto',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 6,
-                }}
-              >
-                <strong style={{ fontSize: '0.82rem', color: 'var(--cyan)' }}>Party Bag</strong>
-                {pendingBagItem && (
-                  <div
-                    style={{
-                      padding: 8,
-                      borderRadius: 6,
-                      background: 'rgba(56, 189, 248, 0.12)',
-                      border: '1px solid var(--cyan)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 6,
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#e0f2fe' }}>
-                        Use {pendingBagItem.item.name} on:
-                      </span>
-                      <button type="button" className="btn btn-sm" onClick={() => setPendingBagItem(null)}>
-                        Cancel
-                      </button>
-                    </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                      {heroes.map((h) => (
-                        <button
-                          key={h.instanceId}
-                          type="button"
-                          className="btn btn-sm btn-primary"
-                          onClick={() => handleUseItem(pendingBagItem, h.instanceId)}
-                        >
-                          {h.name} ({h.currentHp}/{h.maxHp})
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {pendingEquipItem && (
-                  <div
-                    style={{
-                      padding: 8,
-                      borderRadius: 6,
-                      background: 'rgba(250, 204, 21, 0.12)',
-                      border: '1px solid var(--gold)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 6,
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#fef08a' }}>
-                        Equip {pendingEquipItem.item.name} on:
-                      </span>
-                      <button type="button" className="btn btn-sm" onClick={() => setPendingEquipItem(null)}>
-                        Cancel
-                      </button>
-                    </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                      {heroes.map((h) => (
-                        <button
-                          key={h.instanceId}
-                          type="button"
-                          className="btn btn-sm btn-primary"
-                          onClick={() => equipItemOnHero(pendingEquipItem, h.instanceId)}
-                        >
-                          {h.name} (Lv.{h.level ?? 1})
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {pendingScrollItem && pendingScrollItem.item.teachesSkill && (
-                  <div
-                    style={{
-                      padding: 8,
-                      borderRadius: 6,
-                      background: 'rgba(168, 85, 247, 0.14)',
-                      border: '1px solid var(--purple)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 6,
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#e9d5ff' }}>
-                        Learn &quot;{pendingScrollItem.item.teachesSkill.name}&quot; on:
-                      </span>
-                      <button type="button" className="btn btn-sm" onClick={() => setPendingScrollItem(null)}>
-                        Cancel
-                      </button>
-                    </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                      {heroes.map((h) => {
-                        const allowed = pendingScrollItem.item.allowedHeroIds;
-                        const compatible = !allowed || allowed.length === 0 || allowed.includes(h.sourceId);
-                        const sk = pendingScrollItem.item.teachesSkill!;
-                        const known = h.skills.some(
-                          (s) => s.id === sk.id || s.name.toLowerCase() === sk.name.toLowerCase()
-                        );
-                        return (
-                          <button
-                            key={h.instanceId}
-                            type="button"
-                            className="btn btn-sm btn-primary"
-                            disabled={!compatible || known}
-                            onClick={() => learnScrollForHero(pendingScrollItem, h.instanceId)}
-                          >
-                            {h.name}
-                            {!compatible ? ' (Incompatible)' : known ? ' (Already Known)' : ''}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-                {inventory.length === 0 ? (
-                  <span style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>No items collected yet.</span>
-                ) : (
-                  inventory.map((entry) => {
-                    const isGear = entry.item.type === 'weapon' || entry.item.type === 'armor';
-                    const isScroll = entry.item.type === 'scroll' || Boolean(entry.item.teachesSkill);
-                    return (
-                      <div
-                        key={entry.item.id}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: 8,
-                          padding: '5px 8px',
-                          borderRadius: 6,
-                          background: 'var(--surface-2)',
-                        }}
-                      >
-                        <div>
-                          <div style={{ fontSize: '0.78rem', fontWeight: 600 }}>
-                            {entry.item.name} ×{entry.quantity}
-                            {entry.item.type === 'weapon' && (
-                              <span className="badge badge-crimson" style={{ marginLeft: 6, fontSize: '0.65rem' }}>
-                                +{entry.item.atkBonus ?? 3} Atk
-                              </span>
-                            )}
-                            {entry.item.type === 'armor' && (
-                              <span className="badge badge-cyan" style={{ marginLeft: 6, fontSize: '0.65rem' }}>
-                                +{entry.item.acBonus ?? 2} AC
-                              </span>
-                            )}
-                            {isScroll && entry.item.teachesSkill && (
-                              <span className="badge badge-purple" style={{ marginLeft: 6, fontSize: '0.65rem' }}>
-                                Teaches: {entry.item.teachesSkill.name}
-                              </span>
-                            )}
-                          </div>
-                          <div style={{ fontSize: '0.7rem', color: 'var(--muted)' }}>{entry.item.description}</div>
-                        </div>
-                        {isGear ? (
-                          <button type="button" className="btn btn-sm btn-primary" onClick={() => setPendingEquipItem(entry)}>
-                            Equip
-                          </button>
-                        ) : isScroll && entry.item.teachesSkill ? (
-                          <button type="button" className="btn btn-sm btn-primary" onClick={() => setPendingScrollItem(entry)}>
-                            Learn
-                          </button>
-                        ) : (
-                          <button type="button" className="btn btn-sm btn-primary" onClick={() => handleUseItem(entry)}>
-                            Use
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            )}
           </div>
 
           {/* MOBILE TOUCH CONTROLS: Virtual Analog Joystick (Bottom-Left) & Interact Button (Bottom-Right) */}
@@ -6685,7 +6647,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       className={`btn btn-sm ${battleSubMenu === 'items' ? 'btn-primary' : ''}`}
                       onClick={() => setBattleSubMenu('items')}
                     >
-                      <Sparkles size={12} /> Bag ({inventory.length})
+                      <Sparkles size={12} /> Items ({inventory.filter((e) => isConsumableItem(e.item)).reduce((s, e) => s + e.quantity, 0)})
                     </button>
                     {multiplayerRole !== 'peer' && !isBossCombat && (
                       <button type="button" className="btn btn-sm btn-danger" onClick={handleEscapeBattle} style={{ marginLeft: 'auto' }}>
@@ -6823,22 +6785,30 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       })}
                     </div>
                   ) : (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      {inventory.length === 0 ? (
-                        <span style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>Bag is empty.</span>
-                      ) : (
-                        inventory.map((entry) => (
-                          <button
-                            key={entry.item.id}
-                            type="button"
-                            className="btn btn-sm"
-                            onClick={() => handleUseItem(entry)}
-                          >
-                            Use {entry.item.name} (×{entry.quantity})
-                          </button>
-                        ))
-                      )}
-                    </div>
+                    (() => {
+                      const combatConsumables = inventory.filter((e) => isConsumableItem(e.item));
+                      return (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          {combatConsumables.length === 0 ? (
+                            <span style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
+                              No usable consumables in bag. (Equipment cannot be changed during combat.)
+                            </span>
+                          ) : (
+                            combatConsumables.map((entry) => (
+                              <button
+                                key={entry.item.id}
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() => handleUseItem(entry)}
+                                title={entry.item.description}
+                              >
+                                Use {entry.item.name} (×{entry.quantity})
+                              </button>
+                            ))
+                          )}
+                        </div>
+                      );
+                    })()
                   )}
                 </>
               ) : (
@@ -8188,6 +8158,26 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           </div>
         );
       })()}
+
+      <PartyMenuModal
+        open={bagOpen && !inCombat}
+        onClose={() => setBagOpen(false)}
+        initialTab={bagInitialTab}
+        inCombat={inCombat}
+        partyGold={partyGold}
+        heroes={heroes}
+        inventory={inventory}
+        equippedGear={equippedGear}
+        multiplayerRole={multiplayerRole}
+        localControllerId={localControllerId}
+        getBaseAtkForLevel={(lvl) =>
+          evalLevelFormula(scenario.rules?.dmgPerLevelFormula ?? 'level * 2', lvl, lvl * 2)
+        }
+        onUseItem={handleUseItem}
+        onLearnScroll={learnScrollForHero}
+        onEquipItem={equipItemOnHero}
+        onUnequipSlot={unequipItemFromHero}
+      />
 
       {campaignResults && (
         <CampaignResultsModal

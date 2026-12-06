@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev14';
+export const APP_VERSION = 'v2.10.0-dev15';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,18 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev15',
+    date: '2026-12-06',
+    type: 'mini',
+    title: '2-Column Party Menu (Items & Equip), Unequip Slots & Combat Consumables Only',
+    highlights: [
+      '2-Column Items & Equip Party Menu: Replaced top-bar inline pickers with a centered 2-column Party Menu modal (`PartyMenuModal`) where selecting an item, scroll, or gear opens its hero picker and ATK/AC diff preview directly beside it.',
+      'Categorized Inventory & Dedicated Equip Tab: Split `Items` into `Consumables`, `Skill Scrolls`, and `Key & Treasure` sub-tabs, and moved Weapons & Armor to the `Equip` tab with a Hero selector bar and slot cards.',
+      'Unequip & Clean Stat Calculations: Added `Unequip` buttons for Weapon and Armor slots via `equipmentEngine.ts`, restoring base ATK/AC cleanly and returning removed gear to the shared bag across single-player and P2P sessions.',
+      'Strict Combat Item & Gear Rules: Locked Weapon/Armor equip and unequip during combat (including P2P Host rejection) and filtered the battle `Items` menu to usable `Consumables` only.',
+    ],
+  },
   {
     version: 'v2.10.0-dev14',
     date: '2026-12-06',

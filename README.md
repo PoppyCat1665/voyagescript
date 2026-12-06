@@ -45,6 +45,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v2.10.0-dev15 (2026-12-06)
+- **2-Column Party Menu (`Items` & `Equip`), Unequip & Combat Rules**: Replaced top-bar inline bag pickers with `src/components/PartyMenuModal.tsx`, separating `Items` (`Consumables`, `Skill Scrolls`, `Key & Treasure`) from the dedicated `Equip` tab with Hero selector bar, live ATK/AC diff previews, and `Unequip` buttons (`src/engine/equipmentEngine.ts`). Enforced combat locks on gear swaps/unequips (including P2P Host validation) and restricted the battle `Items` submenu to `Consumables` only.
+
 ### v2.10.0-dev14 (2026-12-06)
 - **Campaign Finished & Total Results Screen**: Added cumulative `.vsp`-persisted Run Telemetry (`src/engine/campaignTelemetry.ts`), dynamic `S`/`A`/`B`/`C` rank scoring, Party Breakdown with MVP badges, the `complete_campaign` script trigger (`EffectBuilder`, `scriptCodec`, `scriptRunner`, `MapEditor`), real-time `CampaignCompleted` P2P broadcast sync (`p2pTransport.ts`, `PlayerWindow.tsx`), celebratory particle bursts, and Discord run summary export (`src/components/CampaignResultsModal.tsx`).
 

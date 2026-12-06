@@ -81,6 +81,7 @@ export type PeerIntent =
         | { kind: 'skill'; skillId: string; targetInstanceId?: string }
         | { kind: 'item'; itemId: string; targetInstanceId?: string }
         | { kind: 'equip'; itemId: string; heroInstanceId: string }
+        | { kind: 'unequip'; slot: 'weapon' | 'armor'; heroInstanceId: string }
         | { kind: 'luck_strike' };
     }
   | {

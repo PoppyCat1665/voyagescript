@@ -1,0 +1,1068 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  BookOpen,
+  Briefcase,
+  Coins,
+  FlaskConical,
+  KeyRound,
+  Shield,
+  Sparkles,
+  Swords,
+  X,
+} from 'lucide-react';
+import type { AwardedItem, CombatantState, ItemRarity, LootItem } from '../types/scenario';
+import type { MultiplayerRole } from '../types/multiplayer';
+import { summarizeOutcomeRange } from '../engine/scriptCodec';
+import {
+  getArmorAcBonus,
+  getWeaponAtkBonus,
+  isConsumableItem,
+  isKeyOrTreasureItem,
+  isSkillScrollItem,
+  previewGearChange,
+  type EquippedSlots,
+  type GearSlot,
+} from '../engine/equipmentEngine';
+
+interface PartyMenuModalProps {
+  open: boolean;
+  onClose: () => void;
+  initialTab?: 'items' | 'equip';
+  inCombat: boolean;
+  partyGold: number;
+  heroes: CombatantState[];
+  inventory: AwardedItem[];
+  equippedGear: Record<string, EquippedSlots>;
+  multiplayerRole: MultiplayerRole;
+  localControllerId: string;
+  getBaseAtkForLevel: (level: number) => number;
+  onUseItem: (awarded: AwardedItem, heroInstanceId?: string) => void;
+  onLearnScroll: (awarded: AwardedItem, heroInstanceId: string) => void;
+  onEquipItem: (awarded: AwardedItem, heroInstanceId: string) => void;
+  onUnequipSlot: (heroInstanceId: string, slot: GearSlot) => void;
+}
+
+type ItemSubTab = 'consumables' | 'scrolls' | 'key_treasure';
+
+const RARITY_COLORS: Record<ItemRarity, string> = {
+  common: '#94a3b8',
+  uncommon: '#4ade80',
+  rare: '#38bdf8',
+  epic: '#c084fc',
+  legendary: '#facc15',
+};
+
+function formatDelta(delta: number): string {
+  if (delta > 0) return `+${delta}`;
+  return String(delta);
+}
+
+export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
+  open,
+  onClose,
+  initialTab = 'items',
+  inCombat,
+  partyGold,
+  heroes,
+  inventory,
+  equippedGear,
+  multiplayerRole,
+  localControllerId,
+  getBaseAtkForLevel,
+  onUseItem,
+  onLearnScroll,
+  onEquipItem,
+  onUnequipSlot,
+}) => {
+  const [activeTab, setActiveTab] = useState<'items' | 'equip'>(initialTab);
+  const [itemSubTab, setItemSubTab] = useState<ItemSubTab>('consumables');
+  const [selectedItemId, setSelectedItemId] = useState<string>('');
+  const [selectedHeroId, setSelectedHeroId] = useState<string>('');
+  const [selectedSlot, setSelectedSlot] = useState<GearSlot>('weapon');
+  const [hoveredPreview, setHoveredPreview] = useState<LootItem | null | undefined>(undefined);
+
+  useEffect(() => {
+    if (open) {
+      setActiveTab(initialTab);
+      setHoveredPreview(undefined);
+    }
+  }, [open, initialTab]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  const consumables = useMemo(
+    () => inventory.filter((e) => isConsumableItem(e.item)),
+    [inventory]
+  );
+  const scrolls = useMemo(
+    () => inventory.filter((e) => isSkillScrollItem(e.item)),
+    [inventory]
+  );
+  const keyAndTreasure = useMemo(
+    () => inventory.filter((e) => isKeyOrTreasureItem(e.item)),
+    [inventory]
+  );
+  const weaponsInBag = useMemo(
+    () => inventory.filter((e) => e.item.type === 'weapon'),
+    [inventory]
+  );
+  const armorsInBag = useMemo(
+    () => inventory.filter((e) => e.item.type === 'armor'),
+    [inventory]
+  );
+
+  const visibleItems =
+    itemSubTab === 'consumables'
+      ? consumables
+      : itemSubTab === 'scrolls'
+      ? scrolls
+      : keyAndTreasure;
+
+  const selectedItem =
+    visibleItems.find((e) => e.item.id === selectedItemId) ?? visibleItems[0] ?? null;
+
+  const defaultHero =
+    (multiplayerRole !== 'singleplayer'
+      ? heroes.find((h) => h.controllerId === localControllerId)
+      : undefined) ?? heroes[0];
+  const selectedHero =
+    heroes.find((h) => h.instanceId === selectedHeroId) ?? defaultHero ?? null;
+
+  if (!open) return null;
+
+  const selectedHeroGear = selectedHero ? equippedGear[selectedHero.sourceId] : undefined;
+  const selectedHeroCanManageGear =
+    Boolean(selectedHero) &&
+    !inCombat &&
+    (multiplayerRole !== 'peer' || selectedHero?.controllerId === localControllerId);
+  const matchingGear = selectedSlot === 'weapon' ? weaponsInBag : armorsInBag;
+  const equippedInSelectedSlot =
+    selectedHeroGear?.[selectedSlot] ?? null;
+
+  const selectedHeroBaseAtk = selectedHero
+    ? getBaseAtkForLevel(selectedHero.level ?? 1)
+    : 0;
+  const statDiffPreview =
+    selectedHero && hoveredPreview !== undefined
+      ? previewGearChange(
+          selectedHero,
+          selectedHeroGear,
+          selectedSlot,
+          hoveredPreview,
+          selectedHeroBaseAtk
+        )
+      : null;
+
+  const isPartyOnlyConsumable = (item: LootItem) => {
+    const blocks = item.useBlocks ?? [];
+    return (
+      blocks.length > 0 &&
+      blocks.every(
+        (b) =>
+          'scope' in b &&
+          (b.scope === 'all_heroes' ||
+            b.scope === 'all_monsters' ||
+            b.scope === 'ran_hero' ||
+            b.scope === 'ran_monster' ||
+            b.scope === 'ran_all')
+      )
+    );
+  };
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 85,
+        background: 'rgba(5, 8, 15, 0.82)',
+        backdropFilter: 'blur(6px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 10,
+      }}
+      onClick={onClose}
+    >
+      <div
+        className="card"
+        style={{
+          width: 'min(900px, 100%)',
+          maxHeight: 'calc(100dvh - 20px)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 10,
+          padding: '12px 14px',
+          background: 'linear-gradient(155deg, rgba(16, 22, 36, 0.99) 0%, rgba(10, 14, 24, 0.99) 100%)',
+          border: '2px solid rgba(56, 189, 248, 0.5)',
+          boxShadow: '0 22px 54px rgba(0, 0, 0, 0.85)',
+          overflow: 'hidden',
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Top Bar: Items / Equip Tabs + Gold + Close */}
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            paddingBottom: 8,
+            borderBottom: '1px solid rgba(148, 163, 184, 0.22)',
+            flexShrink: 0,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span
+              style={{
+                fontWeight: 900,
+                fontSize: '0.96rem',
+                letterSpacing: '0.06em',
+                color: '#f8fafc',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                marginRight: 4,
+              }}
+            >
+              <Briefcase size={16} color="var(--cyan)" /> PARTY MENU
+            </span>
+            <button
+              type="button"
+              className={`btn btn-sm ${activeTab === 'items' ? 'btn-primary' : ''}`}
+              style={{
+                fontWeight: 800,
+                letterSpacing: '0.04em',
+                padding: '5px 14px',
+              }}
+              onClick={() => {
+                setActiveTab('items');
+                setHoveredPreview(undefined);
+              }}
+            >
+              <FlaskConical size={13} /> Items
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${activeTab === 'equip' ? 'btn-primary' : ''}`}
+              style={{
+                fontWeight: 800,
+                letterSpacing: '0.04em',
+                padding: '5px 14px',
+                borderColor: activeTab === 'equip' ? undefined : 'rgba(250, 204, 21, 0.35)',
+              }}
+              onClick={() => {
+                setActiveTab('equip');
+                setHoveredPreview(undefined);
+              }}
+            >
+              <Swords size={13} color={activeTab === 'equip' ? undefined : 'var(--gold)'} /> Equip
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span className="badge badge-gold">
+              <Coins size={12} /> {partyGold}g
+            </span>
+            <button type="button" className="btn btn-sm" onClick={onClose} aria-label="Close Party Menu">
+              <X size={14} /> Close
+            </button>
+          </div>
+        </div>
+
+        {/* ITEMS TAB */}
+        {activeTab === 'items' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minHeight: 0, flex: 1 }}>
+            {/* Item Sub-Category Tabs */}
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', flexShrink: 0 }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${itemSubTab === 'consumables' ? 'btn-primary' : ''}`}
+                onClick={() => {
+                  setItemSubTab('consumables');
+                  setSelectedItemId('');
+                }}
+              >
+                <FlaskConical size={12} /> Consumables ({consumables.reduce((s, e) => s + e.quantity, 0)})
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${itemSubTab === 'scrolls' ? 'btn-primary' : ''}`}
+                onClick={() => {
+                  setItemSubTab('scrolls');
+                  setSelectedItemId('');
+                }}
+              >
+                <BookOpen size={12} /> Skill Scrolls ({scrolls.reduce((s, e) => s + e.quantity, 0)})
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${itemSubTab === 'key_treasure' ? 'btn-primary' : ''}`}
+                onClick={() => {
+                  setItemSubTab('key_treasure');
+                  setSelectedItemId('');
+                }}
+              >
+                <KeyRound size={12} /> Key &amp; Treasure ({keyAndTreasure.reduce((s, e) => s + e.quantity, 0)})
+              </button>
+            </div>
+
+            {/* 2-Column Split: Item List Left | Contextual Action Side Panel Right */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
+                gap: 10,
+                minHeight: 0,
+                flex: 1,
+              }}
+            >
+              {/* Left Column: Item List */}
+              <div
+                style={{
+                  borderRadius: 10,
+                  border: '1px solid rgba(148, 163, 184, 0.22)',
+                  background: 'rgba(15, 23, 42, 0.55)',
+                  padding: 8,
+                  overflowY: 'auto',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                  minHeight: 180,
+                }}
+              >
+                {visibleItems.length === 0 ? (
+                  <div style={{ padding: 14, fontSize: '0.8rem', color: 'var(--muted)', textAlign: 'center' }}>
+                    {itemSubTab === 'consumables'
+                      ? 'No consumable items in your bag.'
+                      : itemSubTab === 'scrolls'
+                      ? 'No Skill Scrolls carried right now.'
+                      : 'No Key Items or Treasures in bag.'}
+                    {(weaponsInBag.length > 0 || armorsInBag.length > 0) && (
+                      <div style={{ marginTop: 8, color: '#fde047', fontSize: '0.75rem' }}>
+                        Tip: Weapons &amp; Armor live in the <strong>Equip</strong> tab!
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  visibleItems.map((entry) => {
+                    const isSelected = selectedItem?.item.id === entry.item.id;
+                    const rarityColor = RARITY_COLORS[entry.item.rarity] ?? '#94a3b8';
+                    return (
+                      <button
+                        key={entry.item.id}
+                        type="button"
+                        onClick={() => setSelectedItemId(entry.item.id)}
+                        style={{
+                          textAlign: 'left',
+                          padding: '8px 10px',
+                          borderRadius: 8,
+                          background: isSelected
+                            ? 'rgba(56, 189, 248, 0.16)'
+                            : 'rgba(255, 255, 255, 0.03)',
+                          border: isSelected
+                            ? '1px solid var(--cyan)'
+                            : '1px solid rgba(148, 163, 184, 0.16)',
+                          color: '#f8fafc',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 8,
+                        }}
+                      >
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <span
+                              style={{
+                                width: 7,
+                                height: 7,
+                                borderRadius: '50%',
+                                background: rarityColor,
+                                display: 'inline-block',
+                                flexShrink: 0,
+                              }}
+                            />
+                            <strong style={{ fontSize: '0.84rem' }}>{entry.item.name}</strong>
+                          </div>
+                          <div
+                            style={{
+                              fontSize: '0.72rem',
+                              color: '#94a3b8',
+                              marginTop: 2,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {isSkillScrollItem(entry.item) && entry.item.teachesSkill
+                              ? `Teaches: ${entry.item.teachesSkill.name}`
+                              : entry.item.useBlocks && entry.item.useBlocks.length > 0
+                              ? summarizeOutcomeRange(entry.item.useBlocks)
+                              : entry.item.description || 'Item'}
+                          </div>
+                        </div>
+                        <span className="badge" style={{ fontSize: '0.72rem', flexShrink: 0 }}>
+                          ×{entry.quantity}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Right Column: Contextual Side Picker / Inspector */}
+              <div
+                style={{
+                  borderRadius: 10,
+                  border: '1px solid rgba(56, 189, 248, 0.25)',
+                  background: 'rgba(15, 23, 42, 0.68)',
+                  padding: 10,
+                  overflowY: 'auto',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                  minHeight: 180,
+                }}
+              >
+                {!selectedItem ? (
+                  <div style={{ margin: 'auto', fontSize: '0.82rem', color: 'var(--muted)', textAlign: 'center' }}>
+                    Select an item on the left to inspect or use it.
+                  </div>
+                ) : (
+                  <>
+                    <div style={{ borderBottom: '1px solid rgba(148, 163, 184, 0.18)', paddingBottom: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+                        <strong style={{ fontSize: '0.96rem', color: '#f8fafc' }}>{selectedItem.item.name}</strong>
+                        <span
+                          className="badge"
+                          style={{
+                            fontSize: '0.68rem',
+                            color: RARITY_COLORS[selectedItem.item.rarity] ?? '#94a3b8',
+                            borderColor: RARITY_COLORS[selectedItem.item.rarity] ?? '#94a3b8',
+                            textTransform: 'capitalize',
+                          }}
+                        >
+                          {selectedItem.item.rarity}
+                        </span>
+                      </div>
+                      {selectedItem.item.description && (
+                        <div style={{ fontSize: '0.78rem', color: '#cbd5e1', marginTop: 4 }}>
+                          {selectedItem.item.description}
+                        </div>
+                      )}
+                      {isConsumableItem(selectedItem.item) && selectedItem.item.useBlocks && selectedItem.item.useBlocks.length > 0 && (
+                        <div style={{ fontSize: '0.74rem', color: 'var(--gold)', marginTop: 4 }}>
+                          Effect: {summarizeOutcomeRange(selectedItem.item.useBlocks)}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Consumable Hero Picker right next to item */}
+                    {isConsumableItem(selectedItem.item) && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        {isPartyOnlyConsumable(selectedItem.item) ? (
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            onClick={() => onUseItem(selectedItem)}
+                          >
+                            <Sparkles size={14} /> Use {selectedItem.item.name} on Party
+                          </button>
+                        ) : (
+                          <>
+                            <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#67e8f9' }}>
+                              Use on Hero:
+                            </div>
+                            {heroes.map((h) => {
+                              const hpPct = h.maxHp > 0 ? Math.max(0, Math.min(100, (h.currentHp / h.maxHp) * 100)) : 0;
+                              return (
+                                <div
+                                  key={h.instanceId}
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    gap: 8,
+                                    padding: '6px 8px',
+                                    borderRadius: 8,
+                                    background: 'rgba(255, 255, 255, 0.03)',
+                                    border: '1px solid rgba(148, 163, 184, 0.18)',
+                                  }}
+                                >
+                                  <div style={{ flex: 1, minWidth: 0 }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem' }}>
+                                      <strong>{h.name}</strong>
+                                      <span style={{ color: '#cbd5e1' }}>
+                                        HP {h.currentHp}/{h.maxHp} • SP {h.currentSp ?? h.maxSp ?? 100}
+                                      </span>
+                                    </div>
+                                    <div className="hp-bar-bg" style={{ height: 4, marginTop: 3 }}>
+                                      <div className="hp-bar-fill" style={{ width: `${hpPct}%` }} />
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm btn-primary"
+                                    onClick={() => onUseItem(selectedItem, h.instanceId)}
+                                  >
+                                    Use
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Skill Scroll Picker right next to scroll */}
+                    {isSkillScrollItem(selectedItem.item) && selectedItem.item.teachesSkill && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        {inCombat && (
+                          <div style={{ fontSize: '0.75rem', color: '#fca5a5' }}>
+                            Skill Scrolls can only be studied outside of combat.
+                          </div>
+                        )}
+                        <div
+                          style={{
+                            padding: '6px 8px',
+                            borderRadius: 6,
+                            background: 'rgba(168, 85, 247, 0.12)',
+                            border: '1px solid rgba(168, 85, 247, 0.4)',
+                            fontSize: '0.76rem',
+                          }}
+                        >
+                          <div style={{ fontWeight: 800, color: '#e9d5ff' }}>
+                            Taught Skill: {selectedItem.item.teachesSkill.name}
+                          </div>
+                          <div style={{ color: '#cbd5e1', marginTop: 2 }}>
+                            {selectedItem.item.teachesSkill.description}
+                          </div>
+                          <div style={{ color: '#fde047', marginTop: 2 }}>
+                            {summarizeOutcomeRange(selectedItem.item.teachesSkill.blocks)}
+                          </div>
+                        </div>
+
+                        <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#e9d5ff' }}>
+                          Teach Skill to:
+                        </div>
+                        {heroes.map((h) => {
+                          const sk = selectedItem.item.teachesSkill!;
+                          const allowed = selectedItem.item.allowedHeroIds;
+                          const compatible = !allowed || allowed.length === 0 || allowed.includes(h.sourceId);
+                          const known = h.skills.some(
+                            (s) => s.id === sk.id || s.name.toLowerCase() === sk.name.toLowerCase()
+                          );
+                          return (
+                            <div
+                              key={h.instanceId}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 8,
+                                padding: '6px 8px',
+                                borderRadius: 8,
+                                background: 'rgba(255, 255, 255, 0.03)',
+                                border: '1px solid rgba(148, 163, 184, 0.18)',
+                              }}
+                            >
+                              <div style={{ fontSize: '0.78rem' }}>
+                                <strong>{h.name}</strong>{' '}
+                                <span style={{ color: '#94a3b8' }}>Lv.{h.level ?? 1}</span>
+                                {!compatible && (
+                                  <span style={{ color: '#fca5a5', marginLeft: 6, fontSize: '0.7rem' }}>
+                                    (Incompatible)
+                                  </span>
+                                )}
+                                {compatible && known && (
+                                  <span style={{ color: '#4ade80', marginLeft: 6, fontSize: '0.7rem' }}>
+                                    (Already Known)
+                                  </span>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-primary"
+                                disabled={inCombat || !compatible || known}
+                                onClick={() => onLearnScroll(selectedItem, h.instanceId)}
+                              >
+                                Learn
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Key / Treasure Inspector */}
+                    {isKeyOrTreasureItem(selectedItem.item) && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.78rem', color: '#cbd5e1' }}>
+                        <span className="badge badge-purple" style={{ alignSelf: 'flex-start' }}>
+                          {selectedItem.item.type === 'quest' ? 'Quest Key Item' : 'Treasure'}
+                        </span>
+                        <p style={{ margin: 0, color: '#94a3b8' }}>
+                          {selectedItem.item.type === 'quest'
+                            ? 'Required for unlocking sealed doors or advancing story events. Cannot be consumed from bag.'
+                            : 'Valuable relic or treasure carried by the party.'}
+                        </p>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* EQUIP TAB */}
+        {activeTab === 'equip' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minHeight: 0, flex: 1 }}>
+            {inCombat && (
+              <div
+                style={{
+                  padding: '6px 10px',
+                  borderRadius: 8,
+                  background: 'rgba(239, 68, 68, 0.14)',
+                  border: '1px solid rgba(239, 68, 68, 0.45)',
+                  color: '#fca5a5',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  flexShrink: 0,
+                }}
+              >
+                Equipment cannot be changed or unequipped during combat.
+              </div>
+            )}
+
+            {/* Hero Selector Bar */}
+            <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2, flexShrink: 0 }}>
+              {heroes.map((h) => {
+                const isSelected = selectedHero?.instanceId === h.instanceId;
+                const g = equippedGear[h.sourceId];
+                const isLockedOtherPeer =
+                  multiplayerRole === 'peer' && h.controllerId !== localControllerId;
+                return (
+                  <button
+                    key={h.instanceId}
+                    type="button"
+                    onClick={() => {
+                      setSelectedHeroId(h.instanceId);
+                      setHoveredPreview(undefined);
+                    }}
+                    style={{
+                      padding: '6px 10px',
+                      borderRadius: 8,
+                      background: isSelected
+                        ? 'rgba(250, 204, 21, 0.16)'
+                        : 'rgba(255, 255, 255, 0.03)',
+                      border: isSelected
+                        ? '1px solid var(--gold)'
+                        : '1px solid rgba(148, 163, 184, 0.2)',
+                      color: '#f8fafc',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      minWidth: 155,
+                      flexShrink: 0,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, fontSize: '0.8rem' }}>
+                      <strong>{h.name}</strong>
+                      <span style={{ color: 'var(--gold)', fontSize: '0.72rem', fontWeight: 700 }}>
+                        Lv.{h.level ?? 1}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.68rem', color: '#94a3b8', marginTop: 2 }}>
+                      ATK +{h.atkBonus ?? getBaseAtkForLevel(h.level ?? 1)} • AC {h.ac}
+                      {isLockedOtherPeer ? ' (Ally)' : ''}
+                    </div>
+                    <div style={{ fontSize: '0.66rem', color: '#fde68a', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      ⚔ {g?.weapon?.name ?? 'None'} • 🛡 {g?.armor?.name ?? 'None'}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* 2-Column Split: Left = Hero Slots + Stats | Right = Contextual Gear Picker */}
+            {selectedHero && (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(255px, 1fr))',
+                  gap: 10,
+                  minHeight: 0,
+                  flex: 1,
+                }}
+              >
+                {/* Left Column: Weapon & Armor Slots + Live Stat Box */}
+                <div
+                  style={{
+                    borderRadius: 10,
+                    border: '1px solid rgba(250, 204, 21, 0.28)',
+                    background: 'rgba(15, 23, 42, 0.6)',
+                    padding: 10,
+                    overflowY: 'auto',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                    minHeight: 180,
+                  }}
+                >
+                  <div style={{ fontSize: '0.74rem', fontWeight: 800, color: '#fde047', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                    {selectedHero.name}&apos;s Equipment Slots
+                  </div>
+
+                  {/* Weapon Slot */}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      setSelectedSlot('weapon');
+                      setHoveredPreview(undefined);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedSlot('weapon');
+                        setHoveredPreview(undefined);
+                      }
+                    }}
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      background:
+                        selectedSlot === 'weapon'
+                          ? 'rgba(250, 204, 21, 0.14)'
+                          : 'rgba(255, 255, 255, 0.03)',
+                      border:
+                        selectedSlot === 'weapon'
+                          ? '1px solid var(--gold)'
+                          : '1px solid rgba(148, 163, 184, 0.2)',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 8,
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.72rem', color: '#fca5a5', fontWeight: 700 }}>
+                        <Swords size={12} /> WEAPON SLOT
+                      </div>
+                      <div style={{ fontWeight: 800, fontSize: '0.86rem', color: selectedHeroGear?.weapon ? '#f8fafc' : '#64748b', marginTop: 2 }}>
+                        {selectedHeroGear?.weapon ? selectedHeroGear.weapon.name : 'Empty (Unarmed)'}
+                      </div>
+                      {selectedHeroGear?.weapon && (
+                        <div style={{ fontSize: '0.7rem', color: '#cbd5e1' }}>
+                          +{getWeaponAtkBonus(selectedHeroGear.weapon)} ATK
+                        </div>
+                      )}
+                    </div>
+                    {selectedHeroGear?.weapon && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-danger"
+                        disabled={!selectedHeroCanManageGear}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onUnequipSlot(selectedHero.instanceId, 'weapon');
+                          setHoveredPreview(undefined);
+                        }}
+                      >
+                        Unequip
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Armor Slot */}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      setSelectedSlot('armor');
+                      setHoveredPreview(undefined);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedSlot('armor');
+                        setHoveredPreview(undefined);
+                      }
+                    }}
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      background:
+                        selectedSlot === 'armor'
+                          ? 'rgba(56, 189, 248, 0.14)'
+                          : 'rgba(255, 255, 255, 0.03)',
+                      border:
+                        selectedSlot === 'armor'
+                          ? '1px solid var(--cyan)'
+                          : '1px solid rgba(148, 163, 184, 0.2)',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 8,
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.72rem', color: '#67e8f9', fontWeight: 700 }}>
+                        <Shield size={12} /> ARMOR SLOT
+                      </div>
+                      <div style={{ fontWeight: 800, fontSize: '0.86rem', color: selectedHeroGear?.armor ? '#f8fafc' : '#64748b', marginTop: 2 }}>
+                        {selectedHeroGear?.armor ? selectedHeroGear.armor.name : 'Empty (Unarmored)'}
+                      </div>
+                      {selectedHeroGear?.armor && (
+                        <div style={{ fontSize: '0.7rem', color: '#cbd5e1' }}>
+                          +{getArmorAcBonus(selectedHeroGear.armor)} AC
+                        </div>
+                      )}
+                    </div>
+                    {selectedHeroGear?.armor && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-danger"
+                        disabled={!selectedHeroCanManageGear}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onUnequipSlot(selectedHero.instanceId, 'armor');
+                          setHoveredPreview(undefined);
+                        }}
+                      >
+                        Unequip
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Hero Combat Stats & Live Preview Box */}
+                  <div
+                    style={{
+                      marginTop: 'auto',
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      background: 'rgba(2, 6, 23, 0.55)',
+                      border: '1px solid rgba(148, 163, 184, 0.2)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                      fontSize: '0.76rem',
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, color: '#94a3b8', fontSize: '0.7rem', textTransform: 'uppercase' }}>
+                      Combat Stats
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>HP / SP</span>
+                      <strong>
+                        {selectedHero.currentHp}/{selectedHero.maxHp} • {selectedHero.currentSp ?? 100}/{selectedHero.maxSp ?? 100}
+                      </strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>Attack Bonus</span>
+                      <strong>
+                        +{selectedHero.atkBonus ?? selectedHeroBaseAtk}
+                        {statDiffPreview && statDiffPreview.atkDelta !== 0 && (
+                          <span
+                            style={{
+                              marginLeft: 6,
+                              color: statDiffPreview.atkDelta > 0 ? '#4ade80' : '#f87171',
+                            }}
+                          >
+                            → +{statDiffPreview.nextAtk} ({formatDelta(statDiffPreview.atkDelta)})
+                          </span>
+                        )}
+                      </strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>Armor Class (AC)</span>
+                      <strong>
+                        {selectedHero.ac}
+                        {statDiffPreview && statDiffPreview.acDelta !== 0 && (
+                          <span
+                            style={{
+                              marginLeft: 6,
+                              color: statDiffPreview.acDelta > 0 ? '#4ade80' : '#f87171',
+                            }}
+                          >
+                            → {statDiffPreview.nextAc} ({formatDelta(statDiffPreview.acDelta)})
+                          </span>
+                        )}
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Column: Contextual Matching Gear Picker */}
+                <div
+                  style={{
+                    borderRadius: 10,
+                    border: '1px solid rgba(56, 189, 248, 0.25)',
+                    background: 'rgba(15, 23, 42, 0.68)',
+                    padding: 10,
+                    overflowY: 'auto',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                    minHeight: 180,
+                  }}
+                >
+                  <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#f8fafc' }}>
+                    {selectedSlot === 'weapon'
+                      ? `Available Weapons (${weaponsInBag.reduce((s, e) => s + e.quantity, 0)})`
+                      : `Available Armor (${armorsInBag.reduce((s, e) => s + e.quantity, 0)})`}
+                  </div>
+
+                  {/* Quick Unequip row when slot already holds gear */}
+                  {equippedInSelectedSlot && (() => {
+                    const diff = previewGearChange(
+                      selectedHero,
+                      selectedHeroGear,
+                      selectedSlot,
+                      null,
+                      selectedHeroBaseAtk
+                    );
+                    const deltaStr =
+                      selectedSlot === 'weapon'
+                        ? `ATK +${diff.currentAtk} → +${diff.nextAtk} (${formatDelta(diff.atkDelta)})`
+                        : `AC ${diff.currentAc} → ${diff.nextAc} (${formatDelta(diff.acDelta)})`;
+                    return (
+                      <div
+                        onMouseEnter={() => setHoveredPreview(null)}
+                        onMouseLeave={() => setHoveredPreview(undefined)}
+                        style={{
+                          padding: '7px 9px',
+                          borderRadius: 8,
+                          background: 'rgba(239, 68, 68, 0.1)',
+                          border: '1px solid rgba(239, 68, 68, 0.35)',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 8,
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#fecaca' }}>
+                            Remove {equippedInSelectedSlot.name}
+                          </div>
+                          <div style={{ fontSize: '0.7rem', color: '#fca5a5' }}>{deltaStr}</div>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-danger"
+                          disabled={!selectedHeroCanManageGear}
+                          onClick={() => {
+                            onUnequipSlot(selectedHero.instanceId, selectedSlot);
+                            setHoveredPreview(undefined);
+                          }}
+                        >
+                          Unequip
+                        </button>
+                      </div>
+                    );
+                  })()}
+
+                  {matchingGear.length === 0 ? (
+                    <div style={{ padding: 14, fontSize: '0.78rem', color: 'var(--muted)', textAlign: 'center' }}>
+                      No spare {selectedSlot === 'weapon' ? 'weapons' : 'armor'} in the party bag.
+                    </div>
+                  ) : (
+                    matchingGear.map((entry) => {
+                      const diff = previewGearChange(
+                        selectedHero,
+                        selectedHeroGear,
+                        selectedSlot,
+                        entry.item,
+                        selectedHeroBaseAtk
+                      );
+                      const statDelta = selectedSlot === 'weapon' ? diff.atkDelta : diff.acDelta;
+                      const statText =
+                        selectedSlot === 'weapon'
+                          ? `ATK +${diff.currentAtk} → +${diff.nextAtk} (${formatDelta(diff.atkDelta)})`
+                          : `AC ${diff.currentAc} → ${diff.nextAc} (${formatDelta(diff.acDelta)})`;
+                      const deltaColor =
+                        statDelta > 0 ? '#4ade80' : statDelta < 0 ? '#f87171' : '#94a3b8';
+
+                      return (
+                        <div
+                          key={entry.item.id}
+                          onMouseEnter={() => setHoveredPreview(entry.item)}
+                          onMouseLeave={() => setHoveredPreview(undefined)}
+                          style={{
+                            padding: '8px 10px',
+                            borderRadius: 8,
+                            background: 'rgba(255, 255, 255, 0.03)',
+                            border: '1px solid rgba(148, 163, 184, 0.18)',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 8,
+                          }}
+                        >
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <strong style={{ fontSize: '0.82rem', color: '#f8fafc' }}>
+                                {entry.item.name}
+                              </strong>
+                              <span className="badge" style={{ fontSize: '0.66rem' }}>
+                                ×{entry.quantity}
+                              </span>
+                              <span
+                                style={{
+                                  fontSize: '0.68rem',
+                                  fontWeight: 700,
+                                  color: selectedSlot === 'weapon' ? '#fca5a5' : '#67e8f9',
+                                }}
+                              >
+                                {selectedSlot === 'weapon'
+                                  ? `+${getWeaponAtkBonus(entry.item)} ATK`
+                                  : `+${getArmorAcBonus(entry.item)} AC`}
+                              </span>
+                            </div>
+                            {entry.item.description && (
+                              <div style={{ fontSize: '0.7rem', color: '#94a3b8', marginTop: 2 }}>
+                                {entry.item.description}
+                              </div>
+                            )}
+                            <div style={{ fontSize: '0.72rem', fontWeight: 700, color: deltaColor, marginTop: 3 }}>
+                              {statText}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-primary"
+                            disabled={!selectedHeroCanManageGear}
+                            onClick={() => {
+                              onEquipItem(entry, selectedHero.instanceId);
+                              setHoveredPreview(undefined);
+                            }}
+                          >
+                            {equippedInSelectedSlot ? 'Swap' : 'Equip'}
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
