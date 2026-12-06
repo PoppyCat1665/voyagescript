@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   BookmarkCheck,
@@ -100,7 +100,8 @@ import {
 } from '../engine/aiDmEngine';
 import { AiDmDrawer } from './AiDmDrawer';
 import { CampaignResultsModal } from './CampaignResultsModal';
-import { PartyMenuModal } from './PartyMenuModal';
+import { LootToastFeed } from './LootToastFeed';
+import { PartyMenuModal, type TransferRecipient } from './PartyMenuModal';
 import {
   applyGearSlotChange,
   getWeaponAtkBonus,
@@ -108,6 +109,18 @@ import {
   type EquippedSlots,
   type GearSlot,
 } from '../engine/equipmentEngine';
+import {
+  awardToPlayerBag,
+  buildLootToast,
+  consumeFromPlayerBag,
+  getPlayerBag,
+  getPlayerGold,
+  initializePlayerBags,
+  splitCombatLoot,
+  transferGoldBetweenPlayers,
+  transferItemBetweenPlayers,
+  type PlayerBagsState,
+} from '../engine/multiplayerLootEngine';
 import { DECORATION_BY_ID } from '../data/decorations';
 import {
   buildCampaignCompletedBroadcast,
@@ -127,6 +140,7 @@ import type {
   CampaignResultsPayload,
   RunTelemetry,
 } from '../types/scenario';
+import type { LootToastPayload } from '../types/multiplayer';
 import type { ScriptExecutionResult } from '../engine/scriptRunner';
 
 interface PlayAdventureProps {
@@ -143,6 +157,7 @@ interface PlayAdventureProps {
   initialWorldSnapshot?: WorldSnapshot | null;
   initialCampaignResults?: CampaignResultsPayload | null;
   onRegisterWorldSnapshotHandler?: (handler: ((snap: WorldSnapshot) => void) | null) => void;
+  onRegisterLootToastHandler?: (handler: ((toast: LootToastPayload) => void) | null) => void;
   onRegisterCampaignCompletedHandler?: (handler: ((results: CampaignResultsPayload) => void) | null) => void;
   onRegisterPeerIntentHandler?: (handler: ((intent: PeerIntent, peerId: string) => void) | null) => void;
   onRegisterIntentRejectedHandler?: (handler: ((reason: string) => void) | null) => void;
@@ -291,6 +306,7 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   initialWorldSnapshot = null,
   initialCampaignResults = null,
   onRegisterWorldSnapshotHandler,
+  onRegisterLootToastHandler,
   onRegisterCampaignCompletedHandler,
   onRegisterPeerIntentHandler,
   onRegisterIntentRejectedHandler,
@@ -342,11 +358,29 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   const [currentMapId, setCurrentMapId] = useState<string>(initialSave?.currentMapId ?? maps[0]?.id ?? '');
   const activeMap = maps.find((m) => m.id === currentMapId) ?? maps[0];
 
-  const [heroes, setHeroes] = useState<CombatantState[]>(() =>
-    initialSave?.heroes ?? buildHeroCombatants(scenario, claimedHeroes)
-  );
+  const initialHeroSetup = useMemo(() => {
+    const claimedCtrlBySource = new Map<string, string>();
+    for (const ch of claimedHeroes ?? []) {
+      if (ch.id && ch.controllerId) claimedCtrlBySource.set(ch.id, ch.controllerId);
+    }
+    const controllerRemap: Record<string, string> = {};
+    if (initialSave?.heroes && initialSave.heroes.length > 0) {
+      const resolved = initialSave.heroes.map((h) => {
+        const nextCtrl = claimedCtrlBySource.get(h.sourceId) ?? h.controllerId ?? 'local';
+        if (h.controllerId && h.controllerId !== nextCtrl) {
+          controllerRemap[h.controllerId] = nextCtrl;
+        }
+        return { ...h, controllerId: nextCtrl };
+      });
+      return { heroes: resolved, controllerRemap };
+    }
+    return { heroes: buildHeroCombatants(scenario, claimedHeroes), controllerRemap };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const [heroes, setHeroes] = useState<CombatantState[]>(() => initialHeroSetup.heroes);
   const [heroWorlds, setHeroWorlds] = useState<Record<string, HeroWorldState>>(() => {
-    const initHeroList = initialSave?.heroes ?? buildHeroCombatants(scenario, claimedHeroes);
+    const initHeroList = initialHeroSetup.heroes;
     const startMap = initialSave?.currentMapId ?? baseMaps[0]?.id ?? '';
     const mapObj = baseMaps.find((m) => m.id === startMap) ?? baseMaps[0];
     const heroPlc = mapObj?.placements.find((p) => p.kind === 'hero');
@@ -359,6 +393,35 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
       defaultControllerId: 'local',
     }).heroWorlds;
   });
+  const [playerBags, setPlayerBags] = useState<PlayerBagsState>(() => {
+    const knownCtrlIds = Array.from(
+      new Set([
+        localControllerId,
+        ...(lobbyState?.players.map((p) => p.controllerId) ?? []),
+        ...initialHeroSetup.heroes
+          .map((h) => h.controllerId)
+          .filter((id): id is string => Boolean(id)),
+      ])
+    );
+    const hostCtrlId = lobbyState?.hostControllerId || localControllerId;
+    return initializePlayerBags({
+      controllerIds: knownCtrlIds,
+      hostControllerId: hostCtrlId,
+      fallbackInventory:
+        initialSave?.inventory && initialSave.inventory.length > 0 ? initialSave.inventory : inventory,
+      fallbackGold: initialSave?.partyGold ?? partyGold,
+      savedInventories: initialSave?.playerInventories,
+      savedGold: initialSave?.playerGold,
+      controllerRemap: initialHeroSetup.controllerRemap,
+    });
+  });
+  const playerBagsRef = useRef(playerBags);
+  playerBagsRef.current = playerBags;
+  const activeInventory =
+    multiplayerRole === 'singleplayer' ? inventory : getPlayerBag(playerBags, localControllerId);
+  const activeGold =
+    multiplayerRole === 'singleplayer' ? partyGold : getPlayerGold(playerBags, localControllerId);
+  const [lootToasts, setLootToasts] = useState<LootToastPayload[]>([]);
   const [encounters, setEncounters] = useState<Record<string, CombatEncounter>>({});
   const [activeAmbushEvent, setActiveAmbushEvent] = useState<AmbushEventPayload | null>(null);
   const [globalVars, setGlobalVars] = useState<Record<string, VariableState>>(() =>
@@ -395,6 +458,12 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
     totalXp: number;
     totalGold: number;
     droppedItems: AwardedItem[];
+    lootDistribution?: Array<{
+      controllerId: string;
+      playerName: string;
+      gold: number;
+      items: AwardedItem[];
+    }>;
     heroSummaries: Array<{
       instanceId: string;
       name: string;
@@ -673,6 +742,101 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     playerFacingRef.current = playerFacing;
   }, [playerFacing]);
 
+  const updatePlayerBags = (next: PlayerBagsState) => {
+    playerBagsRef.current = next;
+    setPlayerBags(next);
+    if (multiplayerRole !== 'singleplayer') {
+      onRestoreState?.(
+        getPlayerGold(next, localControllerId),
+        getPlayerBag(next, localControllerId)
+      );
+    }
+  };
+
+  const pushLootToast = (toast: LootToastPayload) => {
+    if (multiplayerRole !== 'singleplayer' && toast.targetControllerId !== localControllerId) {
+      return;
+    }
+    setLootToasts((prev) => [...prev.slice(-6), toast]);
+    window.setTimeout(() => {
+      setLootToasts((prev) => prev.filter((t) => t.id !== toast.id));
+    }, 4100);
+  };
+
+  const emitLootToast = (toast: LootToastPayload) => {
+    if (multiplayerRole === 'singleplayer' || toast.targetControllerId === localControllerId) {
+      pushLootToast(toast);
+      return;
+    }
+    if (multiplayerRole === 'host' && latestWorldSnapshotDataRef.current.p2pSession) {
+      void latestWorldSnapshotDataRef.current.p2pSession.sendBroadcast({
+        type: 'LootToast',
+        toast,
+      });
+    }
+  };
+
+  const getBagForController = (controllerId: string): AwardedItem[] =>
+    multiplayerRole === 'singleplayer'
+      ? inventory
+      : getPlayerBag(playerBagsRef.current, controllerId);
+
+  const getGoldForController = (controllerId: string): number =>
+    multiplayerRole === 'singleplayer'
+      ? partyGold
+      : getPlayerGold(playerBagsRef.current, controllerId);
+
+  const getInCombatControllerIds = (): Set<string> => {
+    const busy = new Set<string>();
+    for (const hw of Object.values(heroWorldsRef.current)) {
+      if (hw.encounterId !== null && hw.controllerId) busy.add(hw.controllerId);
+    }
+    for (const h of heroesRef.current) {
+      if (h.encounterId && h.controllerId) busy.add(h.controllerId);
+    }
+    return busy;
+  };
+
+  const getDisplayNameForController = (controllerId: string): string => {
+    const player = lobbyStateRef.current?.players.find((p) => p.controllerId === controllerId);
+    if (player?.displayName) return player.displayName;
+    const hero = heroesRef.current.find((h) => h.controllerId === controllerId);
+    return hero?.name ?? 'Teammate';
+  };
+
+  const awardForController = (
+    controllerId: string,
+    goldDelta: number,
+    items: AwardedItem[]
+  ): PlayerBagsState | null => {
+    if (multiplayerRole === 'singleplayer') {
+      if (goldDelta !== 0 || items.length > 0) {
+        onAwardLoot(goldDelta, items);
+      }
+      return null;
+    }
+    const next = awardToPlayerBag(playerBagsRef.current, controllerId, goldDelta, items);
+    updatePlayerBags(next);
+    return next;
+  };
+
+  const consumeForController = (
+    controllerId: string,
+    itemId: string,
+    quantity = 1
+  ): { consumed: boolean; nextBags: PlayerBagsState | null } => {
+    if (multiplayerRole === 'singleplayer') {
+      for (let i = 0; i < quantity; i++) {
+        onConsumeItem(itemId);
+      }
+      return { consumed: true, nextBags: null };
+    }
+    const res = consumeFromPlayerBag(playerBagsRef.current, controllerId, itemId, quantity);
+    if (!res.consumed) return { consumed: false, nextBags: null };
+    updatePlayerBags(res.state);
+    return { consumed: true, nextBags: res.state };
+  };
+
   const broadcastWorldSnapshot = (overrides?: {
     heroWorlds?: Record<string, HeroWorldState>;
     heroes?: CombatantState[];
@@ -692,10 +856,15 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     dmWorldNotes?: DmWorldNote[];
     partyGold?: number;
     inventory?: AwardedItem[];
+    playerInventories?: Record<string, AwardedItem[]>;
+    playerGold?: Record<string, number>;
     equippedGear?: Record<string, { weapon?: LootItem; armor?: LootItem }>;
   }) => {
     const latest = latestWorldSnapshotDataRef.current;
     if (multiplayerRole !== 'host' || !latest.p2pSession) return;
+    const nextPlayerInventories =
+      overrides?.playerInventories ?? playerBagsRef.current.inventories;
+    const nextPlayerGold = overrides?.playerGold ?? playerBagsRef.current.gold;
     snapshotSeqRef.current += 1;
     const snapshot: WorldSnapshot = {
       seq: snapshotSeqRef.current,
@@ -708,6 +877,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       globalVars: overrides?.globalVars ?? latest.globalVars,
       partyGold: overrides?.partyGold ?? latest.partyGold,
       inventory: overrides?.inventory ?? latest.inventory,
+      playerInventories: nextPlayerInventories,
+      playerGold: nextPlayerGold,
       equippedGear: overrides?.equippedGear ?? latest.equippedGear,
       openedChestIds: overrides?.openedChestIds ?? latest.openedChestIds,
       resolvedEventIds: overrides?.resolvedEventIds ?? latest.resolvedEventIds,
@@ -845,7 +1016,20 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       playCampaignVictoryAudio(snap.campaignResults.victorySoundId);
     }
     if (snap.banner !== undefined) setBanner(snap.banner);
-    onRestoreState?.(snap.partyGold, snap.inventory);
+    if (snap.playerInventories || snap.playerGold) {
+      const nextBags: PlayerBagsState = {
+        inventories: snap.playerInventories ?? playerBagsRef.current.inventories,
+        gold: snap.playerGold ?? playerBagsRef.current.gold,
+      };
+      playerBagsRef.current = nextBags;
+      setPlayerBags(nextBags);
+      onRestoreState?.(
+        getPlayerGold(nextBags, localControllerId),
+        getPlayerBag(nextBags, localControllerId)
+      );
+    } else {
+      onRestoreState?.(snap.partyGold, snap.inventory);
+    }
 
     const myHero =
       snap.heroes.find((h) => h.controllerId === localControllerId) ?? snap.heroes[0];
@@ -880,6 +1064,15 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     return () => onRegisterWorldSnapshotHandler(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onRegisterWorldSnapshotHandler, localControllerId, currentMapId]);
+
+  useEffect(() => {
+    if (!onRegisterLootToastHandler) return;
+    onRegisterLootToastHandler((toast) => {
+      pushLootToast(toast);
+    });
+    return () => onRegisterLootToastHandler(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onRegisterLootToastHandler, localControllerId]);
 
   useEffect(() => {
     if (!onRegisterCampaignCompletedHandler) return;
@@ -927,6 +1120,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const liveFoeMatch = placementId ? liveEnemiesRef.current.find((e) => e.id === placementId) : undefined;
     const trigHeroId = triggerHeroIdOverride ?? localHeroId;
     const trigHw = heroWorldsRef.current[trigHeroId];
+    const trigHeroObj = (overrideHeroes ?? heroesRef.current).find((h) => h.instanceId === trigHeroId);
+    const trigControllerId = trigHeroObj?.controllerId ?? localControllerId;
     const combatTile = combatTileOverride
       ? combatTileOverride
       : liveFoeMatch
@@ -955,7 +1150,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       globalHeroAmbush: scenario.globalHeroAmbush,
       globalEnemyDanger: scenario.globalEnemyDanger,
       globalVars: globalVarsRef.current,
-      inventory,
+      inventory: getBagForController(trigControllerId),
     });
 
     const spawnedEnemies = proxRes.encounter.combatants.filter((c) => c.kind === 'enemy');
@@ -1003,7 +1198,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     globalVarsRef.current = proxRes.globalVars;
     setGlobalVars(proxRes.globalVars);
 
-    if (proxRes.goldDelta !== 0) onAwardLoot(proxRes.goldDelta, []);
+    if (proxRes.goldDelta !== 0) awardForController(trigControllerId, proxRes.goldDelta, []);
     if (isLocalEncounter) {
       setSelectedTargetId(spawnedEnemies[0].instanceId);
       setBattleSubMenu('skills');
@@ -1199,6 +1394,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     let nextHeroWorlds = { ...heroWorldsRef.current };
     let nextHeroes = [...heroesRef.current];
     let curGlobal = { ...globalVarsRef.current };
+    let nextPlayerBags = playerBagsRef.current;
     const nextEncounters = { ...encountersRef.current };
     const allRewardParts: string[] = [];
     const allEndLogs: string[] = [];
@@ -1240,6 +1436,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       const defeatedEnemies = curCombatants.filter((c) => c.kind === 'enemy');
       let totalXp = 0;
       let totalGold = 0;
+      const encDroppedItems: AwardedItem[] = [];
       for (const foe of defeatedEnemies) {
         const tmpl = liveEnemiesCatalog.find((e) => e.id === foe.sourceId);
         if (!tmpl) {
@@ -1258,7 +1455,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         for (const drop of tmpl.lootDrops ?? []) {
           if (Math.random() * 100 <= drop.dropChance) {
             const qty = randomInt(drop.quantityMin || 1, Math.max(drop.quantityMin || 1, drop.quantityMax || 1));
-            allDroppedItems.push({ item: drop, quantity: qty });
+            const dropEntry: AwardedItem = { item: drop, quantity: qty };
+            encDroppedItems.push(dropEntry);
+            allDroppedItems.push(dropEntry);
             if (drop.type === 'scroll') {
               runTelemetryRef.current.scrollsDiscovered += qty;
             }
@@ -1392,11 +1591,60 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         setPendingSkillChoices((prev) => [...prev, ...collectedPendingSkillChoices]);
       }
 
+      let lootDistribution:
+        | Array<{
+            controllerId: string;
+            playerName: string;
+            gold: number;
+            items: AwardedItem[];
+          }>
+        | undefined;
+
+      if (multiplayerRole !== 'singleplayer') {
+        const participantControllerIds = Array.from(
+          new Set(
+            curCombatants
+              .filter((c) => c.kind === 'character')
+              .map((c) => c.controllerId)
+              .filter((id): id is string => Boolean(id))
+          )
+        );
+        const effectiveParticipants =
+          participantControllerIds.length > 0 ? participantControllerIds : [localControllerId];
+        const split = splitCombatLoot({
+          participantControllerIds: effectiveParticipants,
+          totalGold,
+          droppedItems: encDroppedItems,
+        });
+        lootDistribution = [];
+        for (const ctrlId of split.participantIds) {
+          const share = split.shares[ctrlId];
+          nextPlayerBags = awardToPlayerBag(nextPlayerBags, ctrlId, share.gold, share.items);
+          lootDistribution.push({
+            controllerId: ctrlId,
+            playerName: getDisplayNameForController(ctrlId),
+            gold: share.gold,
+            items: share.items,
+          });
+          if (!triggeredCampaignEnd && (share.gold > 0 || share.items.length > 0)) {
+            emitLootToast(
+              buildLootToast({
+                targetControllerId: ctrlId,
+                sourceLabel: 'Combat Loot Share',
+                gold: share.gold,
+                items: share.items,
+              })
+            );
+          }
+        }
+      }
+
       if (curCombatants.some((c) => c.instanceId === localHeroId) && !triggeredCampaignEnd) {
         setVictoryResult({
           totalXp,
           totalGold,
-          droppedItems: allDroppedItems,
+          droppedItems: encDroppedItems,
+          lootDistribution,
           heroSummaries,
         });
       }
@@ -1425,8 +1673,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     if (allDroppedItems.length > 0) {
       allRewardParts.push(allDroppedItems.map((d) => `+${d.quantity}x ${d.item.name}`).join(', '));
     }
-    if (totalGoldAward > 0 || allDroppedItems.length > 0) {
-      onAwardLoot(totalGoldAward, allDroppedItems);
+    if (multiplayerRole === 'singleplayer') {
+      if (totalGoldAward > 0 || allDroppedItems.length > 0) {
+        onAwardLoot(totalGoldAward, allDroppedItems);
+      }
+    } else {
+      updatePlayerBags(nextPlayerBags);
     }
 
     recordPeakSp(runTelemetryRef.current, nextHeroes);
@@ -1464,6 +1716,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       encounters: nextEncounters,
       globalVars: curGlobal,
       defeatedPlacementIds: nextDefeated,
+      playerInventories: nextPlayerBags.inventories,
+      playerGold: nextPlayerBags.gold,
       banner: nextBanner,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1553,14 +1807,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         heroes: nextHeroes,
         enemyCatalog: liveEnemiesCatalog,
         globalVars: curGlobal,
-        inventory,
+        inventory: getBagForController(localControllerId),
       });
       curCombatants = drainRes.encounter.combatants;
       curTurnIndex = drainRes.encounter.turnIndex;
       nextHeroWorlds = drainRes.heroWorlds;
       nextHeroes = drainRes.heroes;
       curGlobal = drainRes.globalVars;
-      if (drainRes.goldDelta !== 0) onAwardLoot(drainRes.goldDelta, []);
+      if (drainRes.goldDelta !== 0) awardForController(localControllerId, drainRes.goldDelta, []);
       hookLogs.push(...drainRes.logs);
 
       if (drainRes.ambushEvents.length > 0) {
@@ -2246,7 +2500,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         withSpent,
         Math.random,
         latestSnap.globalVars,
-        latestSnap.inventory
+        getBagForController(target.controllerId ?? localControllerId)
       );
 
       const finishEnemySkill = () => {
@@ -2322,7 +2576,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         latestEnc.combatants,
         Math.random,
         globalVarsRef.current,
-        inventory
+        getBagForController(target?.controllerId ?? localControllerId)
       );
       consumeScriptResultTelemetry(res, undefined, res.updatedCombatants);
       runLifecycleAndAdvance(actor, res.updatedCombatants, res.updatedGlobalVars, latestEnc.encounterId);
@@ -2417,6 +2671,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           }
         : c
     );
+    const actorCtrlId = activeActor.controllerId ?? localControllerId;
     const res = executeEffectBlocks(
       skill.blocks,
       activeActor.instanceId,
@@ -2424,7 +2679,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       withSpSpent,
       Math.random,
       globalVars,
-      inventory
+      getBagForController(actorCtrlId)
     );
 
     const finishHeroSkill = () => {
@@ -2433,7 +2688,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         playScriptSounds(res.soundTriggers);
         spawnPopupsFromDiff(combatants, res.updatedCombatants);
         const cc = consumeScriptResultTelemetry(res, activeActor, res.updatedCombatants);
-        if (res.goldDelta !== 0) onAwardLoot(res.goldDelta, []);
+        if (res.goldDelta !== 0) awardForController(actorCtrlId, res.goldDelta, []);
         const summary = res.logs[0] ?? 'Executed.';
         setBanner(`${activeActor.name} used "${skill.name}" → ${summary}`);
         onLog({
@@ -2502,30 +2757,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     executeHeroSkillOnTarget(skill);
   };
 
-  const computeNextInventoryAfterSwap = (
-    curInv: AwardedItem[],
-    consumeId?: string,
-    returnedItem?: LootItem
-  ): AwardedItem[] => {
-    let next = curInv
-      .map((entry) =>
-        consumeId && entry.item.id === consumeId
-          ? { ...entry, quantity: entry.quantity - 1 }
-          : entry
-      )
-      .filter((entry) => entry.quantity > 0);
-    if (returnedItem) {
-      const idx = next.findIndex((i) => i.item.id === returnedItem.id);
-      if (idx >= 0) {
-        next = next.map((e, i) => (i === idx ? { ...e, quantity: e.quantity + 1 } : e));
-      } else {
-        next = [...next, { item: returnedItem, quantity: 1 }];
-      }
-    }
-    return next;
-  };
-
-  const equipItemOnHero = (awarded: AwardedItem, heroInstanceId: string) => {
+  const equipItemOnHero = (
+    awarded: AwardedItem,
+    heroInstanceId: string,
+    ownerControllerId = localControllerId
+  ) => {
     const item = awarded.item;
     if (item.type !== 'weapon' && item.type !== 'armor') return;
     const targetHero = heroesRef.current.find((h) => h.instanceId === heroInstanceId);
@@ -2534,6 +2770,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       return;
     }
     if (multiplayerRole === 'peer') {
+      if (targetHero && targetHero.controllerId !== localControllerId) {
+        setBanner('You can only equip gear on your own hero.');
+        return;
+      }
       if (p2pSession) {
         void p2pSession.sendIntent({
           type: 'CombatActionIntent',
@@ -2546,6 +2786,17 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       return;
     }
     if (!targetHero) return;
+    if (
+      multiplayerRole !== 'singleplayer' &&
+      targetHero.controllerId &&
+      targetHero.controllerId !== ownerControllerId
+    ) {
+      setBanner(`Transfer ${item.name} to ${targetHero.name}'s player first.`);
+      return;
+    }
+
+    const consumeRes = consumeForController(ownerControllerId, item.id, 1);
+    if (!consumeRes.consumed) return;
 
     const dmgFormula = scenario.rules?.dmgPerLevelFormula ?? 'level * 2';
     const baseAtk = evalLevelFormula(dmgFormula, targetHero.level ?? 1, (targetHero.level ?? 1) * 2);
@@ -2565,9 +2816,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     heroesRef.current = res.heroes;
     setHeroes(res.heroes);
 
-    onConsumeItem(item.id);
+    let nextBags = consumeRes.nextBags;
     if (res.returnedItem) {
-      onAwardLoot(0, [{ item: res.returnedItem, quantity: 1 }]);
+      nextBags = awardForController(ownerControllerId, 0, [{ item: res.returnedItem, quantity: 1 }]) ?? nextBags;
     }
     const statMsg =
       item.type === 'weapon' ? `+${item.atkBonus ?? 3} Atk` : `+${item.acBonus ?? 2} AC`;
@@ -2579,23 +2830,31 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       details: [`${targetHero.name} equipped ${item.name} (${statMsg})`],
     });
     if (multiplayerRole === 'host') {
-      const nextInv = computeNextInventoryAfterSwap(inventory, item.id, res.returnedItem);
       broadcastWorldSnapshot({
         heroes: res.heroes,
         equippedGear: nextEquippedGear,
-        inventory: nextInv,
+        playerInventories: nextBags?.inventories,
+        playerGold: nextBags?.gold,
         banner: msg,
       });
     }
   };
 
-  const unequipItemFromHero = (heroInstanceId: string, slot: GearSlot) => {
+  const unequipItemFromHero = (
+    heroInstanceId: string,
+    slot: GearSlot,
+    ownerControllerId = localControllerId
+  ) => {
     const targetHero = heroesRef.current.find((h) => h.instanceId === heroInstanceId);
     if (inCombat || targetHero?.encounterId) {
       setBanner('Cannot unequip equipment during combat!');
       return;
     }
     if (multiplayerRole === 'peer') {
+      if (targetHero && targetHero.controllerId !== localControllerId) {
+        setBanner('You can only unequip gear from your own hero.');
+        return;
+      }
       if (p2pSession) {
         void p2pSession.sendIntent({
           type: 'CombatActionIntent',
@@ -2608,6 +2867,13 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       return;
     }
     if (!targetHero) return;
+    if (
+      multiplayerRole !== 'singleplayer' &&
+      targetHero.controllerId &&
+      targetHero.controllerId !== ownerControllerId
+    ) {
+      return;
+    }
     const prevGear = equippedGear[targetHero.sourceId];
     if (!prevGear?.[slot]) return;
 
@@ -2628,7 +2894,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     setEquippedGear(nextEquippedGear);
     heroesRef.current = res.heroes;
     setHeroes(res.heroes);
-    onAwardLoot(0, [{ item: res.returnedItem, quantity: 1 }]);
+    const nextBags = awardForController(ownerControllerId, 0, [{ item: res.returnedItem, quantity: 1 }]);
 
     const msg = `Unequipped ${res.returnedItem.name} from ${targetHero.name}.`;
     setBanner(msg);
@@ -2638,25 +2904,39 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       details: [msg],
     });
     if (multiplayerRole === 'host') {
-      const nextInv = computeNextInventoryAfterSwap(inventory, undefined, res.returnedItem);
       broadcastWorldSnapshot({
         heroes: res.heroes,
         equippedGear: nextEquippedGear,
-        inventory: nextInv,
+        playerInventories: nextBags?.inventories,
+        playerGold: nextBags?.gold,
         banner: msg,
       });
     }
   };
 
-  const learnScrollForHero = (awarded: AwardedItem, heroInstanceId: string) => {
+  const learnScrollForHero = (
+    awarded: AwardedItem,
+    heroInstanceId: string,
+    ownerControllerId = localControllerId
+  ) => {
     const item = awarded.item;
     const sk = item.teachesSkill;
     if (!sk) return;
-    if (inCombat) {
+    const targetHero = heroesRef.current.find((h) => h.instanceId === heroInstanceId);
+    if (inCombat || targetHero?.encounterId) {
       setBanner('Skill Scrolls can only be learned outside of combat!');
       return;
     }
-    const targetHero = heroes.find((h) => h.instanceId === heroInstanceId);
+    if (multiplayerRole === 'peer') {
+      if (p2pSession) {
+        void p2pSession.sendIntent({
+          type: 'BagActionIntent',
+          controllerId: localControllerId,
+          action: { kind: 'learn_scroll', itemId: item.id, heroInstanceId },
+        });
+      }
+      return;
+    }
     if (!targetHero) return;
 
     if (item.allowedHeroIds && item.allowedHeroIds.length > 0 && !item.allowedHeroIds.includes(targetHero.sourceId)) {
@@ -2671,15 +2951,17 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       return;
     }
 
+    const consumeRes = consumeForController(ownerControllerId, item.id, 1);
+    if (!consumeRes.consumed) return;
+
     const clonedSkill: Skill = JSON.parse(JSON.stringify(sk));
-    const applySkill = (list: CombatantState[]) =>
-      list.map((c) =>
-        c.sourceId === targetHero.sourceId
-          ? { ...c, skills: [...c.skills, clonedSkill] }
-          : c
-      );
-    setHeroes(applySkill);
-    if (combatants.length > 0) setCombatants(applySkill);
+    const nextHeroes = heroesRef.current.map((c) =>
+      c.sourceId === targetHero.sourceId
+        ? { ...c, skills: [...c.skills, clonedSkill] }
+        : c
+    );
+    heroesRef.current = nextHeroes;
+    setHeroes(nextHeroes);
 
     const ht = ensureHeroTelemetry(runTelemetryRef.current, targetHero);
     ht.scrollsLearned += 1;
@@ -2692,17 +2974,29 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       totalLearned
     );
 
-    onConsumeItem(item.id);
     audioEngine.playSound('sfx_magic', scenario.mediaPool ?? []);
-    setBanner(`${targetHero.name} learned "${sk.name}"!`);
+    const msg = `${targetHero.name} learned "${sk.name}"!`;
+    setBanner(msg);
     onLog({
       category: 'item_use',
       title: `Learned Skill: ${sk.name}`,
       details: [`${targetHero.name} used ${item.name} and learned "${sk.name}"!`],
     });
+    if (multiplayerRole === 'host') {
+      broadcastWorldSnapshot({
+        heroes: nextHeroes,
+        playerInventories: consumeRes.nextBags?.inventories,
+        playerGold: consumeRes.nextBags?.gold,
+        banner: msg,
+      });
+    }
   };
 
-  const handleUseItem = (awarded: AwardedItem, explicitTargetId?: string) => {
+  const handleUseItem = (
+    awarded: AwardedItem,
+    explicitTargetId?: string,
+    ownerControllerId = localControllerId
+  ) => {
     if (!isConsumableItem(awarded.item)) {
       setBanner(
         inCombat
@@ -2712,28 +3006,21 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       return;
     }
     const blocks = awarded.item.useBlocks ?? [];
-    if (blocks.length === 0) {
-      onLog({
-        category: 'item_use',
-        title: `Used ${awarded.item.name}`,
-        details: [awarded.item.description || 'Item used.'],
-      });
-      onConsumeItem(awarded.item.id);
-      return;
-    }
 
     const isDamageItem = blocks.some((b) => b.type === 'damage');
-    const isAllScopeOnly = blocks.every(
-      (b) =>
-        'scope' in b &&
-        (b.scope === 'all_heroes' ||
-          b.scope === 'all_monsters' ||
-          b.scope === 'ran_hero' ||
-          b.scope === 'ran_monster' ||
-          b.scope === 'ran_all')
-    );
+    const isAllScopeOnly =
+      blocks.length > 0 &&
+      blocks.every(
+        (b) =>
+          'scope' in b &&
+          (b.scope === 'all_heroes' ||
+            b.scope === 'all_monsters' ||
+            b.scope === 'ran_hero' ||
+            b.scope === 'ran_monster' ||
+            b.scope === 'ran_all')
+      );
 
-    if (!explicitTargetId && !isAllScopeOnly && inCombat) {
+    if (!explicitTargetId && !isAllScopeOnly && blocks.length > 0 && inCombat) {
       const side = isDamageItem ? 'enemy' : 'ally';
       setPendingTargetAction({ kind: 'item', awarded, targetSide: side });
       setBanner(`Select ${side === 'enemy' ? 'an Enemy' : 'an Ally'} target for ${awarded.item.name}...`);
@@ -2742,7 +3029,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
     setPendingTargetAction(null);
     if (multiplayerRole === 'peer') {
-      if (p2pSession && inCombat && localEncounterId && activeActor) {
+      if (!p2pSession) return;
+      if (inCombat && localEncounterId && activeActor) {
         void p2pSession.sendIntent({
           type: 'CombatActionIntent',
           controllerId: localControllerId,
@@ -2754,51 +3042,227 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             targetInstanceId: explicitTargetId,
           },
         });
+      } else if (!inCombat) {
+        void p2pSession.sendIntent({
+          type: 'BagActionIntent',
+          controllerId: localControllerId,
+          action: {
+            kind: 'use_item',
+            itemId: awarded.item.id,
+            targetHeroInstanceId: explicitTargetId,
+          },
+        });
       }
       return;
     }
-    const pool = combatants.length > 0 ? combatants : heroes;
+
+    if (blocks.length === 0) {
+      const consumeRes = consumeForController(ownerControllerId, awarded.item.id, 1);
+      if (!consumeRes.consumed) return;
+      const msg = `Used ${awarded.item.name}.`;
+      setBanner(msg);
+      onLog({
+        category: 'item_use',
+        title: `Used ${awarded.item.name}`,
+        details: [awarded.item.description || 'Item used.'],
+      });
+      if (multiplayerRole === 'host') {
+        broadcastWorldSnapshot({
+          playerInventories: consumeRes.nextBags?.inventories,
+          playerGold: consumeRes.nextBags?.gold,
+          banner: msg,
+        });
+      }
+      return;
+    }
+
+    const useInLocalCombat = inCombat && ownerControllerId === localControllerId && combatants.length > 0;
+    const ownerHero = heroesRef.current.find((h) => h.controllerId === ownerControllerId);
+    const pool = useInLocalCombat ? combatants : heroesRef.current;
     const resolvedExplicit =
-      explicitTargetId ?? (!isAllScopeOnly && !inCombat ? heroes[0]?.instanceId : undefined);
+      explicitTargetId ??
+      (!isAllScopeOnly && !useInLocalCombat
+        ? (ownerHero?.instanceId ?? pool[0]?.instanceId)
+        : undefined);
     const chosenUnit = resolvedExplicit ? pool.find((c) => c.instanceId === resolvedExplicit) : undefined;
     const actor =
       (!isDamageItem && chosenUnit) ||
-      (activeActor && activeActor.kind === 'character' ? activeActor : undefined) ||
+      (useInLocalCombat && activeActor && activeActor.kind === 'character' ? activeActor : undefined) ||
+      ownerHero ||
       pool.find((c) => c.kind === 'character' && c.currentHp > 0) ||
       pool[0];
     if (!actor) return;
 
+    const ownerBag = getBagForController(ownerControllerId);
     const targetId = chosenUnit ? chosenUnit.instanceId : actor.instanceId;
-    const res = executeEffectBlocks(blocks, actor.instanceId, targetId, pool, Math.random, globalVars, inventory);
-    if (inCombat) spawnPopupsFromDiff(pool, res.updatedCombatants);
+    const res = executeEffectBlocks(blocks, actor.instanceId, targetId, pool, Math.random, globalVarsRef.current, ownerBag);
+    const consumeRes = consumeForController(ownerControllerId, awarded.item.id, 1);
+    if (!consumeRes.consumed) return;
+
+    if (useInLocalCombat) spawnPopupsFromDiff(pool, res.updatedCombatants);
     const cc = consumeScriptResultTelemetry(
       res,
       actor.kind === 'character' ? actor : undefined,
       res.updatedCombatants
     );
-    if (res.goldDelta !== 0) onAwardLoot(res.goldDelta, []);
+    let latestBags = consumeRes.nextBags;
+    if (res.goldDelta !== 0) {
+      latestBags = awardForController(ownerControllerId, res.goldDelta, []) ?? latestBags;
+    }
+    globalVarsRef.current = res.updatedGlobalVars;
     setGlobalVars(res.updatedGlobalVars);
     let nextHeroesList = res.updatedCombatants;
-    if (combatants.length > 0) {
+    if (useInLocalCombat) {
       setCombatants(res.updatedCombatants);
       nextHeroesList = res.updatedCombatants.filter((c) => c.kind === 'character');
+      heroesRef.current = nextHeroesList;
       setHeroes(nextHeroesList);
     } else {
+      heroesRef.current = res.updatedCombatants;
       setHeroes(res.updatedCombatants);
     }
-    setBanner(`Used ${awarded.item.name} on ${chosenUnit?.name ?? actor.name}${res.logs[0] ? ` → ${res.logs[0]}` : ''}`);
+    const msg = `Used ${awarded.item.name} on ${chosenUnit?.name ?? actor.name}${res.logs[0] ? ` → ${res.logs[0]}` : ''}`;
+    setBanner(msg);
     onLog({
       category: 'item_use',
       title: `${actor.name} used ${awarded.item.name}${chosenUnit && chosenUnit.instanceId !== actor.instanceId ? ` on ${chosenUnit.name}` : ''}`,
       details: res.logs,
     });
-    onConsumeItem(awarded.item.id);
     if (cc) {
       triggerCampaignComplete(cc, { heroes: nextHeroesList });
+      return;
+    }
+    if (multiplayerRole === 'host') {
+      broadcastWorldSnapshot({
+        heroes: nextHeroesList,
+        globalVars: res.updatedGlobalVars,
+        playerInventories: latestBags?.inventories,
+        playerGold: latestBags?.gold,
+        banner: msg,
+      });
     }
   };
 
-  const openSpecificChest = (chestId: string, bypassLock = false) => {
+  const executeHostTransferItem = (
+    fromControllerId: string,
+    toControllerId: string,
+    itemId: string,
+    quantity: number
+  ): { ok: boolean; reason?: string } => {
+    const res = transferItemBetweenPlayers({
+      state: playerBagsRef.current,
+      fromControllerId,
+      toControllerId,
+      itemId,
+      quantity,
+      inCombatControllerIds: getInCombatControllerIds(),
+    });
+    if (!res.ok) return { ok: false, reason: res.reason };
+
+    updatePlayerBags(res.state);
+    const senderName = getDisplayNameForController(fromControllerId);
+    const receiverName = getDisplayNameForController(toControllerId);
+    onLog({
+      category: 'loot_chest',
+      title: `${senderName} sent ${res.transferred.quantity}x ${res.transferred.item.name} to ${receiverName}`,
+      details: [`Transferred ${res.transferred.quantity}x ${res.transferred.item.name}`],
+    });
+    emitLootToast(
+      buildLootToast({
+        targetControllerId: toControllerId,
+        sourceLabel: `From ${senderName}`,
+        items: [res.transferred],
+      })
+    );
+    broadcastWorldSnapshot({
+      playerInventories: res.state.inventories,
+      playerGold: res.state.gold,
+    });
+    return { ok: true };
+  };
+
+  const executeHostTransferGold = (
+    fromControllerId: string,
+    toControllerId: string,
+    amount: number
+  ): { ok: boolean; reason?: string } => {
+    const res = transferGoldBetweenPlayers({
+      state: playerBagsRef.current,
+      fromControllerId,
+      toControllerId,
+      amount,
+      inCombatControllerIds: getInCombatControllerIds(),
+    });
+    if (!res.ok) return { ok: false, reason: res.reason };
+
+    updatePlayerBags(res.state);
+    const senderName = getDisplayNameForController(fromControllerId);
+    const receiverName = getDisplayNameForController(toControllerId);
+    onLog({
+      category: 'loot_chest',
+      title: `${senderName} sent ${res.amount}g to ${receiverName}`,
+      details: [`Transferred +${res.amount} Gold`],
+    });
+    emitLootToast(
+      buildLootToast({
+        targetControllerId: toControllerId,
+        sourceLabel: `From ${senderName}`,
+        gold: res.amount,
+      })
+    );
+    broadcastWorldSnapshot({
+      playerInventories: res.state.inventories,
+      playerGold: res.state.gold,
+    });
+    return { ok: true };
+  };
+
+  const handleTransferItem = (toControllerId: string, itemId: string, quantity: number) => {
+    if (multiplayerRole === 'singleplayer') return;
+    if (inCombat) {
+      setBanner('Cannot transfer items while you are in combat!');
+      return;
+    }
+    if (multiplayerRole === 'peer') {
+      void p2pSession?.sendIntent({
+        type: 'BagActionIntent',
+        controllerId: localControllerId,
+        action: { kind: 'transfer_item', toControllerId, itemId, quantity },
+      });
+      return;
+    }
+    const res = executeHostTransferItem(localControllerId, toControllerId, itemId, quantity);
+    if (!res.ok && res.reason) {
+      setBanner(res.reason);
+    }
+  };
+
+  const handleTransferGold = (toControllerId: string, amount: number) => {
+    if (multiplayerRole === 'singleplayer') return;
+    if (inCombat) {
+      setBanner('Cannot transfer Gold while you are in combat!');
+      return;
+    }
+    if (multiplayerRole === 'peer') {
+      void p2pSession?.sendIntent({
+        type: 'BagActionIntent',
+        controllerId: localControllerId,
+        action: { kind: 'transfer_gold', toControllerId, amount },
+      });
+      return;
+    }
+    const res = executeHostTransferGold(localControllerId, toControllerId, amount);
+    if (!res.ok && res.reason) {
+      setBanner(res.reason);
+    }
+  };
+
+  const openSpecificChest = (
+    chestId: string,
+    bypassLock = false,
+    actingControllerId = localControllerId,
+    onReject?: (reason: string) => void
+  ) => {
     const chest = liveChests.find((c) => c.id === chestId);
     if (!chest || openedChestIds.includes(chest.id)) return;
     if (chest.locked && !bypassLock) {
@@ -2810,13 +3274,18 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         details: [`Rolled d20: ${roll.total} vs DC ${dc} -> ${roll.success ? 'UNLOCKED!' : 'FAILED'}`],
       });
       if (!roll.success) {
-        setBanner(`Lockpick roll ${roll.total} failed (needed DC ${dc}). Try again or force open!`);
+        const failMsg = `Lockpick roll ${roll.total} failed (needed DC ${dc}). Try again or force open!`;
+        if (onReject) {
+          onReject(failMsg);
+        } else {
+          setBanner(failMsg);
+        }
         return;
       }
     }
 
     const res = openChest(chest);
-    onAwardLoot(res.gold, res.items);
+    const nextBags = awardForController(actingControllerId, res.gold, res.items);
     const nextOpened = [...openedChestIds, chest.id];
     setOpenedChestIds(nextOpened);
     runTelemetryRef.current.chestsOpened = Math.max(
@@ -2828,16 +3297,31 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         runTelemetryRef.current.scrollsDiscovered += it.quantity;
       }
     }
+    audioEngine.playSound('sfx_coin', scenario.mediaPool ?? []);
+    emitLootToast(
+      buildLootToast({
+        targetControllerId: actingControllerId,
+        sourceLabel: chest.name,
+        gold: res.gold,
+        items: res.items,
+      })
+    );
     const itemLines =
       res.items.length > 0
         ? res.items.map((it) => `+${it.quantity}x ${it.item.name}`)
         : ['No items dropped.'];
-    setBanner(`Looted ${chest.name}: +${res.gold} Gold, ${itemLines.join(', ')}`);
     onLog({
       category: 'loot_chest',
       title: `Looted ${chest.name}`,
       details: [`+${res.gold} Gold`, ...itemLines],
     });
+    if (multiplayerRole === 'host') {
+      broadcastWorldSnapshot({
+        openedChestIds: nextOpened,
+        playerInventories: nextBags?.inventories,
+        playerGold: nextBags?.gold,
+      });
+    }
   };
 
   const switchMapArea = (targetMapId: string, entryX?: number, entryY?: number) => {
@@ -2882,7 +3366,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     switch (cond.kind) {
       case 'has_item': {
         if (cond.consumeKey) return false;
-        const qty = inventory
+        const qty = activeInventory
           .filter((e) => e.item.name.toLowerCase() === cond.itemName.toLowerCase())
           .reduce((s, e) => s + e.quantity, 0);
         return qty >= (cond.minQty ?? 1);
@@ -2956,7 +3440,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const dummyActor = livingHeroes[0] ?? heroes[0];
     if (!dummyActor) return false;
     const dummyLogs: string[] = [];
-    return evaluateCondition(ct.passableCondition, dummyActor, undefined, globalVars, inventory, dummyLogs, Math.random);
+    return evaluateCondition(ct.passableCondition, dummyActor, undefined, globalVars, activeInventory, dummyLogs, Math.random);
   };
 
   const isEventOrDecoGone = (p: MapPlacement): boolean => {
@@ -3033,13 +3517,13 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           heroes,
           Math.random,
           globalVars,
-          inventory
+          getBagForController(localControllerId)
         );
         playScriptSounds(res.soundTriggers);
         const cc = consumeScriptResultTelemetry(res, actor, res.updatedCombatants);
         setHeroes(res.updatedCombatants);
         setGlobalVars(res.updatedGlobalVars);
-        if (res.goldDelta !== 0) onAwardLoot(res.goldDelta, []);
+        if (res.goldDelta !== 0) awardForController(localControllerId, res.goldDelta, []);
         if (res.logs.length > 0) setBanner(`${ct.name}: ${res.logs[0]}`);
         if (cc) {
           triggerCampaignComplete(cc, { heroes: res.updatedCombatants });
@@ -3141,9 +3625,16 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
   const nearbyInteractable = getNearbyInteractable(partyPos.x, partyPos.y, activeMap);
 
-  const runPlacementInteractBlocks = (p: MapPlacement, resolvedIdsOverride?: string[]) => {
+  const runPlacementInteractBlocks = (
+    p: MapPlacement,
+    resolvedIdsOverride?: string[],
+    actingControllerId = localControllerId
+  ) => {
     if (!p.onInteractBlocks || p.onInteractBlocks.length === 0) return;
-    const actor = livingHeroes[0] ?? heroes[0];
+    const actor =
+      heroesRef.current.find((c) => c.controllerId === actingControllerId) ??
+      livingHeroes[0] ??
+      heroes[0];
     if (!actor) return;
     const res = executeEffectBlocks(
       p.onInteractBlocks,
@@ -3152,14 +3643,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       heroes,
       Math.random,
       globalVars,
-      inventory
+      getBagForController(actingControllerId)
     );
     playScriptSounds(res.soundTriggers);
     const updatedHeroes = res.updatedCombatants.filter((c) => c.kind === 'character');
     const cc = consumeScriptResultTelemetry(res, actor, updatedHeroes);
     setHeroes(updatedHeroes);
     setGlobalVars(res.updatedGlobalVars);
-    if (res.goldDelta !== 0) onAwardLoot(res.goldDelta, []);
+    if (res.goldDelta !== 0) awardForController(actingControllerId, res.goldDelta, []);
     if (res.logs.length > 0) {
       setBanner(res.logs[0]);
       onLog({
@@ -3176,7 +3667,43 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     }
   };
 
-  const interactWith = (p: MapPlacement) => {
+  const pickupFloorItem = (flId: string, actingControllerId = localControllerId) => {
+    const fi = floorItems.find((f) => f.id === flId);
+    if (!fi) return;
+    const pickedAward: AwardedItem = { item: fi.item, quantity: fi.quantity };
+    const nextBags = awardForController(actingControllerId, 0, [pickedAward]);
+    if (fi.item.type === 'scroll') {
+      runTelemetryRef.current.scrollsDiscovered += fi.quantity;
+    }
+    const nextFloorItems = floorItems.filter((f) => f.id !== flId);
+    setFloorItems(nextFloorItems);
+    audioEngine.playSound('sfx_coin', scenario.mediaPool ?? []);
+    emitLootToast(
+      buildLootToast({
+        targetControllerId: actingControllerId,
+        sourceLabel: 'Picked Up',
+        items: [pickedAward],
+      })
+    );
+    onLog({
+      category: 'loot_chest',
+      title: `Picked up ${fi.item.name}`,
+      details: [`Recovered ${fi.quantity}x ${fi.item.name} from (${fi.x}, ${fi.y})`],
+    });
+    if (multiplayerRole === 'host') {
+      broadcastWorldSnapshot({
+        floorItems: nextFloorItems,
+        playerInventories: nextBags?.inventories,
+        playerGold: nextBags?.gold,
+      });
+    }
+  };
+
+  const interactWith = (
+    p: MapPlacement,
+    actingControllerId = localControllerId,
+    onReject?: (reason: string) => void
+  ) => {
     if (multiplayerRole === 'peer') {
       if (!p2pSession) return;
       if (p.kind === 'shop') {
@@ -3189,6 +3716,16 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       }
       if (p.kind === 'savepoint') {
         setActiveSavepoint(p);
+        return;
+      }
+      if (p.refId.startsWith('__floor__')) {
+        void p2pSession.sendIntent({
+          type: 'FreeRoamInteractIntent',
+          controllerId: localControllerId,
+          heroId: localHeroId,
+          interactKind: 'floor_item',
+          placementId: p.refId.replace('__floor__', ''),
+        });
         return;
       }
       const interactKind =
@@ -3210,25 +3747,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     }
     if (p.refId.startsWith('__floor__')) {
       const flId = p.refId.replace('__floor__', '');
-      const fi = floorItems.find((f) => f.id === flId);
-      if (fi) {
-        onAwardLoot(0, [{ item: fi.item, quantity: fi.quantity }]);
-        if (fi.item.type === 'scroll') {
-          runTelemetryRef.current.scrollsDiscovered += fi.quantity;
-        }
-        setFloorItems((prev) => prev.filter((f) => f.id !== flId));
-        audioEngine.playSound('sfx_coin', scenario.mediaPool ?? []);
-        setBanner(`Picked up ${fi.quantity}x ${fi.item.name}!`);
-        onLog({
-          category: 'loot_chest',
-          title: `Picked up ${fi.item.name}`,
-          details: [`Recovered ${fi.quantity}x ${fi.item.name} from (${fi.x}, ${fi.y})`],
-        });
-      }
+      pickupFloorItem(flId, actingControllerId);
       return;
     }
     if (p.kind === 'chest' && !openedChestIds.includes(p.refId)) {
-      openSpecificChest(p.refId, false);
+      openSpecificChest(p.refId, false, actingControllerId, onReject);
     } else if (p.kind === 'shop') {
       setActiveShop(p);
     } else if (p.kind === 'savepoint') {
@@ -3245,7 +3768,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           ? resolvedEventIds
           : [...resolvedEventIds, p.id];
         setResolvedEventIds(nextResolved);
-        runPlacementInteractBlocks(p, nextResolved);
+        runPlacementInteractBlocks(p, nextResolved, actingControllerId);
       }
     } else if (p.kind === 'portal') {
       switchMapArea(p.refId, p.targetX, p.targetY);
@@ -3253,29 +3776,63 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       const cond = p.doorCondition;
       if (cond?.kind === 'has_item') {
         const needed = cond.minQty ?? 1;
-        const matching = inventory.filter((e) => e.item.name.toLowerCase() === cond.itemName.toLowerCase());
+        const actorBag = getBagForController(actingControllerId);
+        const matching = actorBag.filter((e) => e.item.name.toLowerCase() === cond.itemName.toLowerCase());
         const totalQty = matching.reduce((s, e) => s + e.quantity, 0);
-        if (cond.consumeKey && totalQty >= needed) {
-          for (let i = 0; i < needed; i++) {
-            const first = inventory.find((e) => e.item.name.toLowerCase() === cond.itemName.toLowerCase());
-            if (first) onConsumeItem(first.item.id);
+        if (totalQty >= needed) {
+          let latestBags: PlayerBagsState | null = multiplayerRole === 'host' ? playerBagsRef.current : null;
+          if (cond.consumeKey) {
+            for (let i = 0; i < needed; i++) {
+              const curBag = getBagForController(actingControllerId);
+              const first = curBag.find((e) => e.item.name.toLowerCase() === cond.itemName.toLowerCase());
+              if (first) {
+                const cRes = consumeForController(actingControllerId, first.item.id, 1);
+                if (cRes.nextBags) latestBags = cRes.nextBags;
+              }
+            }
           }
-          setUnlockedDoorIds((prev) => [...prev, p.id]);
-          setBanner(`Unlocked ${p.label ?? 'Door'} using ${cond.itemName}!`);
+          const nextUnlocked = unlockedDoorIds.includes(p.id) ? unlockedDoorIds : [...unlockedDoorIds, p.id];
+          setUnlockedDoorIds(nextUnlocked);
+          const msg = cond.consumeKey
+            ? `Unlocked ${p.label ?? 'Door'} using ${cond.itemName}!`
+            : `Unlocked ${p.label ?? 'Door'}!`;
+          setBanner(msg);
+          if (multiplayerRole === 'host') {
+            broadcastWorldSnapshot({
+              unlockedDoorIds: nextUnlocked,
+              playerInventories: latestBags?.inventories,
+              playerGold: latestBags?.gold,
+              banner: msg,
+            });
+          }
         } else {
-          setBanner(`${p.label ?? 'Door'} is locked! Requires ${needed}x ${cond.itemName}.`);
+          const lockedMsg = `${p.label ?? 'Door'} is locked! Requires ${needed}x ${cond.itemName} in your bag.`;
+          if (onReject) onReject(lockedMsg);
+          else setBanner(lockedMsg);
         }
       } else if (cond?.kind === 'enemy_defeated') {
-        setBanner(`${p.label ?? 'Door'} is sealed until its guardian is defeated!`);
+        const sealedMsg = `${p.label ?? 'Door'} is sealed until its guardian is defeated!`;
+        if (onReject) onReject(sealedMsg);
+        else setBanner(sealedMsg);
       } else if (cond?.kind === 'event_resolved') {
-        setBanner(`${p.label ?? 'Door'} is sealed until a nearby event is resolved!`);
+        const sealedMsg = `${p.label ?? 'Door'} is sealed until a nearby event is resolved!`;
+        if (onReject) onReject(sealedMsg);
+        else setBanner(sealedMsg);
       } else if (cond?.kind === 'global_var') {
-        setBanner(
-          `${p.label ?? 'Door'} requires ${cond.varName}${cond.field ? `["${cond.field}"]` : ''} ${cond.op} ${cond.value}.`
-        );
+        const sealedMsg = `${p.label ?? 'Door'} requires ${cond.varName}${cond.field ? `["${cond.field}"]` : ''} ${cond.op} ${cond.value}.`;
+        if (onReject) onReject(sealedMsg);
+        else setBanner(sealedMsg);
       } else {
-        setUnlockedDoorIds((prev) => [...prev, p.id]);
-        setBanner(`Opened ${p.label ?? 'Door'}!`);
+        const nextUnlocked = unlockedDoorIds.includes(p.id) ? unlockedDoorIds : [...unlockedDoorIds, p.id];
+        setUnlockedDoorIds(nextUnlocked);
+        const msg = `Opened ${p.label ?? 'Door'}!`;
+        setBanner(msg);
+        if (multiplayerRole === 'host') {
+          broadcastWorldSnapshot({
+            unlockedDoorIds: nextUnlocked,
+            banner: msg,
+          });
+        }
       }
     }
   };
@@ -3931,6 +4488,21 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     setUnlockedDoorIds([]);
     setEquippedGear({});
     setBagOpen(false);
+    setLootToasts([]);
+    const knownCtrlIds = Array.from(
+      new Set([
+        localControllerId,
+        ...(lobbyStateRef.current?.players.map((p) => p.controllerId) ?? []),
+        ...initHw.heroes.map((h) => h.controllerId).filter((id): id is string => Boolean(id)),
+      ])
+    );
+    const resetBags = initializePlayerBags({
+      controllerIds: knownCtrlIds,
+      hostControllerId: lobbyStateRef.current?.hostControllerId || localControllerId,
+      fallbackInventory: [],
+      fallbackGold: 0,
+    });
+    updatePlayerBags(resetBags);
     setAmbushPrompt(null);
     setActiveEvent(null);
     setBanner('Adventure restarted!');
@@ -3943,6 +4515,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       heroWorlds: initHw.heroWorlds,
       heroes: initHw.heroes,
       encounters: {},
+      playerInventories: resetBags.inventories,
+      playerGold: resetBags.gold,
       banner: 'Adventure restarted!',
     });
   };
@@ -4647,12 +5221,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           reject('Cannot change equipment during combat');
           return;
         }
-        const awarded = inventory.find((e) => e.item.id === equipAction.itemId);
+        const awarded = getBagForController(intent.controllerId).find(
+          (e) => e.item.id === equipAction.itemId
+        );
         if (!awarded) {
-          reject('Item not found in inventory');
+          reject('Item not found in your bag');
           return;
         }
-        equipItemOnHero(awarded, hero.instanceId);
+        equipItemOnHero(awarded, hero.instanceId, intent.controllerId);
         return;
       }
       if (intent.action.kind === 'unequip') {
@@ -4666,7 +5242,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           reject('Cannot unequip equipment during combat');
           return;
         }
-        unequipItemFromHero(hero.instanceId, unequipAction.slot);
+        unequipItemFromHero(hero.instanceId, unequipAction.slot, intent.controllerId);
         return;
       }
 
@@ -4711,10 +5287,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           withSpSpent,
           Math.random,
           globalVarsRef.current,
-          inventory
+          getBagForController(intent.controllerId)
         );
         const cc = consumeScriptResultTelemetry(res, actor, res.updatedCombatants);
-        if (res.goldDelta !== 0) onAwardLoot(res.goldDelta, []);
+        if (res.goldDelta !== 0) awardForController(intent.controllerId, res.goldDelta, []);
         onLog({
           category: 'auto_skill',
           title: `${actor.name} used "${skill.name}"`,
@@ -4734,9 +5310,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
       if (intent.action.kind === 'item') {
         const itemId = intent.action.itemId;
-        const awarded = inventory.find((e) => e.item.id === itemId);
+        const ownerBag = getBagForController(intent.controllerId);
+        const awarded = ownerBag.find((e) => e.item.id === itemId);
         if (!awarded) {
-          reject('Item not in inventory');
+          reject('Item not in your bag');
           return;
         }
         if (!isConsumableItem(awarded.item)) {
@@ -4752,11 +5329,18 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           enc.combatants,
           Math.random,
           globalVarsRef.current,
-          inventory
+          ownerBag
         );
+        const consumeRes = consumeForController(intent.controllerId, awarded.item.id, 1);
+        if (!consumeRes.consumed) {
+          reject('Item no longer available');
+          return;
+        }
+        let latestBags = consumeRes.nextBags;
         const cc = consumeScriptResultTelemetry(res, actor, res.updatedCombatants);
-        if (res.goldDelta !== 0) onAwardLoot(res.goldDelta, []);
-        onConsumeItem(awarded.item.id);
+        if (res.goldDelta !== 0) {
+          latestBags = awardForController(intent.controllerId, res.goldDelta, []) ?? latestBags;
+        }
         const nextEncounters = {
           ...encountersRef.current,
           [enc.encounterId]: { ...enc, combatants: res.updatedCombatants },
@@ -4776,7 +5360,90 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         broadcastWorldSnapshot({
           encounters: nextEncounters,
           globalVars: res.updatedGlobalVars,
+          playerInventories: latestBags?.inventories,
+          playerGold: latestBags?.gold,
         });
+      }
+      return;
+    }
+
+    if (intent.type === 'BagActionIntent') {
+      if (!verifyPeerControllerOwnership(intent.controllerId)) {
+        reject('Sender peerId does not own controllerId');
+        return;
+      }
+      if (intent.action.kind === 'use_item') {
+        if (getInCombatControllerIds().has(intent.controllerId)) {
+          reject('Use the battle Items menu while in combat');
+          return;
+        }
+        const { itemId, targetHeroInstanceId } = intent.action;
+        const awarded = getBagForController(intent.controllerId).find((e) => e.item.id === itemId);
+        if (!awarded) {
+          reject('Item not found in your bag');
+          return;
+        }
+        if (!isConsumableItem(awarded.item)) {
+          reject('That item cannot be consumed directly');
+          return;
+        }
+        handleUseItem(awarded, targetHeroInstanceId, intent.controllerId);
+        return;
+      }
+      if (intent.action.kind === 'learn_scroll') {
+        if (getInCombatControllerIds().has(intent.controllerId)) {
+          reject('Skill Scrolls can only be learned outside of combat');
+          return;
+        }
+        const { itemId, heroInstanceId } = intent.action;
+        const awarded = getBagForController(intent.controllerId).find((e) => e.item.id === itemId);
+        if (!awarded || !awarded.item.teachesSkill) {
+          reject('Skill Scroll not found in your bag');
+          return;
+        }
+        const targetHero = heroesRef.current.find((h) => h.instanceId === heroInstanceId);
+        if (!targetHero) {
+          reject('Target hero not found');
+          return;
+        }
+        const sk = awarded.item.teachesSkill;
+        if (
+          awarded.item.allowedHeroIds &&
+          awarded.item.allowedHeroIds.length > 0 &&
+          !awarded.item.allowedHeroIds.includes(targetHero.sourceId)
+        ) {
+          reject(`${targetHero.name} cannot learn "${sk.name}" from ${awarded.item.name}`);
+          return;
+        }
+        if (
+          targetHero.skills.some(
+            (s) => s.id === sk.id || s.name.toLowerCase() === sk.name.toLowerCase()
+          )
+        ) {
+          reject(`${targetHero.name} already knows "${sk.name}"`);
+          return;
+        }
+        learnScrollForHero(awarded, heroInstanceId, intent.controllerId);
+        return;
+      }
+      if (intent.action.kind === 'transfer_item') {
+        const res = executeHostTransferItem(
+          intent.controllerId,
+          intent.action.toControllerId,
+          intent.action.itemId,
+          intent.action.quantity
+        );
+        if (!res.ok) reject(res.reason ?? 'Item transfer rejected');
+        return;
+      }
+      if (intent.action.kind === 'transfer_gold') {
+        const res = executeHostTransferGold(
+          intent.controllerId,
+          intent.action.toControllerId,
+          intent.action.amount
+        );
+        if (!res.ok) reject(res.reason ?? 'Gold transfer rejected');
+        return;
       }
       return;
     }
@@ -4798,14 +5465,16 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         void handleAiDmAction(intent.promptText, intent.heroId);
         return;
       }
+      if (intent.interactKind === 'floor_item' && intent.placementId) {
+        pickupFloorItem(intent.placementId, intent.controllerId);
+        return;
+      }
       if (intent.interactKind === 'chest' && plc) {
-        interactWith(plc);
-        broadcastWorldSnapshot();
+        interactWith(plc, intent.controllerId, reject);
         return;
       }
       if (intent.interactKind === 'door' && plc) {
-        interactWith(plc);
-        broadcastWorldSnapshot();
+        interactWith(plc, intent.controllerId, reject);
         return;
       }
       if (intent.interactKind === 'portal' && plc) {
@@ -4827,7 +5496,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             : [...resolvedEventIds, plc.id];
           setResolvedEventIds(nextResolved);
           if (plc.onInteractBlocks && plc.onInteractBlocks.length > 0) {
-            runPlacementInteractBlocks(plc, nextResolved);
+            runPlacementInteractBlocks(plc, nextResolved, intent.controllerId);
           }
           if (choice.combatEnemyIds && choice.combatEnemyIds.length > 0) {
             startCombatWithEnemyIds(choice.combatEnemyIds, plc.eventTitle ?? 'Event', 'none', plc.id, undefined, undefined, intent.heroId);
@@ -4839,18 +5508,19 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       }
       if (intent.interactKind === 'shop_buy' && plc && intent.shopItemId) {
         const si = (plc.shopItems ?? []).find((s) => s.item.id === intent.shopItemId);
-        const latestSnap = latestWorldSnapshotDataRef.current;
-        if (si && latestSnap.partyGold >= si.price) {
-          onAwardLoot(-si.price, [{ item: si.item, quantity: 1 }]);
-          const curInv = latestSnap.inventory;
-          const existingIdx = curInv.findIndex((e) => e.item.id === si.item.id);
-          const nextInv =
-            existingIdx >= 0
-              ? curInv.map((e, i) => (i === existingIdx ? { ...e, quantity: e.quantity + 1 } : e))
-              : [...curInv, { item: si.item, quantity: 1 }];
+        if (si && getGoldForController(intent.controllerId) >= si.price) {
+          const bought: AwardedItem = { item: si.item, quantity: 1 };
+          const nextBags = awardForController(intent.controllerId, -si.price, [bought]);
+          emitLootToast(
+            buildLootToast({
+              targetControllerId: intent.controllerId,
+              sourceLabel: plc.shopName ?? plc.label ?? 'Shop',
+              items: [bought],
+            })
+          );
           broadcastWorldSnapshot({
-            partyGold: latestSnap.partyGold - si.price,
-            inventory: nextInv,
+            playerInventories: nextBags?.inventories,
+            playerGold: nextBags?.gold,
           });
         } else {
           reject('Not enough gold or item unavailable');
@@ -5549,13 +6219,58 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                         setAiMessages([]);
                       }
                       setWorldSnapshots([]);
-                      onRestoreState?.(save.partyGold ?? 0, save.inventory ?? []);
-                      setBanner(`Loaded save from ${new Date(save.savedAt).toLocaleString()}!`);
+                      setLootToasts([]);
+                      const knownCtrlIds = Array.from(
+                        new Set([
+                          localControllerId,
+                          ...(lobbyStateRef.current?.players.map((p) => p.controllerId) ?? []),
+                          ...restoredHw.heroes
+                            .map((h) => h.controllerId)
+                            .filter((id): id is string => Boolean(id)),
+                        ])
+                      );
+                      const restoredBags = initializePlayerBags({
+                        controllerIds: knownCtrlIds,
+                        hostControllerId: lobbyStateRef.current?.hostControllerId || localControllerId,
+                        fallbackInventory: save.inventory ?? [],
+                        fallbackGold: save.partyGold ?? 0,
+                        savedInventories: save.playerInventories,
+                        savedGold: save.playerGold,
+                      });
+                      playerBagsRef.current = restoredBags;
+                      setPlayerBags(restoredBags);
+                      if (multiplayerRole === 'singleplayer') {
+                        onRestoreState?.(save.partyGold ?? 0, save.inventory ?? []);
+                      } else {
+                        onRestoreState?.(
+                          getPlayerGold(restoredBags, localControllerId),
+                          getPlayerBag(restoredBags, localControllerId)
+                        );
+                      }
+                      const loadedMsg = `Loaded save from ${new Date(save.savedAt).toLocaleString()}!`;
+                      setBanner(loadedMsg);
                       onLog({
                         category: 'system',
                         title: 'Loaded .vsp Save',
                         details: [`Restored "${save.scenarioName}" at (${save.playerPos.x}, ${save.playerPos.y})`],
                       });
+                      if (multiplayerRole === 'host') {
+                        broadcastWorldSnapshot({
+                          currentMapId: save.currentMapId,
+                          heroWorlds: restoredHw.heroWorlds,
+                          heroes: restoredHw.heroes,
+                          encounters: {},
+                          globalVars: save.globalVars ?? {},
+                          openedChestIds: save.openedChestIds ?? [],
+                          resolvedEventIds: save.resolvedEventIds ?? [],
+                          defeatedPlacementIds: save.defeatedPlacementIds ?? [],
+                          unlockedDoorIds: save.unlockedDoorIds ?? [],
+                          equippedGear: save.equippedGear ?? {},
+                          playerInventories: restoredBags.inventories,
+                          playerGold: restoredBags.gold,
+                          banner: loadedMsg,
+                        });
+                      }
                     } catch (err) {
                       setBanner(`Failed to load .vsp: ${(err as Error).message}`);
                     }
@@ -5725,7 +6440,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 </span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                   <span className="badge badge-gold" style={{ fontSize: isCompactMobile ? '0.68rem' : undefined }}>
-                    <Coins size={11} /> {partyGold}g
+                    <Coins size={11} /> {activeGold}g
                   </span>
                   <button
                     type="button"
@@ -5739,7 +6454,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       }
                     }}
                   >
-                    <Briefcase size={11} /> Bag ({inventory.reduce((acc, i) => acc + i.quantity, 0)})
+                    <Briefcase size={11} /> Bag ({activeInventory.reduce((acc, i) => acc + i.quantity, 0)})
                   </button>
                   <button
                     type="button"
@@ -5763,7 +6478,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   <div style={{ fontSize: isCompactMobile ? '0.68rem' : '0.76rem', color: '#f3e8ff' }}>
                     {banner ?? (showTouchControls ? 'Use Joystick to move • Tap Interact near objects.' : 'Move with WASD / Arrows • Press [E] near chests, doors & portals.')}
                   </div>
-                  {logs.slice(0, 2).map((entry) => (
+                  {logs.filter((entry) => entry.category !== 'loot_chest').slice(0, 2).map((entry) => (
                     <div
                       key={entry.id}
                       style={{
@@ -6647,7 +7362,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       className={`btn btn-sm ${battleSubMenu === 'items' ? 'btn-primary' : ''}`}
                       onClick={() => setBattleSubMenu('items')}
                     >
-                      <Sparkles size={12} /> Items ({inventory.filter((e) => isConsumableItem(e.item)).reduce((s, e) => s + e.quantity, 0)})
+                      <Sparkles size={12} /> Items ({activeInventory.filter((e) => isConsumableItem(e.item)).reduce((s, e) => s + e.quantity, 0)})
                     </button>
                     {multiplayerRole !== 'peer' && !isBossCombat && (
                       <button type="button" className="btn btn-sm btn-danger" onClick={handleEscapeBattle} style={{ marginLeft: 'auto' }}>
@@ -6786,7 +7501,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     </div>
                   ) : (
                     (() => {
-                      const combatConsumables = inventory.filter((e) => isConsumableItem(e.item));
+                      const combatConsumables = activeInventory.filter((e) => isConsumableItem(e.item));
                       return (
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                           {combatConsumables.length === 0 ? (
@@ -7370,8 +8085,15 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     resolvedEventIds,
                     defeatedPlacementIds,
                     unlockedDoorIds,
-                    partyGold,
-                    inventory,
+                    partyGold:
+                      multiplayerRole === 'singleplayer'
+                        ? partyGold
+                        : Object.values(playerBagsRef.current.gold).reduce((s, g) => s + g, 0),
+                    inventory: multiplayerRole === 'singleplayer' ? inventory : activeInventory,
+                    playerInventories:
+                      multiplayerRole !== 'singleplayer' ? playerBagsRef.current.inventories : undefined,
+                    playerGold:
+                      multiplayerRole !== 'singleplayer' ? playerBagsRef.current.gold : undefined,
                     equippedGear,
                     disabledEmitterIds,
                     activeHazards,
@@ -7420,8 +8142,15 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       resolvedEventIds,
                       defeatedPlacementIds,
                       unlockedDoorIds,
-                      partyGold,
-                      inventory,
+                      partyGold:
+                        multiplayerRole === 'singleplayer'
+                          ? partyGold
+                          : Object.values(playerBagsRef.current.gold).reduce((s, g) => s + g, 0),
+                      inventory: multiplayerRole === 'singleplayer' ? inventory : activeInventory,
+                      playerInventories:
+                        multiplayerRole !== 'singleplayer' ? playerBagsRef.current.inventories : undefined,
+                      playerGold:
+                        multiplayerRole !== 'singleplayer' ? playerBagsRef.current.gold : undefined,
                       equippedGear,
                       disabledEmitterIds,
                       activeHazards,
@@ -7475,7 +8204,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 <h3 style={{ margin: 0 }}>{activeShop.shopName ?? activeShop.label ?? 'Merchant'}</h3>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span className="badge badge-gold"><Coins size={12} /> {partyGold}g</span>
+                <span className="badge badge-gold"><Coins size={12} /> {activeGold}g</span>
                 <button type="button" className="btn btn-sm" onClick={() => setActiveShop(null)}>
                   Leave
                 </button>
@@ -7486,7 +8215,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 <p className="muted">This merchant has nothing in stock.</p>
               ) : (
                 (activeShop.shopItems ?? []).map((si) => {
-                  const canAfford = partyGold >= si.price;
+                  const canAfford = activeGold >= si.price;
                   return (
                     <div
                       key={si.id}
@@ -7523,8 +8252,33 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                         disabled={!canAfford}
                         onClick={() => {
                           if (!canAfford) return;
-                          onAwardLoot(-si.price, [{ item: si.item, quantity: 1 }]);
+                          if (multiplayerRole === 'peer') {
+                            void p2pSession?.sendIntent({
+                              type: 'FreeRoamInteractIntent',
+                              controllerId: localControllerId,
+                              heroId: localHeroId,
+                              interactKind: 'shop_buy',
+                              placementId: activeShop.id,
+                              shopItemId: si.item.id,
+                            });
+                            return;
+                          }
+                          const bought: AwardedItem = { item: si.item, quantity: 1 };
+                          const nextBags = awardForController(localControllerId, -si.price, [bought]);
+                          emitLootToast(
+                            buildLootToast({
+                              targetControllerId: localControllerId,
+                              sourceLabel: activeShop.shopName ?? activeShop.label ?? 'Shop',
+                              items: [bought],
+                            })
+                          );
                           setBanner(`Bought ${si.item.name} for ${si.price}g!`);
+                          if (multiplayerRole === 'host') {
+                            broadcastWorldSnapshot({
+                              playerInventories: nextBags?.inventories,
+                              playerGold: nextBags?.gold,
+                            });
+                          }
                         }}
                       >
                         Buy ({si.price}g)
@@ -7970,9 +8724,59 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     marginBottom: isCompactMobile ? 4 : 8,
                   }}
                 >
-                  Items Obtained
+                  {victoryResult.lootDistribution ? 'Loot Split' : 'Items Obtained'}
                 </div>
-                {victoryResult.droppedItems.length === 0 ? (
+                {victoryResult.lootDistribution && victoryResult.lootDistribution.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {victoryResult.lootDistribution.map((share) => (
+                      <div
+                        key={share.controllerId}
+                        style={{
+                          padding: isCompactMobile ? '5px 8px' : '7px 10px',
+                          borderRadius: 6,
+                          background: 'rgba(15, 23, 42, 0.72)',
+                          border:
+                            share.controllerId === localControllerId
+                              ? '1px solid rgba(56, 189, 248, 0.5)'
+                              : '1px solid rgba(148, 163, 184, 0.22)',
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          alignItems: 'center',
+                          gap: 6,
+                          fontSize: isCompactMobile ? '0.74rem' : '0.82rem',
+                        }}
+                      >
+                        <strong style={{ color: '#f8fafc', marginRight: 2 }}>
+                          {share.playerName}:
+                        </strong>
+                        {share.gold > 0 && (
+                          <span style={{ color: '#fbbf24', fontWeight: 700 }}>
+                            +{share.gold}g
+                          </span>
+                        )}
+                        {share.items.map((drop, i) => (
+                          <span
+                            key={`${share.controllerId}_${drop.item.id}_${i}`}
+                            style={{
+                              padding: '2px 8px',
+                              borderRadius: 999,
+                              background: 'rgba(56, 189, 248, 0.12)',
+                              border: '1px solid rgba(56, 189, 248, 0.35)',
+                              color: '#e0f2fe',
+                              fontWeight: 700,
+                              fontSize: isCompactMobile ? '0.7rem' : '0.78rem',
+                            }}
+                          >
+                            +{drop.quantity}x {drop.item.name}
+                          </span>
+                        ))}
+                        {share.gold === 0 && share.items.length === 0 && (
+                          <span style={{ color: '#64748b', fontStyle: 'italic' }}>No loot share</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : victoryResult.droppedItems.length === 0 ? (
                   <div style={{ fontSize: isCompactMobile ? '0.75rem' : '0.84rem', color: '#64748b', fontStyle: 'italic' }}>
                     No items dropped.
                   </div>
@@ -8159,25 +8963,57 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         );
       })()}
 
-      <PartyMenuModal
-        open={bagOpen && !inCombat}
-        onClose={() => setBagOpen(false)}
-        initialTab={bagInitialTab}
-        inCombat={inCombat}
-        partyGold={partyGold}
-        heroes={heroes}
-        inventory={inventory}
-        equippedGear={equippedGear}
-        multiplayerRole={multiplayerRole}
-        localControllerId={localControllerId}
-        getBaseAtkForLevel={(lvl) =>
-          evalLevelFormula(scenario.rules?.dmgPerLevelFormula ?? 'level * 2', lvl, lvl * 2)
+      {(() => {
+        const inCombatCtrls = new Set<string>();
+        for (const hw of Object.values(heroWorlds)) {
+          if (hw.encounterId !== null && hw.controllerId) inCombatCtrls.add(hw.controllerId);
         }
-        onUseItem={handleUseItem}
-        onLearnScroll={learnScrollForHero}
-        onEquipItem={equipItemOnHero}
-        onUnequipSlot={unequipItemFromHero}
-      />
+        for (const h of heroes) {
+          if (h.encounterId && h.controllerId) inCombatCtrls.add(h.controllerId);
+        }
+        const recipientIds = Array.from(
+          new Set([
+            ...(lobbyState?.players.map((p) => p.controllerId) ?? []),
+            ...heroes.map((h) => h.controllerId).filter((id): id is string => Boolean(id)),
+          ])
+        ).filter((id) => id && id !== localControllerId);
+        const transferRecipients: TransferRecipient[] = recipientIds.map((cid) => {
+          const player = lobbyState?.players.find((p) => p.controllerId === cid);
+          const hero = heroes.find((h) => h.controllerId === cid);
+          return {
+            controllerId: cid,
+            displayName: player?.displayName ?? hero?.name ?? 'Teammate',
+            heroName: hero?.name,
+            inCombat: inCombatCtrls.has(cid),
+          };
+        });
+        return (
+          <PartyMenuModal
+            open={bagOpen && !inCombat}
+            onClose={() => setBagOpen(false)}
+            initialTab={bagInitialTab}
+            inCombat={inCombat}
+            partyGold={activeGold}
+            heroes={heroes}
+            inventory={activeInventory}
+            equippedGear={equippedGear}
+            multiplayerRole={multiplayerRole}
+            localControllerId={localControllerId}
+            transferRecipients={transferRecipients}
+            getBaseAtkForLevel={(lvl) =>
+              evalLevelFormula(scenario.rules?.dmgPerLevelFormula ?? 'level * 2', lvl, lvl * 2)
+            }
+            onUseItem={handleUseItem}
+            onLearnScroll={learnScrollForHero}
+            onEquipItem={equipItemOnHero}
+            onUnequipSlot={unequipItemFromHero}
+            onTransferItem={handleTransferItem}
+            onTransferGold={handleTransferGold}
+          />
+        );
+      })()}
+
+      <LootToastFeed toasts={lootToasts} isCompactMobile={isCompactMobile} />
 
       {campaignResults && (
         <CampaignResultsModal

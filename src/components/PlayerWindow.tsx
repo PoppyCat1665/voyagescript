@@ -3,6 +3,7 @@ import { Loader2, LogOut, RotateCw, Wifi } from 'lucide-react';
 import type { AwardedItem, CampaignResultsPayload, Character, Scenario, SessionLogEntry, VoyageScriptSave } from '../types/scenario';
 import type {
   LobbyState,
+  LootToastPayload,
   MultiplayerRole,
   PeerIntent,
   WorldSnapshot,
@@ -97,6 +98,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
   const reconnectRetryTimerRef = useRef<number | null>(null);
 
   const worldSnapshotListenerRef = useRef<((snap: WorldSnapshot) => void) | null>(null);
+  const lootToastListenerRef = useRef<((toast: LootToastPayload) => void) | null>(null);
   const campaignCompletedListenerRef = useRef<((results: CampaignResultsPayload) => void) | null>(null);
   const peerIntentListenerRef = useRef<((intent: PeerIntent, peerId: string) => void) | null>(null);
   const intentRejectedListenerRef = useRef<((reason: string) => void) | null>(null);
@@ -109,6 +111,13 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
       if (handler && pendingWorldSnapshotRef.current) {
         handler(pendingWorldSnapshotRef.current);
       }
+    },
+    []
+  );
+
+  const registerLootToastHandler = useCallback(
+    (handler: ((toast: LootToastPayload) => void) | null) => {
+      lootToastListenerRef.current = handler;
     },
     []
   );
@@ -314,6 +323,10 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
           worldSnapshotListenerRef.current?.(broadcast.snapshot);
           return;
         }
+        if (broadcast.type === 'LootToast') {
+          lootToastListenerRef.current?.(broadcast.toast);
+          return;
+        }
         if (broadcast.type === 'CampaignCompleted') {
           pendingCampaignResultsRef.current = broadcast.results;
           campaignCompletedListenerRef.current?.(broadcast.results);
@@ -502,6 +515,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
           initialWorldSnapshot={pendingWorldSnapshotRef.current}
           initialCampaignResults={pendingCampaignResultsRef.current}
           onRegisterWorldSnapshotHandler={registerWorldSnapshotHandler}
+          onRegisterLootToastHandler={registerLootToastHandler}
           onRegisterCampaignCompletedHandler={registerCampaignCompletedHandler}
           onRegisterPeerIntentHandler={registerPeerIntentHandler}
           onRegisterIntentRejectedHandler={registerIntentRejectedHandler}

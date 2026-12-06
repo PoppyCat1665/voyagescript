@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev15';
+export const APP_VERSION = 'v2.10.0-dev16';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,18 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev16',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Fading Bottom Loot Feed, Local Per-Player Bags, Combat Loot Split & Direct Transfers',
+    highlights: [
+      'Fading Bottom Loot Feed (`LootToastFeed.tsx`): Chests, floor pickups, shop purchases, combat shares, and incoming teammate transfers appear as floating "+Xg / +Nx Item" pills at the bottom center of the screen before fading out, keeping the top-right notification box clean while recording entries silently in Log history.',
+      'Local Per-Player Bags & Gold Wallets (`multiplayerLootEngine.ts`): Each P2P player now carries their own inventory bag and Gold wallet (`playerInventories` / `playerGold` persisted in `.vsp` savepoints with hero controller remapping on lobby resume), with strict personal bag checks for key-locked doors and per-player shop purchases.',
+      'Fair Combat Loot Splitting: Victory Gold divides evenly across encounter participants and dropped items distribute fairly round-robin in `splitCombatLoot`, shown in the Victory screen Loot Split breakdown and delivered via targeted `LootToast` broadcasts.',
+      'Instant Item & Gold Transfer (`PartyMenuModal.tsx`): Added inline Transfer controls in both the Items inspector and Equip gear cards plus a Header Gold Transfer bar via `BagActionIntent`, blocked cleanly whenever either sender or recipient is in combat.',
+    ],
+  },
   {
     version: 'v2.10.0-dev15',
     date: '2026-12-06',

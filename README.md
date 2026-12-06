@@ -45,6 +45,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v2.10.0-dev16 (2026-12-06)
+- **Fading Bottom Loot Feed, Local Per-Player Bags, Combat Loot Split & Transfers**: Replaced intrusive chest/pickup notification banners with `src/components/LootToastFeed.tsx` fading "+Gold / +Items" pills at bottom-center (silently logged in Log history). Moved multiplayer rooms to per-player local bags & Gold wallets (`src/engine/multiplayerLootEngine.ts`, persisted in `.vsp` savepoints), added fair round-robin combat loot splitting (`splitCombatLoot`) with targeted `LootToast` P2P broadcasts, and added out-of-combat item & Gold Transfer controls in `src/components/PartyMenuModal.tsx` (`BagActionIntent`).
+
 ### v2.10.0-dev15 (2026-12-06)
 - **2-Column Party Menu (`Items` & `Equip`), Unequip & Combat Rules**: Replaced top-bar inline bag pickers with `src/components/PartyMenuModal.tsx`, separating `Items` (`Consumables`, `Skill Scrolls`, `Key & Treasure`) from the dedicated `Equip` tab with Hero selector bar, live ATK/AC diff previews, and `Unequip` buttons (`src/engine/equipmentEngine.ts`). Enforced combat locks on gear swaps/unequips (including P2P Host validation) and restricted the battle `Items` submenu to `Consumables` only.
 

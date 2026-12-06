@@ -697,6 +697,8 @@ export interface VoyageScriptSave {
   unlockedDoorIds: string[];
   partyGold: number;
   inventory: AwardedItem[];
+  playerInventories?: Record<string, AwardedItem[]>;
+  playerGold?: Record<string, number>;
   equippedGear: Record<string, { weapon?: LootItem; armor?: LootItem }>;
   disabledEmitterIds?: string[];
   activeHazards?: ActiveParticleHazard[];

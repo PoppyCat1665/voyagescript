@@ -592,3 +592,13 @@ textarea:focus {
   animation: rankBadgeSlam 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards, rankGlowPulse 2.4s ease-in-out infinite 0.55s;
 }
 
+@keyframes lootToastFade {
+  0% { opacity: 0; transform: translateY(14px) scale(0.96); }
+  10% { opacity: 1; transform: translateY(0) scale(1); }
+  78% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-10px) scale(0.98); }
+}
+
+.loot-toast-item {
+  animation: lootToastFade 3.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}

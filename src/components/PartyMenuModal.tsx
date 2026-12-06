@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowRightLeft,
   BookOpen,
   Briefcase,
   Coins,
   FlaskConical,
   KeyRound,
+  Send,
   Shield,
   Sparkles,
   Swords,
@@ -24,6 +26,13 @@ import {
   type GearSlot,
 } from '../engine/equipmentEngine';
 
+export interface TransferRecipient {
+  controllerId: string;
+  displayName: string;
+  heroName?: string;
+  inCombat: boolean;
+}
+
 interface PartyMenuModalProps {
   open: boolean;
   onClose: () => void;
@@ -35,11 +44,14 @@ interface PartyMenuModalProps {
   equippedGear: Record<string, EquippedSlots>;
   multiplayerRole: MultiplayerRole;
   localControllerId: string;
+  transferRecipients?: TransferRecipient[];
   getBaseAtkForLevel: (level: number) => number;
   onUseItem: (awarded: AwardedItem, heroInstanceId?: string) => void;
   onLearnScroll: (awarded: AwardedItem, heroInstanceId: string) => void;
   onEquipItem: (awarded: AwardedItem, heroInstanceId: string) => void;
   onUnequipSlot: (heroInstanceId: string, slot: GearSlot) => void;
+  onTransferItem?: (toControllerId: string, itemId: string, quantity: number) => void;
+  onTransferGold?: (toControllerId: string, amount: number) => void;
 }
 
 type ItemSubTab = 'consumables' | 'scrolls' | 'key_treasure';
@@ -68,11 +80,14 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
   equippedGear,
   multiplayerRole,
   localControllerId,
+  transferRecipients = [],
   getBaseAtkForLevel,
   onUseItem,
   onLearnScroll,
   onEquipItem,
   onUnequipSlot,
+  onTransferItem,
+  onTransferGold,
 }) => {
   const [activeTab, setActiveTab] = useState<'items' | 'equip'>(initialTab);
   const [itemSubTab, setItemSubTab] = useState<ItemSubTab>('consumables');
@@ -80,11 +95,28 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
   const [selectedHeroId, setSelectedHeroId] = useState<string>('');
   const [selectedSlot, setSelectedSlot] = useState<GearSlot>('weapon');
   const [hoveredPreview, setHoveredPreview] = useState<LootItem | null | undefined>(undefined);
+  const [transferOpenItemId, setTransferOpenItemId] = useState<string | null>(null);
+  const [transferTargetId, setTransferTargetId] = useState<string>('');
+  const [transferQty, setTransferQty] = useState<number>(1);
+  const [goldTransferOpen, setGoldTransferOpen] = useState(false);
+  const [goldTransferTargetId, setGoldTransferTargetId] = useState<string>('');
+  const [goldTransferAmount, setGoldTransferAmount] = useState<string>('10');
+
+  const firstEligibleRecipient = useMemo(
+    () =>
+      transferRecipients.find((r) => !r.inCombat)?.controllerId ??
+      transferRecipients[0]?.controllerId ??
+      '',
+    [transferRecipients]
+  );
 
   useEffect(() => {
     if (open) {
       setActiveTab(initialTab);
       setHoveredPreview(undefined);
+      setTransferOpenItemId(null);
+      setGoldTransferOpen(false);
+      setTransferQty(1);
     }
   }, [open, initialTab]);
 
@@ -141,10 +173,10 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
   if (!open) return null;
 
   const selectedHeroGear = selectedHero ? equippedGear[selectedHero.sourceId] : undefined;
+  const isManagedHero =
+    multiplayerRole === 'singleplayer' || selectedHero?.controllerId === localControllerId;
   const selectedHeroCanManageGear =
-    Boolean(selectedHero) &&
-    !inCombat &&
-    (multiplayerRole !== 'peer' || selectedHero?.controllerId === localControllerId);
+    Boolean(selectedHero) && !inCombat && isManagedHero;
   const matchingGear = selectedSlot === 'weapon' ? weaponsInBag : armorsInBag;
   const equippedInSelectedSlot =
     selectedHeroGear?.[selectedSlot] ?? null;
@@ -176,6 +208,129 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
             b.scope === 'ran_monster' ||
             b.scope === 'ran_all')
       )
+    );
+  };
+
+  const renderTransferDrawer = (entry: AwardedItem) => {
+    if (
+      multiplayerRole === 'singleplayer' ||
+      transferRecipients.length === 0 ||
+      !onTransferItem
+    ) {
+      return null;
+    }
+    const isExpanded = transferOpenItemId === entry.item.id;
+    if (!isExpanded) {
+      return (
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={inCombat}
+          title={inCombat ? 'Cannot transfer items during combat' : `Send ${entry.item.name} to a teammate`}
+          onClick={() => {
+            setTransferOpenItemId(entry.item.id);
+            setTransferTargetId((prev) =>
+              prev && transferRecipients.some((r) => r.controllerId === prev)
+                ? prev
+                : firstEligibleRecipient
+            );
+            setTransferQty(1);
+          }}
+        >
+          <ArrowRightLeft size={12} /> Transfer
+        </button>
+      );
+    }
+
+    const effectiveTarget =
+      transferRecipients.find((r) => r.controllerId === transferTargetId) ??
+      transferRecipients.find((r) => !r.inCombat) ??
+      transferRecipients[0];
+    const safeQty = Math.max(1, Math.min(entry.quantity, Math.floor(transferQty || 1)));
+    const targetInCombat = Boolean(effectiveTarget?.inCombat);
+    const canSend = !inCombat && !targetInCombat && Boolean(effectiveTarget) && safeQty >= 1;
+
+    return (
+      <div
+        style={{
+          marginTop: 6,
+          padding: '8px 10px',
+          borderRadius: 8,
+          background: 'rgba(56, 189, 248, 0.08)',
+          border: '1px solid rgba(56, 189, 248, 0.35)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 6,
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+          <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#67e8f9' }}>
+            Send {entry.item.name} to:
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm"
+            style={{ padding: '2px 6px', fontSize: '0.68rem' }}
+            onClick={() => setTransferOpenItemId(null)}
+          >
+            Cancel
+          </button>
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+          <select
+            value={effectiveTarget?.controllerId ?? ''}
+            onChange={(e) => setTransferTargetId(e.target.value)}
+            style={{ fontSize: '0.74rem', padding: '4px 8px', flex: 1, minWidth: 140 }}
+          >
+            {transferRecipients.map((r) => (
+              <option key={r.controllerId} value={r.controllerId} disabled={r.inCombat}>
+                {r.displayName}
+                {r.heroName ? ` (${r.heroName})` : ''}
+                {r.inCombat ? ' — In Combat' : ''}
+              </option>
+            ))}
+          </select>
+          {entry.quantity > 1 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <input
+                type="number"
+                min={1}
+                max={entry.quantity}
+                value={safeQty}
+                onChange={(e) =>
+                  setTransferQty(Math.max(1, Math.min(entry.quantity, Math.floor(Number(e.target.value) || 1))))
+                }
+                style={{ width: 56, fontSize: '0.74rem', padding: '4px 6px' }}
+              />
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ padding: '3px 7px', fontSize: '0.68rem' }}
+                onClick={() => setTransferQty(entry.quantity)}
+              >
+                All ({entry.quantity})
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            disabled={!canSend}
+            onClick={() => {
+              if (!canSend || !effectiveTarget) return;
+              onTransferItem(effectiveTarget.controllerId, entry.item.id, safeQty);
+              setTransferOpenItemId(null);
+            }}
+          >
+            <Send size={12} /> Send ×{safeQty}
+          </button>
+        </div>
+        {targetInCombat && (
+          <div style={{ fontSize: '0.7rem', color: '#fca5a5' }}>
+            Cannot send while {effectiveTarget?.displayName} is in combat.
+          </div>
+        )}
+      </div>
     );
   };
 
@@ -236,7 +391,8 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
                 marginRight: 4,
               }}
             >
-              <Briefcase size={16} color="var(--cyan)" /> PARTY MENU
+              <Briefcase size={16} color="var(--cyan)" />{' '}
+              {multiplayerRole !== 'singleplayer' ? 'MY BAG & EQUIP' : 'PARTY MENU'}
             </span>
             <button
               type="button"
@@ -249,6 +405,7 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
               onClick={() => {
                 setActiveTab('items');
                 setHoveredPreview(undefined);
+                setTransferOpenItemId(null);
               }}
             >
               <FlaskConical size={13} /> Items
@@ -265,21 +422,159 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
               onClick={() => {
                 setActiveTab('equip');
                 setHoveredPreview(undefined);
+                setTransferOpenItemId(null);
               }}
             >
               <Swords size={13} color={activeTab === 'equip' ? undefined : 'var(--gold)'} /> Equip
             </button>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span className="badge badge-gold">
               <Coins size={12} /> {partyGold}g
             </span>
+            {multiplayerRole !== 'singleplayer' &&
+              transferRecipients.length > 0 &&
+              onTransferGold && (
+                <button
+                  type="button"
+                  className={`btn btn-sm ${goldTransferOpen ? 'btn-primary' : ''}`}
+                  disabled={inCombat || partyGold <= 0}
+                  title={
+                    inCombat
+                      ? 'Cannot transfer Gold during combat'
+                      : partyGold <= 0
+                      ? 'No Gold available to transfer'
+                      : 'Send Gold to a teammate'
+                  }
+                  onClick={() => {
+                    setGoldTransferOpen((v) => {
+                      const next = !v;
+                      if (next) {
+                        setGoldTransferTargetId((prev) =>
+                          prev && transferRecipients.some((r) => r.controllerId === prev)
+                            ? prev
+                            : firstEligibleRecipient
+                        );
+                        setGoldTransferAmount(String(Math.min(10, Math.max(1, partyGold))));
+                      }
+                      return next;
+                    });
+                  }}
+                >
+                  <ArrowRightLeft size={12} /> Transfer Gold
+                </button>
+              )}
             <button type="button" className="btn btn-sm" onClick={onClose} aria-label="Close Party Menu">
               <X size={14} /> Close
             </button>
           </div>
         </div>
+
+        {/* Inline Multiplayer Gold Transfer Bar */}
+        {multiplayerRole !== 'singleplayer' &&
+          goldTransferOpen &&
+          transferRecipients.length > 0 &&
+          onTransferGold &&
+          (() => {
+            const effectiveTarget =
+              transferRecipients.find((r) => r.controllerId === goldTransferTargetId) ??
+              transferRecipients.find((r) => !r.inCombat) ??
+              transferRecipients[0];
+            const parsedAmt = Math.floor(Number(goldTransferAmount));
+            const targetInCombat = Boolean(effectiveTarget?.inCombat);
+            const canSendGold =
+              !inCombat &&
+              !targetInCombat &&
+              Boolean(effectiveTarget) &&
+              Number.isInteger(parsedAmt) &&
+              parsedAmt > 0 &&
+              parsedAmt <= partyGold;
+            return (
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  background: 'rgba(250, 204, 21, 0.08)',
+                  border: '1px solid rgba(250, 204, 21, 0.35)',
+                  flexShrink: 0,
+                }}
+              >
+                <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#fde047' }}>
+                  Send Gold to:
+                </span>
+                <select
+                  value={effectiveTarget?.controllerId ?? ''}
+                  onChange={(e) => setGoldTransferTargetId(e.target.value)}
+                  style={{ fontSize: '0.76rem', padding: '4px 8px' }}
+                >
+                  {transferRecipients.map((r) => (
+                    <option
+                      key={r.controllerId}
+                      value={r.controllerId}
+                      disabled={r.inCombat}
+                    >
+                      {r.displayName}
+                      {r.heroName ? ` (${r.heroName})` : ''}
+                      {r.inCombat ? ' — In Combat' : ''}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  min={1}
+                  max={Math.max(1, partyGold)}
+                  value={goldTransferAmount}
+                  onChange={(e) => setGoldTransferAmount(e.target.value)}
+                  style={{ width: 80, fontSize: '0.78rem', padding: '4px 8px' }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={partyGold < 2}
+                  onClick={() => setGoldTransferAmount(String(Math.max(1, Math.floor(partyGold / 2))))}
+                >
+                  Half
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={partyGold <= 0}
+                  onClick={() => setGoldTransferAmount(String(partyGold))}
+                >
+                  All
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  disabled={!canSendGold}
+                  onClick={() => {
+                    if (!canSendGold || !effectiveTarget) return;
+                    onTransferGold(effectiveTarget.controllerId, parsedAmt);
+                    setGoldTransferOpen(false);
+                  }}
+                >
+                  <Send size={12} /> Send
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setGoldTransferOpen(false)}
+                >
+                  Cancel
+                </button>
+                {targetInCombat && (
+                  <span style={{ fontSize: '0.72rem', color: '#fca5a5' }}>
+                    Recipient is currently in combat.
+                  </span>
+                )}
+              </div>
+            );
+          })()}
 
         {/* ITEMS TAB */}
         {activeTab === 'items' && (
@@ -292,6 +587,7 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
                 onClick={() => {
                   setItemSubTab('consumables');
                   setSelectedItemId('');
+                  setTransferOpenItemId(null);
                 }}
               >
                 <FlaskConical size={12} /> Consumables ({consumables.reduce((s, e) => s + e.quantity, 0)})
@@ -302,6 +598,7 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
                 onClick={() => {
                   setItemSubTab('scrolls');
                   setSelectedItemId('');
+                  setTransferOpenItemId(null);
                 }}
               >
                 <BookOpen size={12} /> Skill Scrolls ({scrolls.reduce((s, e) => s + e.quantity, 0)})
@@ -312,6 +609,7 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
                 onClick={() => {
                   setItemSubTab('key_treasure');
                   setSelectedItemId('');
+                  setTransferOpenItemId(null);
                 }}
               >
                 <KeyRound size={12} /> Key &amp; Treasure ({keyAndTreasure.reduce((s, e) => s + e.quantity, 0)})
@@ -620,6 +918,15 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
                         </p>
                       </div>
                     )}
+
+                    {/* Multiplayer Transfer Controls */}
+                    {multiplayerRole !== 'singleplayer' &&
+                      transferRecipients.length > 0 &&
+                      onTransferItem && (
+                        <div style={{ borderTop: '1px solid rgba(148, 163, 184, 0.18)', paddingTop: 8, marginTop: 'auto' }}>
+                          {renderTransferDrawer(selectedItem)}
+                        </div>
+                      )}
                   </>
                 )}
               </div>
@@ -653,7 +960,7 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
                 const isSelected = selectedHero?.instanceId === h.instanceId;
                 const g = equippedGear[h.sourceId];
                 const isLockedOtherPeer =
-                  multiplayerRole === 'peer' && h.controllerId !== localControllerId;
+                  multiplayerRole !== 'singleplayer' && h.controllerId !== localControllerId;
                 return (
                   <button
                     key={h.instanceId}
@@ -724,6 +1031,20 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
                   <div style={{ fontSize: '0.74rem', fontWeight: 800, color: '#fde047', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                     {selectedHero.name}&apos;s Equipment Slots
                   </div>
+                  {multiplayerRole !== 'singleplayer' && !isManagedHero && (
+                    <div
+                      style={{
+                        fontSize: '0.72rem',
+                        color: '#fcd34d',
+                        background: 'rgba(250, 204, 21, 0.08)',
+                        border: '1px solid rgba(250, 204, 21, 0.25)',
+                        borderRadius: 6,
+                        padding: '5px 8px',
+                      }}
+                    >
+                      View only — only {selectedHero.name}&apos;s player can manage their gear. Use Transfer to send them spare gear.
+                    </div>
+                  )}
 
                   {/* Weapon Slot */}
                   <div
@@ -978,7 +1299,8 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
 
                   {matchingGear.length === 0 ? (
                     <div style={{ padding: 14, fontSize: '0.78rem', color: 'var(--muted)', textAlign: 'center' }}>
-                      No spare {selectedSlot === 'weapon' ? 'weapons' : 'armor'} in the party bag.
+                      No spare {selectedSlot === 'weapon' ? 'weapons' : 'armor'} in{' '}
+                      {multiplayerRole !== 'singleplayer' ? 'your bag' : 'the party bag'}.
                     </div>
                   ) : (
                     matchingGear.map((entry) => {
@@ -1008,51 +1330,62 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
                             background: 'rgba(255, 255, 255, 0.03)',
                             border: '1px solid rgba(148, 163, 184, 0.18)',
                             display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: 8,
+                            flexDirection: 'column',
+                            gap: 6,
                           }}
                         >
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                              <strong style={{ fontSize: '0.82rem', color: '#f8fafc' }}>
-                                {entry.item.name}
-                              </strong>
-                              <span className="badge" style={{ fontSize: '0.66rem' }}>
-                                ×{entry.quantity}
-                              </span>
-                              <span
-                                style={{
-                                  fontSize: '0.68rem',
-                                  fontWeight: 700,
-                                  color: selectedSlot === 'weapon' ? '#fca5a5' : '#67e8f9',
-                                }}
-                              >
-                                {selectedSlot === 'weapon'
-                                  ? `+${getWeaponAtkBonus(entry.item)} ATK`
-                                  : `+${getArmorAcBonus(entry.item)} AC`}
-                              </span>
-                            </div>
-                            {entry.item.description && (
-                              <div style={{ fontSize: '0.7rem', color: '#94a3b8', marginTop: 2 }}>
-                                {entry.item.description}
-                              </div>
-                            )}
-                            <div style={{ fontSize: '0.72rem', fontWeight: 700, color: deltaColor, marginTop: 3 }}>
-                              {statText}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-primary"
-                            disabled={!selectedHeroCanManageGear}
-                            onClick={() => {
-                              onEquipItem(entry, selectedHero.instanceId);
-                              setHoveredPreview(undefined);
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: 8,
                             }}
                           >
-                            {equippedInSelectedSlot ? 'Swap' : 'Equip'}
-                          </button>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                <strong style={{ fontSize: '0.82rem', color: '#f8fafc' }}>
+                                  {entry.item.name}
+                                </strong>
+                                <span className="badge" style={{ fontSize: '0.66rem' }}>
+                                  ×{entry.quantity}
+                                </span>
+                                <span
+                                  style={{
+                                    fontSize: '0.68rem',
+                                    fontWeight: 700,
+                                    color: selectedSlot === 'weapon' ? '#fca5a5' : '#67e8f9',
+                                  }}
+                                >
+                                  {selectedSlot === 'weapon'
+                                    ? `+${getWeaponAtkBonus(entry.item)} ATK`
+                                    : `+${getArmorAcBonus(entry.item)} AC`}
+                                </span>
+                              </div>
+                              {entry.item.description && (
+                                <div style={{ fontSize: '0.7rem', color: '#94a3b8', marginTop: 2 }}>
+                                  {entry.item.description}
+                                </div>
+                              )}
+                              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: deltaColor, marginTop: 3 }}>
+                                {statText}
+                              </div>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                              {renderTransferDrawer(entry)}
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-primary"
+                                disabled={!selectedHeroCanManageGear}
+                                onClick={() => {
+                                  onEquipItem(entry, selectedHero.instanceId);
+                                  setHoveredPreview(undefined);
+                                }}
+                              >
+                                {equippedInSelectedSlot ? 'Swap' : 'Equip'}
+                              </button>
+                            </div>
+                          </div>
                         </div>
                       );
                     })

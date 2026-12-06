@@ -9,6 +9,7 @@ import type {
   Enemy,
   FacingDir,
   HeroWorldState,
+  ItemRarity,
   LootItem,
   Scenario,
   ScenarioMap,
@@ -27,6 +28,15 @@ export interface RoomPlayer {
   connected: boolean;
   claimedHeroId: string | null;
   joinedAt: string;
+}
+
+export interface LootToastPayload {
+  id: string;
+  targetControllerId: string;
+  sourceLabel?: string;
+  gold?: number;
+  items: Array<{ name: string; quantity: number; rarity?: ItemRarity }>;
+  createdAt: number;
 }
 
 export interface LobbyLockedSaveInfo {
@@ -85,10 +95,19 @@ export type PeerIntent =
         | { kind: 'luck_strike' };
     }
   | {
+      type: 'BagActionIntent';
+      controllerId: string;
+      action:
+        | { kind: 'use_item'; itemId: string; targetHeroInstanceId?: string }
+        | { kind: 'learn_scroll'; itemId: string; heroInstanceId: string }
+        | { kind: 'transfer_item'; toControllerId: string; itemId: string; quantity: number }
+        | { kind: 'transfer_gold'; toControllerId: string; amount: number };
+    }
+  | {
       type: 'FreeRoamInteractIntent';
       controllerId: string;
       heroId: string;
-      interactKind: 'chest' | 'door' | 'portal' | 'event_choice' | 'savepoint' | 'shop_buy' | 'ai_dm_prompt';
+      interactKind: 'chest' | 'floor_item' | 'door' | 'portal' | 'event_choice' | 'savepoint' | 'shop_buy' | 'ai_dm_prompt';
       placementId?: string;
       choiceId?: string;
       shopItemId?: string;
@@ -125,6 +144,8 @@ export interface WorldSnapshot {
   globalVars: Record<string, VariableState>;
   partyGold: number;
   inventory: AwardedItem[];
+  playerInventories?: Record<string, AwardedItem[]>;
+  playerGold?: Record<string, number>;
   equippedGear: Record<string, { weapon?: LootItem; armor?: LootItem }>;
   openedChestIds: string[];
   resolvedEventIds: string[];
@@ -154,5 +175,6 @@ export type HostBroadcast =
     }
   | { type: 'ScenarioPayload'; scenario: Scenario }
   | { type: 'WorldSnapshot'; snapshot: WorldSnapshot }
+  | { type: 'LootToast'; toast: LootToastPayload }
   | { type: 'CampaignCompleted'; results: CampaignResultsPayload }
   | { type: 'IntentRejected'; targetControllerId: string; reason: string };
