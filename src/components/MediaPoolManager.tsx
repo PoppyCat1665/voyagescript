@@ -3,6 +3,7 @@ import {
   Eraser,
   Grid,
   ImagePlus,
+  Library,
   Music,
   Paintbrush,
   PaintBucket,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { MediaAsset, ScenarioRules } from '../types/scenario';
 import { STARTER_SOUNDS, audioEngine } from '../engine/audioEngine';
+import { SfxBrowserModal } from './SfxBrowserModal';
 
 interface MediaPoolManagerProps {
   mediaPool: MediaAsset[];
@@ -52,6 +54,7 @@ export const MediaPoolManager: React.FC<MediaPoolManagerProps> = ({
   const musicInputRef = useRef<HTMLInputElement>(null);
   const replaceAudioInputRef = useRef<HTMLInputElement>(null);
   const [replacingAudioId, setReplacingAudioId] = useState<string | null>(null);
+  const [sfxBrowserOpen, setSfxBrowserOpen] = useState(false);
 
   useEffect(() => {
     audioEngine.setOverrides(rules?.audioOverrides);
@@ -442,6 +445,15 @@ export const MediaPoolManager: React.FC<MediaPoolManagerProps> = ({
               <button type="button" className="btn btn-sm" onClick={() => texInputRef.current?.click()} title="Upload one or more image textures">
                 <Upload size={12} /> + Textures
               </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ borderColor: 'rgba(34, 211, 238, 0.45)', color: 'var(--cyan)' }}
+                onClick={() => setSfxBrowserOpen(true)}
+                title="Browse CC0 SFX library, Internet Archive, or synthesize WAV SFX (no API key)"
+              >
+                <Library size={12} /> Browse / Synth SFX
+              </button>
               <button type="button" className="btn btn-sm" onClick={() => sfxInputRef.current?.click()} title="Upload one or more SFX audio files">
                 <Volume2 size={12} color="var(--cyan)" /> + SFX
               </button>
@@ -772,6 +784,13 @@ export const MediaPoolManager: React.FC<MediaPoolManagerProps> = ({
           ))}
         </div>
       </div>
+
+      <SfxBrowserModal
+        open={sfxBrowserOpen}
+        onClose={() => setSfxBrowserOpen(false)}
+        existingIds={new Set(mediaPool.map((m) => m.id))}
+        onImportAsset={(asset) => onChange([...mediaPool, asset])}
+      />
     </div>
   );
 };

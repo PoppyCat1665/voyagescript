@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v2.10.0-dev10';
+export const APP_VERSION = 'v2.10.0-dev11';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v2.10.0-dev11',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Zero-API-Key Direct SFX Browser & Offline Synth Importer',
+    highlights: [
+      'Bundled CC0 Game Audio Library: Added a searchable, categorized CC0 SFX index (Combat, Magic, Footsteps, UI, Ambient) hosted on jsDelivr with instant preview and one-click "Import to Scenario" by clean editable ID.',
+      'Internet Archive Online Search: Added a key-free Internet Archive public-domain audio search tab (archive.org/advancedsearch.php) with clip streaming and direct import.',
+      'Offline Synth Generator (jsfxr): Added an offline procedural WAV synthesizer with Hit, Magic Cast, Explosion, Coin/Pickup, and UI Click presets, pitch/decay sliders, randomization, .wav download, and one-click scenario import.',
+    ],
+  },
   {
     version: 'v2.10.0-dev10',
     date: '2026-12-06',

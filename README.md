@@ -45,6 +45,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v2.10.0-dev11 (2026-12-06)
+- **Zero-API-Key Direct SFX Browser & Offline Synth Importer**: Added `SfxBrowserModal` in the Media & Audio tab with 3 key-free sources: a curated CC0 Game Audio Library (jsDelivr CDN), Internet Archive public-domain audio search (`archive.org/advancedsearch.php`), and an offline `jsfxr`-style procedural `.wav` synthesizer (Hit, Magic Cast, Explosion, Coin/Pickup, UI Click + Pitch/Decay sliders), each with instant Play/Stop preview and one-click **Import to Scenario** by clean editable ID.
+
 ### v2.10.0-dev10 (2026-12-06)
 - **IndexedDB Autosave Hydration Fix**: Fixed a mount-time race condition in `App.tsx` where `localStorage` autosave timestamps were overwritten before `idbLoadAutosave()` finished, causing uploaded music and large Media Pool assets to disappear on page refresh.
 
