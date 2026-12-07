@@ -799,6 +799,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   const lastTrapTileRef = useRef<string | null>(null);
   const lastTerrainTouchRef = useRef<{ key: string; at: number } | null>(null);
   const encounterCooldownRef = useRef<number>(0);
+  const escapedFromEncounterRef = useRef<Map<string, number>>(new Map());
   const [muted, setMuted] = useState(() => audioEngine.isMuted());
   const [inspectedSkill, setInspectedSkill] = useState<Skill | null>(null);
   const [inspectedCombatantId, setInspectedCombatantId] = useState<string | null>(null);
@@ -5415,6 +5416,16 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             if (hw.encounterId !== null || hw.mapId !== targetMap.id) continue;
             for (const enc of Object.values(curEncounters)) {
               if (enc.mapId !== targetMap.id || enc.victoryResult != null) continue;
+              const escapeKey = `${hw.heroId}:${enc.encounterId}`;
+              const escapedAt = escapedFromEncounterRef.current.get(escapeKey);
+              if (escapedAt != null) {
+                const distFromTile = Math.hypot(hw.x - enc.combatTile.x, hw.y - enc.combatTile.y);
+                if (distFromTile >= DEFAULT_TILE_CONTACT_RADIUS + 0.15 && now - escapedAt > 1500) {
+                  escapedFromEncounterRef.current.delete(escapeKey);
+                } else {
+                  continue;
+                }
+              }
               const joinRes = enqueueHeroTileJoiner(enc, hw, DEFAULT_TILE_CONTACT_RADIUS);
               if (joinRes.enqueued) {
                 curEncounters = { ...curEncounters, [enc.encounterId]: joinRes.encounter };
@@ -6626,6 +6637,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
         if (!encEnded) {
           // Only the escaping player leaves; other player(s) remain in combat!
+          escapedFromEncounterRef.current.set(`${escapingHeroId}:${encId}`, performance.now());
           const nextCombatants = latestEnc.combatants.filter(
             (c) => c.instanceId !== escapingHeroId
           );
