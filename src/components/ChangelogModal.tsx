@@ -6,6 +6,32 @@ interface ChangelogModalProps {
   onClose: () => void;
 }
 
+function renderInlineMarkdown(text: string): React.ReactNode[] {
+  const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return tokens.map((tok, idx) => {
+    if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
+      return <strong key={idx} style={{ color: '#f8fafc' }}>{tok.slice(2, -2)}</strong>;
+    }
+    if (tok.startsWith('`') && tok.endsWith('`') && tok.length > 2) {
+      return (
+        <code
+          key={idx}
+          style={{
+            background: 'rgba(110, 118, 129, 0.25)',
+            padding: '1px 5px',
+            borderRadius: 4,
+            fontSize: '0.78rem',
+            color: '#7dd3fc',
+          }}
+        >
+          {tok.slice(1, -1)}
+        </code>
+      );
+    }
+    return <React.Fragment key={idx}>{tok}</React.Fragment>;
+  });
+}
+
 export const ChangelogModal: React.FC<ChangelogModalProps> = ({ onClose }) => {
   return (
     <div
@@ -75,7 +101,7 @@ export const ChangelogModal: React.FC<ChangelogModalProps> = ({ onClose }) => {
               </div>
               <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.83rem', color: '#d0d7de' }}>
                 {entry.highlights.map((h, i) => (
-                  <li key={i} style={{ marginBottom: 4 }}>{h}</li>
+                  <li key={i} style={{ marginBottom: 4 }}>{renderInlineMarkdown(h)}</li>
                 ))}
               </ul>
             </div>

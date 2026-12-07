@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.3.0';
+export const APP_VERSION = 'v3.3.1';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.3.1',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Render Inline Markdown in Update Log',
+    highlights: [
+      'Fixed `ChangelogModal.tsx` rendering literal `**bold**` and `` `code` `` markers by parsing inline bold and code spans cleanly.',
+    ],
+  },
   {
     version: 'v3.3.0',
     date: '2026-12-06',

@@ -51,7 +51,8 @@ npm test         # Run Vitest suite
 ```
 
 ### Versioning Guide (App & Scenarios)
-- **App Version** (`vMajor.Mini.Fix` — e.g. `v3.2.0`, or `-devN` on `vdev-1`):
+- **App Version** (`vMajor.Mini.Fix` — e.g. `v3.3.1`, or `-devN` on `vdev-1`):
+  - **Always check the current `APP_VERSION` in `src/data/changelog.ts` (and `"version"` in `package.json`) before updating.**
   - **Major** (`1.x.x`): Big milestone / overhaul (`type: 'major'`).
   - **Mini / Small Update** (`x.2.0`): New feature or enhancement (`type: 'mini'`).
   - **Fix** (`x.x.3`): Bug fixes / polish only (`type: 'fix'`).
@@ -66,6 +67,9 @@ npm test         # Run Vitest suite
 ---
 
 ## Changelog
+
+### v3.3.1 (2026-12-06)
+- **Update Log Markdown Formatting**: Fixed `ChangelogModal.tsx` rendering literal `**bold**` and `` `code` `` markers by rendering inline bold and code spans cleanly.
 
 ### v3.3.0 (2026-12-06)
 - **Shop Buy/Sell/Both & Card Grid UI**: Added `shopMode` (`buy` | `sell` | `both`) in `MapEditor.tsx`, a two-step **Buy Items** / **Sell Items** landing screen for `both` shops, a responsive **Card Grid** shop listing, and P2P `shop_sell` support in `PlayAdventure.tsx`.
