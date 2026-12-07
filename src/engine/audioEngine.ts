@@ -70,16 +70,122 @@ function isAudioAsset(a: MediaAsset): boolean {
   return a.kind === 'audio' || a.kind === 'sfx' || a.kind === 'music';
 }
 
+export const AUDIO_SETTINGS_STORAGE_KEY = 'voyagescript_audio_settings_v1';
+
+export interface AudioSettings {
+  muted: boolean;
+  musicVolume: number;
+  sfxVolume: number;
+  musicMuted: boolean;
+  sfxMuted: boolean;
+}
+
+export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
+  muted: false,
+  musicVolume: 0.5,
+  sfxVolume: 0.5,
+  musicMuted: false,
+  sfxMuted: false,
+};
+
+function clampVolume(v: unknown, fallback: number): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
+  return Math.max(0, Math.min(1, v));
+}
+
+function loadSavedAudioSettings(): AudioSettings {
+  if (typeof localStorage === 'undefined') return { ...DEFAULT_AUDIO_SETTINGS };
+  try {
+    const raw = localStorage.getItem(AUDIO_SETTINGS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_AUDIO_SETTINGS };
+    const parsed = JSON.parse(raw) as Partial<AudioSettings> | null;
+    if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_AUDIO_SETTINGS };
+    return {
+      muted: typeof parsed.muted === 'boolean' ? parsed.muted : DEFAULT_AUDIO_SETTINGS.muted,
+      musicVolume: clampVolume(parsed.musicVolume, DEFAULT_AUDIO_SETTINGS.musicVolume),
+      sfxVolume: clampVolume(parsed.sfxVolume, DEFAULT_AUDIO_SETTINGS.sfxVolume),
+      musicMuted: typeof parsed.musicMuted === 'boolean' ? parsed.musicMuted : DEFAULT_AUDIO_SETTINGS.musicMuted,
+      sfxMuted: typeof parsed.sfxMuted === 'boolean' ? parsed.sfxMuted : DEFAULT_AUDIO_SETTINGS.sfxMuted,
+    };
+  } catch {
+    return { ...DEFAULT_AUDIO_SETTINGS };
+  }
+}
+
+function saveAudioSettings(settings: AudioSettings): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(AUDIO_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // ignore storage quota/security errors
+  }
+}
+
 class AudioEngine {
   private ctx: AudioContext | null = null;
-  private muted = false;
-  private masterVolume = 0.5;
+  private muted: boolean;
+  private musicVolume: number;
+  private sfxVolume: number;
+  private musicMuted: boolean;
+  private sfxMuted: boolean;
   private currentBgmId: string | null = null;
   private currentResolvedId: string | null = null;
   private bgmAudio: HTMLAudioElement | null = null;
   private bgmInterval: number | null = null;
   private overrides: Record<string, string> = {};
   private preloadedAudio = new Map<string, HTMLAudioElement>();
+
+  constructor() {
+    const saved = loadSavedAudioSettings();
+    this.muted = saved.muted;
+    this.musicVolume = saved.musicVolume;
+    this.sfxVolume = saved.sfxVolume;
+    this.musicMuted = saved.musicMuted;
+    this.sfxMuted = saved.sfxMuted;
+  }
+
+  private persistSettings(): void {
+    saveAudioSettings(this.getSettings());
+  }
+
+  private syncBgmAudio(): void {
+    if (this.bgmAudio) {
+      this.bgmAudio.volume = Math.max(0, Math.min(1, this.musicVolume * 0.65));
+      this.bgmAudio.muted = this.muted || this.musicMuted || this.musicVolume <= 0;
+    }
+  }
+
+  public getSettings(): AudioSettings {
+    return {
+      muted: this.muted,
+      musicVolume: this.musicVolume,
+      sfxVolume: this.sfxVolume,
+      musicMuted: this.musicMuted,
+      sfxMuted: this.sfxMuted,
+    };
+  }
+
+  public reloadSettingsFromStorage(): AudioSettings {
+    const saved = loadSavedAudioSettings();
+    this.muted = saved.muted;
+    this.musicVolume = saved.musicVolume;
+    this.sfxVolume = saved.sfxVolume;
+    this.musicMuted = saved.musicMuted;
+    this.sfxMuted = saved.sfxMuted;
+    this.syncBgmAudio();
+    return this.getSettings();
+  }
+
+  public resetSettings(): AudioSettings {
+    this.muted = DEFAULT_AUDIO_SETTINGS.muted;
+    this.musicVolume = DEFAULT_AUDIO_SETTINGS.musicVolume;
+    this.sfxVolume = DEFAULT_AUDIO_SETTINGS.sfxVolume;
+    this.musicMuted = DEFAULT_AUDIO_SETTINGS.musicMuted;
+    this.sfxMuted = DEFAULT_AUDIO_SETTINGS.sfxMuted;
+    this.syncBgmAudio();
+    this.persistSettings();
+    return this.getSettings();
+  }
 
   public preloadMediaPool(mediaPool: MediaAsset[] = []): void {
     if (typeof Audio === 'undefined') return;
@@ -125,20 +231,58 @@ class AudioEngine {
 
   public setMuted(m: boolean) {
     this.muted = m;
-    if (this.bgmAudio) {
-      this.bgmAudio.muted = m;
-    }
+    this.syncBgmAudio();
+    this.persistSettings();
+  }
+
+  public getMusicVolume(): number {
+    return this.musicVolume;
+  }
+
+  public setMusicVolume(v: number) {
+    this.musicVolume = clampVolume(v, this.musicVolume);
+    this.syncBgmAudio();
+    this.persistSettings();
+  }
+
+  public getSfxVolume(): number {
+    return this.sfxVolume;
+  }
+
+  public setSfxVolume(v: number) {
+    this.sfxVolume = clampVolume(v, this.sfxVolume);
+    this.persistSettings();
+  }
+
+  public isMusicMuted(): boolean {
+    return this.musicMuted;
+  }
+
+  public setMusicMuted(m: boolean) {
+    this.musicMuted = m;
+    this.syncBgmAudio();
+    this.persistSettings();
+  }
+
+  public isSfxMuted(): boolean {
+    return this.sfxMuted;
+  }
+
+  public setSfxMuted(m: boolean) {
+    this.sfxMuted = m;
+    this.persistSettings();
   }
 
   public getVolume(): number {
-    return this.masterVolume;
+    return this.musicVolume;
   }
 
   public setVolume(v: number) {
-    this.masterVolume = Math.max(0, Math.min(1, v));
-    if (this.bgmAudio) {
-      this.bgmAudio.volume = this.masterVolume * 0.65;
-    }
+    const clamped = clampVolume(v, 0.5);
+    this.musicVolume = clamped;
+    this.sfxVolume = clamped;
+    this.syncBgmAudio();
+    this.persistSettings();
   }
 
   private playTone(
@@ -147,9 +291,12 @@ class AudioEngine {
     type: OscillatorType = 'sine',
     gainVal = 0.22,
     delay = 0,
-    slideToFreq?: number
+    slideToFreq?: number,
+    channel: 'music' | 'sfx' = 'sfx'
   ) {
-    if (this.muted) return;
+    const channelMuted = channel === 'music' ? this.musicMuted : this.sfxMuted;
+    const channelVolume = channel === 'music' ? this.musicVolume : this.sfxVolume;
+    if (this.muted || channelMuted || channelVolume <= 0) return;
     const ctx = this.ensureCtx();
     if (!ctx) return;
 
@@ -162,7 +309,7 @@ class AudioEngine {
       osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideToFreq), start + duration);
     }
 
-    const vol = Math.max(0.001, gainVal * this.masterVolume);
+    const vol = Math.max(0.001, gainVal * channelVolume);
     gain.gain.setValueAtTime(vol, start);
     gain.gain.exponentialRampToValueAtTime(0.0008, start + duration);
 
@@ -174,7 +321,7 @@ class AudioEngine {
 
   public playSound(soundId: string | undefined, mediaPool: MediaAsset[] = [], volume = 1) {
     const resolvedId = this.resolveId(soundId);
-    if (!resolvedId || this.muted) return;
+    if (!resolvedId || this.muted || this.sfxMuted || this.sfxVolume <= 0) return;
 
     // 1. Check custom uploaded audio in Media Pool
     const asset = mediaPool.find(
@@ -183,7 +330,7 @@ class AudioEngine {
     if (asset) {
       try {
         const audio = new Audio(asset.dataUrl);
-        audio.volume = Math.max(0, Math.min(1, this.masterVolume * volume));
+        audio.volume = Math.max(0, Math.min(1, this.sfxVolume * volume));
         audio.play().catch(() => {});
       } catch {
         // ignore playback errors
@@ -287,11 +434,11 @@ class AudioEngine {
         }
         audio.currentTime = 0;
         audio.loop = true;
-        audio.volume = this.masterVolume * 0.65;
-        audio.muted = this.muted;
+        audio.volume = Math.max(0, Math.min(1, this.musicVolume * 0.65));
+        audio.muted = this.muted || this.musicMuted || this.musicVolume <= 0;
         audio.play().catch(() => {
           const retry = () => {
-            if (this.bgmAudio === audio && !this.muted) {
+            if (this.bgmAudio === audio && !this.muted && !this.musicMuted && this.musicVolume > 0) {
               audio.play().catch(() => {});
             }
             window.removeEventListener('pointerdown', retry);
@@ -321,8 +468,8 @@ class AudioEngine {
     if (!pat) return;
     let idx = 0;
     const step = () => {
-      if (!this.muted) {
-        this.playTone(pat.notes[idx % pat.notes.length], pat.dur, pat.wave, 0.08);
+      if (!this.muted && !this.musicMuted && this.musicVolume > 0) {
+        this.playTone(pat.notes[idx % pat.notes.length], pat.dur, pat.wave, 0.08, 0, undefined, 'music');
       }
       idx++;
     };

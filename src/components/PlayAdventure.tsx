@@ -13,13 +13,16 @@ import {
   Hand,
   Heart,
   LogOut,
+  Music,
   RotateCcw,
+  Settings,
   Sparkles,
   Swords,
   Trophy,
   Upload,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { BUILTIN_TEXTURES, resolveTextureAsset } from '../data/builtinTextures';
 import { idbSavePlaySave } from '../engine/autosave';
@@ -801,6 +804,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   const encounterCooldownRef = useRef<number>(0);
   const escapedFromEncounterRef = useRef<Map<string, number>>(new Map());
   const [muted, setMuted] = useState(() => audioEngine.isMuted());
+  const [audioSettingsOpen, setAudioSettingsOpen] = useState(false);
+  const [musicVolume, setMusicVolume] = useState(() => audioEngine.getMusicVolume());
+  const [sfxVolume, setSfxVolume] = useState(() => audioEngine.getSfxVolume());
+  const [musicMuted, setMusicMuted] = useState(() => audioEngine.isMusicMuted());
+  const [sfxMuted, setSfxMuted] = useState(() => audioEngine.isSfxMuted());
   const [inspectedSkill, setInspectedSkill] = useState<Skill | null>(null);
   const [inspectedCombatantId, setInspectedCombatantId] = useState<string | null>(null);
   const [revealedEnemySkills, setRevealedEnemySkills] = useState<Record<string, string[]>>(
@@ -8282,6 +8290,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               </button>
               <button
                 type="button"
+                className={`btn btn-sm ${audioSettingsOpen ? 'btn-primary' : ''}`}
+                onClick={() => setAudioSettingsOpen((v) => !v)}
+                title="Audio Settings (Music & SFX)"
+              >
+                <Settings size={13} />
+              </button>
+              <button
+                type="button"
                 className={`btn btn-sm ${aiDmOpen ? 'btn-primary' : ''}`}
                 onClick={() => setAiDmOpen((v) => !v)}
                 title="Toggle AI Game Master Drawer"
@@ -11646,6 +11662,224 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           </div>
         );
       })()}
+
+      {/* In-Game Audio Settings Modal */}
+      {audioSettingsOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Audio Settings"
+          onClick={() => setAudioSettingsOpen(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 93,
+            background: 'rgba(2, 6, 23, 0.78)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <div
+            className="card"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: 'min(100%, 400px)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+              borderColor: 'rgba(56, 189, 248, 0.45)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Settings size={16} color="var(--cyan)" />
+                <strong style={{ fontSize: '1rem', color: 'var(--text)' }}>Audio Settings</strong>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setAudioSettingsOpen(false)}
+                title="Close Audio Settings"
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            {/* Master Mute */}
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                padding: '8px 10px',
+                borderRadius: 8,
+                background: 'var(--surface-2)',
+                border: '1px solid var(--border)',
+              }}
+            >
+              <span style={{ fontSize: '0.84rem', fontWeight: 600 }}>All Audio</span>
+              <button
+                type="button"
+                className={`btn btn-sm ${muted ? 'btn-danger' : ''}`}
+                onClick={() => {
+                  const next = !muted;
+                  audioEngine.setMuted(next);
+                  setMuted(next);
+                }}
+              >
+                {muted ? (
+                  <>
+                    <VolumeX size={13} /> Muted
+                  </>
+                ) : (
+                  <>
+                    <Volume2 size={13} color="var(--emerald)" /> Active
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Music Volume */}
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+                padding: '10px 12px',
+                borderRadius: 8,
+                background: 'var(--surface-2)',
+                border: '1px solid var(--border)',
+                opacity: muted ? 0.55 : 1,
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
+                  <Music size={14} color="var(--gold)" /> Music (BGM)
+                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span className="badge badge-gold" style={{ fontSize: '0.72rem', minWidth: 44, textAlign: 'center' }}>
+                    {musicMuted ? 'Muted' : `${Math.round(musicVolume * 100)}%`}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      const next = !musicMuted;
+                      audioEngine.setMusicMuted(next);
+                      setMusicMuted(next);
+                    }}
+                    title={musicMuted ? 'Unmute Music' : 'Mute Music'}
+                  >
+                    {musicMuted ? <VolumeX size={13} color="var(--crimson)" /> : <Volume2 size={13} color="var(--emerald)" />}
+                  </button>
+                </div>
+              </div>
+              <input
+                type="range"
+                aria-label="Music Volume"
+                min={0}
+                max={100}
+                value={Math.round(musicVolume * 100)}
+                onChange={(e) => {
+                  const v = Number(e.target.value) / 100;
+                  audioEngine.setMusicVolume(v);
+                  setMusicVolume(v);
+                  if (v > 0 && musicMuted) {
+                    audioEngine.setMusicMuted(false);
+                    setMusicMuted(false);
+                  }
+                }}
+                style={{ width: '100%', accentColor: 'var(--gold)', cursor: 'pointer' }}
+              />
+            </div>
+
+            {/* SFX Volume */}
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+                padding: '10px 12px',
+                borderRadius: 8,
+                background: 'var(--surface-2)',
+                border: '1px solid var(--border)',
+                opacity: muted ? 0.55 : 1,
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
+                  <Volume2 size={14} color="var(--cyan)" /> Sound Effects (SFX)
+                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span className="badge badge-cyan" style={{ fontSize: '0.72rem', minWidth: 44, textAlign: 'center' }}>
+                    {sfxMuted ? 'Muted' : `${Math.round(sfxVolume * 100)}%`}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => audioEngine.playSound('sfx_coin', scenario.mediaPool ?? [])}
+                    title="Test SFX Volume"
+                    disabled={muted || sfxMuted || sfxVolume <= 0}
+                  >
+                    Test
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      const next = !sfxMuted;
+                      audioEngine.setSfxMuted(next);
+                      setSfxMuted(next);
+                    }}
+                    title={sfxMuted ? 'Unmute SFX' : 'Mute SFX'}
+                  >
+                    {sfxMuted ? <VolumeX size={13} color="var(--crimson)" /> : <Volume2 size={13} color="var(--emerald)" />}
+                  </button>
+                </div>
+              </div>
+              <input
+                type="range"
+                aria-label="SFX Volume"
+                min={0}
+                max={100}
+                value={Math.round(sfxVolume * 100)}
+                onChange={(e) => {
+                  const v = Number(e.target.value) / 100;
+                  audioEngine.setSfxVolume(v);
+                  setSfxVolume(v);
+                  if (v > 0 && sfxMuted) {
+                    audioEngine.setSfxMuted(false);
+                    setSfxMuted(false);
+                  }
+                }}
+                style={{ width: '100%', accentColor: 'var(--cyan)', cursor: 'pointer' }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
+                Saved automatically to this browser.
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  const defaults = audioEngine.resetSettings();
+                  setMuted(defaults.muted);
+                  setMusicVolume(defaults.musicVolume);
+                  setSfxVolume(defaults.sfxVolume);
+                  setMusicMuted(defaults.musicMuted);
+                  setSfxMuted(defaults.sfxMuted);
+                }}
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Smooth Screen Cross-Fade Curtain (Result Screen -> Map) */}
       {exitFade && (
