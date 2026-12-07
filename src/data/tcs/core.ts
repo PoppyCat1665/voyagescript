@@ -124,6 +124,15 @@ export const TCS_VARIABLES: VariableDef[] = [
       'Trainee stack resource (0–8). Built by Baton strikes and Guard upgrades; spent by Containment Net, Cascade Baton, Haymaker and finishers. Stored per character.',
   },
   {
+    id: 'var_tcs_sorrow',
+    name: 'Sorrow',
+    scope: 'local',
+    mode: 'dict',
+    initialValue: 0,
+    initialDict: { sp: 3, count: 0 },
+    description: '[Turn Start] Drains SP by sp (default 3) for count turns (both heroes and monsters)',
+  },
+  {
     id: 'var_tcs_wing',
     name: 'Wing',
     scope: 'global',
@@ -171,8 +180,8 @@ export function buildTcsRules(): ScenarioRules {
     fumbleMax: 1,
     customDiceSides: [4, 6, 8, 10, 12, 20, 100],
     xpToNextLevelFormula: 'level * 100',
-    hpPerLevelFormula: '10',
-    dmgPerLevelFormula: 'level / 2',
+    hpPerLevelFormula: '8',
+    dmgPerLevelFormula: 'level / 3',
     directionalAmbushEnabled: true,
     enemySightConeEnabled: true,
     enemySightRange: 6,
@@ -207,7 +216,14 @@ export interface TcsHooks {
 
 export function buildTcsHooks(): TcsHooks {
   return {
-    globalTurnStart: [],
+    globalTurnStart: S(
+      `
+      if self.Sorrow["count"] > 0:
+        heal_sp(-self.Sorrow["sp"], self)
+        self.Sorrow["count"] -= 1
+      `,
+      'globalTurnStart'
+    ),
     // Status ticks (Burn: turn end; Bleed: after the unit's skill, i.e. at turn end) + stack cap.
     globalTurnEnd: S(
       `
@@ -224,7 +240,13 @@ export function buildTcsHooks(): TcsHooks {
     ),
     // Every new fight begins with a clean slate of Resonance so stacks never leak across encounters.
     globalCombatStart: S(`set_var("local", "Resonance", 0, self)`, 'globalCombatStart'),
-    globalCombatEnd: S(`cure("all", self)`, 'globalCombatEnd'),
+    globalCombatEnd: S(
+      `
+      cure("all", self)
+      clear_shield(self)
+      `,
+      'globalCombatEnd'
+    ),
     // Ambush: the lead hero strikes first and gains +SP.
     globalHeroAmbush: S(
       `

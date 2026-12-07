@@ -121,7 +121,7 @@ const EN_MINIBOSS = enemy({
   name: 'Escalator Sentinel',
   kind: 'miniboss',
   wing: 3,
-  hp: 90,
+  hp: 135,
   startSp: 10,
   description: 'A fused tangle of brass escalator steps and shuttered security gates.',
   loot: [stack(ITEMS.nerveTonic, 1, 100), stack(ITEMS.trP3Gear, 1, 100)],
@@ -149,7 +149,7 @@ const EN_MINIBOSS = enemy({
       particle: { emitterId: PX.slash, mode: 'impact' },
       script: `
         dmg(11, target)
-        var_apply(\"local\", \"Bleed\", { dmg: 2, count: 2 }, \"add\", target)
+        var_apply("local", "Bleed", { dmg: 2, count: 2 }, "add", target)
         play_sound("sfx_hit")
       `,
     }),
@@ -188,12 +188,12 @@ const EN_BOSS = enemy({
   name: 'The Velvet Mannequin',
   kind: 'boss',
   wing: 3,
-  hp: 175,
+  hp: 150,
   startSp: 15,
   description: 'A twelve-foot couture effigy draped in crimson velvet and buzzing neon.',
   loot: [stack(ITEMS.galleriaKey, 1, 100), stack(ITEMS.traumaKit, 1, 100), stack(ITEMS.trP3Velvet, 1, 100)],
   onCombatEnd: `
-    set_var(\"global\", \"Wing\", 3)
+    set_var("global", "Wing", 3)
     move_npc("npc_p3_clerk", "${HUB_ID}", 18, 23)
     set_npc_dialogue("npc_p3_clerk", "dlg_p3_clerk_hub")
   `,
@@ -201,52 +201,53 @@ const EN_BOSS = enemy({
     skill({
       id: 'sk_p3_boss_shear',
       name: "Tailor's Shear",
-      description: '2 coins. Heads: 8–10 dmg + Bleed (2 dmg, 2 turns). Tails: 4 dmg.',
+      description: '2 coins. Heads: 5–7 dmg + Bleed (2 dmg, 2 turns). Tails: 3 dmg.',
       attackType: 'melee',
       particle: { emitterId: PX.slash, mode: 'impact' },
       script: `
         flip_coins(2, "${COIN}"):
           if_heads:
-            dmg(1d3 + 7, target)
-            var_apply(\"local\", \"Bleed\", { dmg: 2, count: 2 }, \"add\", target)
+            dmg(1d3 + 4, target)
+            var_apply("local", "Bleed", { dmg: 2, count: 2 }, "add", target)
           if_tails:
-            dmg(4, target)
+            dmg(3, target)
         play_sound("sfx_hit")
       `,
     }),
     skill({
       id: 'sk_p3_boss_spotlight',
       name: 'Strobe Spotlight',
-      description: 'Deals 14 dmg and drains 8 SP.',
+      description: 'Deals 10 dmg, drains 8 SP, and inflicts Sorrow (3 SP/T, 3T).',
       attackType: 'ranged',
       particle: { emitterId: PX.zap, mode: 'impact' },
       script: `
-        dmg(14, target)
+        dmg(10, target)
         heal_sp(-8, target)
+        var_apply("local", "Sorrow", { sp: 3, count: 3 }, "add", target)
         play_sound("sfx_trap")
       `,
     }),
     skill({
       id: 'sk_p3_boss_drape',
       name: 'Velvet Drape',
-      description: 'Gains 14 Shield and +3 ATK for 2 turns.',
+      description: 'Gains 14 Shield and +2 ATK for 2 turns.',
       target: 'self',
       script: `
         shield(14, self)
-        buff("atk", 3, 2, self)
+        buff("atk", 2, 2, self)
         play_sound("sfx_magic")
       `,
     }),
     skill({
       id: 'sk_p3_boss_runway',
       name: 'Runway Lunge',
-      description: '3 coins. Heads: 6 dmg. Tails: 2 dmg.',
+      description: '3 coins. Heads: 4 dmg. Tails: 2 dmg.',
       attackType: 'melee',
       particle: { emitterId: PX.slash, mode: 'impact' },
       script: `
         flip_coins(3, "${COIN}"):
           if_heads:
-            dmg(6, target)
+            dmg(4, target)
           if_tails:
             dmg(2, target)
         play_sound("sfx_hit")
@@ -255,23 +256,23 @@ const EN_BOSS = enemy({
     skill({
       id: 'sk_p3_boss_static',
       name: 'Display Static',
-      description: 'Deals 12 dmg + Burn (3 dmg, 2 turns).',
+      description: 'Deals 9 dmg + Burn (2 dmg, 2 turns).',
       attackType: 'ranged',
       particle: { emitterId: PX.torch, mode: 'impact' },
       script: `
-        dmg(12, target)
-        var_apply(\"local\", \"Burn\", { dmg: 3, count: 2 }, \"add\", target)
+        dmg(9, target)
+        var_apply("local", "Burn", { dmg: 2, count: 2 }, "add", target)
         play_sound("sfx_magic")
       `,
     }),
     skill({
       id: 'sk_p3_boss_encore',
       name: 'Closing Bell',
-      description: 'Deals 16 dmg and drains 6 SP.',
+      description: 'Deals 11 dmg and drains 6 SP.',
       attackType: 'ranged',
       particle: { emitterId: PX.portal, mode: 'impact' },
       script: `
-        dmg(16, target)
+        dmg(11, target)
         heal_sp(-6, target)
         play_sound("sfx_trap")
       `,

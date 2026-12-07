@@ -347,6 +347,9 @@ export function blocksToScript(blocks: EffectBlock[], indent = 0): string {
       case 'cure':
         lines.push(`${pad}cure("${b.varName.replace(/"/g, '\\"')}", ${formatScope(b.scope)})`);
         break;
+      case 'clear_shield':
+        lines.push(`${pad}clear_shield(${formatScope(b.scope)})`);
+        break;
       case 'revive':
         lines.push(`${pad}revive(${b.hp}, ${formatScope(b.scope)})`);
         break;
@@ -888,6 +891,22 @@ export function scriptToBlocks(script: string): { blocks: EffectBlock[]; errors:
       continue;
     }
 
+    // clear_shield(self)
+    m = trimmed.match(/^clear_shield\(\s*([^)]+)\s*\)$/i);
+    if (m) {
+      const scope = parseScope(m[1], definedTargetVars);
+      if (!scope) {
+        errors.push(`Line ${lineNum}: Unknown target "${m[1]}".`);
+        continue;
+      }
+      top.blocks.push({
+        id: nextBlockId('csh'),
+        type: 'clear_shield',
+        scope,
+      });
+      continue;
+    }
+
     // revive(15, all_heroes)
     m = trimmed.match(/^revive\(\s*(\d+)\s*,\s*([^)]+)\s*\)$/i);
     if (m) {
@@ -1092,6 +1111,9 @@ export function formatEffectBlockTree(blocks: EffectBlock[]): SkillBlockLine[] {
           break;
         case 'cure':
           push(depth, '🧼', `Cure ${b.varName === 'all' ? 'all statuses' : b.varName} on ${fmtScopeLabel(b.scope)}`);
+          break;
+        case 'clear_shield':
+          push(depth, '🛡️', `Clear shield on ${fmtScopeLabel(b.scope)}`);
           break;
         case 'skip_turn':
           push(

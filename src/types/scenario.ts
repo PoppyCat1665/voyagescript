@@ -313,6 +313,11 @@ export type EffectBlock =
     }
   | {
       id: string;
+      type: 'clear_shield';
+      scope: TargetScope;
+    }
+  | {
+      id: string;
       type: 'revive';
       hp: number;
       scope: TargetScope;
@@ -429,6 +434,7 @@ export interface Character {
   onCombatEnd?: EffectBlock[];
   onCombatEnter?: EffectBlock[];
   onAmbush?: EffectBlock[];
+  onEnemyDefeat?: EffectBlock[];
 }
 
 export interface Enemy {
@@ -456,6 +462,7 @@ export interface Enemy {
   onTurnEnd?: EffectBlock[];
   onCombatStart?: EffectBlock[];
   onCombatEnd?: EffectBlock[];
+  onDefeat?: EffectBlock[];
 }
 
 export type ItemType = 'weapon' | 'armor' | 'consumable' | 'scroll' | 'treasure' | 'quest';
@@ -722,6 +729,7 @@ export interface Scenario {
   globalCombatEnd?: EffectBlock[];
   globalHeroAmbush?: EffectBlock[];
   globalEnemyDanger?: EffectBlock[];
+  globalEnemyDefeat?: EffectBlock[];
 }
 
 export interface CombatantBuff {
@@ -763,6 +771,8 @@ export interface CombatantState {
   onCombatEnd?: EffectBlock[];
   onCombatEnter?: EffectBlock[];
   onAmbush?: EffectBlock[];
+  onDefeat?: EffectBlock[];
+  onEnemyDefeat?: EffectBlock[];
   controllerId?: string;
   encounterId?: string | null;
   localVars?: Record<string, VariableState>;

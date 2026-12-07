@@ -65,20 +65,20 @@ const VG_THERMITE: Skill = skill({
 const VG_SWEEP: Skill = skill({
   id: 'sk_vg_sweep',
   name: 'Rending Sweep',
-  description: '10 Mana, 2-turn CD. Strikes all enemies for 6–8 dmg + Bleed (2 dmg, 2 turns).',
+  description: '10 Mana, 2-turn CD. Strikes all enemies for 5–7 dmg + Bleed (2 dmg, 2 turns).',
   target: 'all_monsters',
   attackType: 'melee',
   manaCost: 10,
   cooldownTurns: 2,
   particle: { emitterId: PX.slash, mode: 'impact' },
   script: `
-    dmg(1d3 + 5, target)
-    var_apply("local", "Bleed", {dmg: 2, count: 2}, "add", target)
+    dmg(1d3 + 4, all_enemies)
+    var_apply("local", "Bleed", {dmg: 2, count: 2}, "add", all_enemies)
     play_sound("sfx_hit")
   `,
 });
 
-const VG_NET: Skill = skill({
+export const VG_NET: Skill = skill({
   id: 'sk_vg_net',
   name: 'Breach Net',
   description: '10 Mana, 3-turn CD. 5–7 dmg and spends 2 Resonance to Stun the target.',
@@ -128,7 +128,7 @@ const VG_IMPACT_BRACE: Skill = skill({
   `,
 });
 
-const VG_NAPALM: Skill = skill({
+export const VG_NAPALM: Skill = skill({
   id: 'sk_vg_napalm',
   name: 'Napalm Breach',
   description: 'Upgraded Thermite Charge. 10 Mana. +6 dmg if Burning. 2 coins: Heads 8–11 dmg + Burn (3, 2).',
@@ -151,26 +151,26 @@ const VG_NAPALM: Skill = skill({
 const VG_OVERDRIVE: Skill = skill({
   id: 'sk_vg_overdrive',
   name: 'Overdrive Combo',
-  description: 'Final Baton upgrade. 4 coins (50+SP). Heads: 7–9 dmg, +2 SP, +1 Resonance. At 5+ Resonance, +15 dmg & reset.',
+  description: 'Final Baton upgrade. 4 coins (50+SP). Heads: 6–8 dmg, +2 SP, +1 Resonance. At 5+ Resonance, +12 dmg & reset.',
   attackType: 'melee',
   particle: { emitterId: PX.slash, mode: 'impact' },
   script: `
     flip_coins(4, "${COIN}"):
       if_heads:
-        dmg(1d3 + 6, target)
+        dmg(1d3 + 5, target)
         heal_sp(2, self)
         add_var("local", "Resonance", 1, self)
       if_tails:
-        dmg(2, target)
+        dmg(1d2, target)
     if self.Resonance.value >= 5:
-      dmg(15, target)
+      dmg(12, target)
       set_var("local", "Resonance", 0, self)
       log("Overdrive Discharge shatters the target!")
     play_sound("sfx_hit")
   `,
 });
 
-const VG_JUGGERNAUT: Skill = skill({
+export const VG_JUGGERNAUT: Skill = skill({
   id: 'sk_vg_juggernaut',
   name: 'Juggernaut Stance',
   description: 'Final Guard upgrade. Gain 20–24 Shield, +10 Mana, +3 ATK for 2 turns, +2 Resonance.',
@@ -185,32 +185,26 @@ const VG_JUGGERNAUT: Skill = skill({
   `,
 });
 
-const VG_EXECUTION: Skill = skill({
+export const VG_EXECUTION: Skill = skill({
   id: 'sk_vg_execution',
   name: 'Executioner Cleave',
-  description: 'Upgraded Rending Sweep. 12 Mana, 2-turn CD. All enemies: 10–13 dmg + Bleed (3, 2), +8 dmg if <35% HP.',
+  description: 'Upgraded Rending Sweep. 12 Mana, 2-turn CD. All enemies: 9–12 dmg + Bleed (3, 2).',
   target: 'all_monsters',
   attackType: 'melee',
   manaCost: 12,
   cooldownTurns: 2,
   particle: { emitterId: PX.slash, mode: 'impact' },
   script: `
-    if target.hp < 35%:
-      dmg(8, target)
-    dmg(1d4 + 9, target)
-    var_apply("local", "Bleed", {dmg: 3, count: 2}, "add", target)
+    dmg(1d4 + 8, all_enemies)
+    var_apply("local", "Bleed", {dmg: 3, count: 2}, "add", all_enemies)
     play_sound("sfx_hit")
   `,
 });
 
 const VG_REWARDS: LevelUpReward[] = [
-  { id: 'vg_l2', level: 2, kind: 'learn_skill', skill: VG_NET, note: 'Learned Breach Net (Stun).' },
-  { id: 'vg_l3', level: 3, kind: 'upgrade_skill', replacesSkillId: VG_BATON.id, skill: VG_KINETIC, note: 'Breach Baton -> Kinetic Breaker (3 coins).' },
-  { id: 'vg_l4', level: 4, kind: 'upgrade_skill', replacesSkillId: VG_GUARD.id, skill: VG_IMPACT_BRACE, note: 'Shock Guard -> Impact Brace (+2 ATK).' },
-  { id: 'vg_l5', level: 5, kind: 'upgrade_skill', replacesSkillId: VG_THERMITE.id, skill: VG_NAPALM, note: 'Thermite Charge -> Napalm Breach (2 coins).' },
-  { id: 'vg_l6', level: 6, kind: 'upgrade_skill', replacesSkillId: VG_KINETIC.id, skill: VG_OVERDRIVE, note: 'Kinetic Breaker -> Overdrive Combo (4 coins).' },
-  { id: 'vg_l7', level: 7, kind: 'upgrade_skill', replacesSkillId: VG_IMPACT_BRACE.id, skill: VG_JUGGERNAUT, note: 'Impact Brace -> Juggernaut Stance (+3 ATK).' },
-  { id: 'vg_l8', level: 8, kind: 'upgrade_skill', replacesSkillId: VG_SWEEP.id, skill: VG_EXECUTION, note: 'Rending Sweep -> Executioner Cleave.' },
+  { id: 'vg_l3', level: 3, kind: 'upgrade_skill', replacesSkillId: VG_BATON.id, skill: VG_KINETIC, note: 'Milestone (L3): Breach Baton -> Kinetic Breaker (3 coins).' },
+  { id: 'vg_l5', level: 5, kind: 'upgrade_skill', replacesSkillId: VG_GUARD.id, skill: VG_IMPACT_BRACE, note: 'Milestone (L5): Shock Guard -> Impact Brace (+2 ATK).' },
+  { id: 'vg_l7', level: 7, kind: 'upgrade_skill', replacesSkillId: VG_KINETIC.id, skill: VG_OVERDRIVE, note: 'Milestone (L7): Kinetic Breaker -> Overdrive Combo (4 coins).' },
 ];
 
 export const HERO_VANGUARD: Character = {
@@ -239,7 +233,7 @@ export const HERO_VANGUARD: Character = {
 const SP_PROBE: Skill = skill({
   id: 'sk_sp_probe',
   name: 'Taser Probe',
-  description: '1 coin (50+SP). Heads: 4–6 dmg, +2 SP, +1 Resonance, -4 enemy SP. Tails: 2 dmg.',
+  description: '1 coin (50+SP). Heads: 4–6 dmg, +2 SP, +3 Mana, +1 Resonance, -4 enemy SP. Tails: 2 dmg.',
   attackType: 'ranged',
   particle: { emitterId: PX.zap, mode: 'impact' },
   script: `
@@ -247,6 +241,7 @@ const SP_PROBE: Skill = skill({
       if_heads:
         dmg(1d3 + 3, target)
         heal_sp(2, self)
+        heal_mana(3, self)
         heal_sp(-4, target)
         add_var("local", "Resonance", 1, self)
       if_tails:
@@ -294,13 +289,13 @@ const SP_PULSE: Skill = skill({
   cooldownTurns: 3,
   particle: { emitterId: PX.heal, mode: 'impact' },
   script: `
-    heal(1d3 + 7, target)
-    heal_sp(4, target)
+    heal(1d3 + 7, all_allies)
+    heal_sp(4, all_allies)
     play_sound("sfx_heal")
   `,
 });
 
-const SP_DAMPEN: Skill = skill({
+export const SP_DAMPEN: Skill = skill({
   id: 'sk_sp_dampen',
   name: 'Dampening Field',
   description: '8 Mana, 2-turn CD. 4–6 dmg, -2 enemy ATK for 2 turns, and -8 enemy SP.',
@@ -319,7 +314,7 @@ const SP_DAMPEN: Skill = skill({
 const SP_DISRUPTOR: Skill = skill({
   id: 'sk_sp_disruptor',
   name: 'Arc Disruptor',
-  description: 'Upgraded Taser Probe. 2 coins (50+SP). Heads: 5–7 dmg, +2 SP, -5 enemy SP, +1 Resonance.',
+  description: 'Upgraded Taser Probe. 2 coins (50+SP). Heads: 5–7 dmg, +2 SP, +3 Mana, -5 enemy SP, +1 Resonance.',
   attackType: 'ranged',
   particle: { emitterId: PX.zap, mode: 'impact' },
   script: `
@@ -327,6 +322,7 @@ const SP_DISRUPTOR: Skill = skill({
       if_heads:
         dmg(1d3 + 4, target)
         heal_sp(2, self)
+        heal_mana(3, self)
         heal_sp(-5, target)
         add_var("local", "Resonance", 1, self)
       if_tails:
@@ -338,19 +334,19 @@ const SP_DISRUPTOR: Skill = skill({
 const SP_BARRIER: Skill = skill({
   id: 'sk_sp_barrier',
   name: 'Resonant Barrier',
-  description: 'Upgraded Aegis Ward. 6 Mana. Grant all allies 10–13 Shield, +1 Resonance, and +8 Mana to self.',
+  description: 'Upgraded Aegis Ward. 0 Mana. Grant all allies 10–13 Shield, +1 Resonance, and +8 Mana to self.',
   target: 'all_heroes',
-  manaCost: 6,
+  manaCost: 0,
   particle: { emitterId: PX.heal, mode: 'impact' },
   script: `
-    shield(1d4 + 9, target)
-    add_var("local", "Resonance", 1, target)
+    shield(1d4 + 9, all_allies)
+    add_var("local", "Resonance", 1, all_allies)
     heal_mana(8, self)
     play_sound("sfx_magic")
   `,
 });
 
-const SP_SURGE: Skill = skill({
+export const SP_SURGE: Skill = skill({
   id: 'sk_sp_surge',
   name: 'Trauma Surge',
   description: 'Upgraded Field Triage. 9 Mana, 2-turn CD. Heal ally 28–34 HP, cure all statuses, +10 SP, +2 ATK (2T).',
@@ -367,7 +363,7 @@ const SP_SURGE: Skill = skill({
   `,
 });
 
-const SP_SANCTUARY: Skill = skill({
+export const SP_SANCTUARY: Skill = skill({
   id: 'sk_sp_sanctuary',
   name: 'Sanctuary Beacon',
   description: 'Upgraded Stabilizing Pulse. 14 Mana, 3-turn CD. All allies: +14–18 HP, +10 Shield, +6 SP.',
@@ -376,9 +372,9 @@ const SP_SANCTUARY: Skill = skill({
   cooldownTurns: 3,
   particle: { emitterId: PX.heal, mode: 'impact' },
   script: `
-    heal(1d5 + 13, target)
-    shield(10, target)
-    heal_sp(6, target)
+    heal(1d5 + 13, all_allies)
+    shield(10, all_allies)
+    heal_sp(6, all_allies)
     play_sound("sfx_heal")
   `,
 });
@@ -386,20 +382,21 @@ const SP_SANCTUARY: Skill = skill({
 const SP_BASTION: Skill = skill({
   id: 'sk_sp_bastion',
   name: 'Threshold Bastion',
-  description: 'Final Ward upgrade. 10 Mana, 2-turn CD. All allies: +16–20 Shield, +2 ATK (2T), +2 Resonance.',
+  description: 'Final Ward upgrade. 0 Mana, 2-turn CD. All allies: +16–20 Shield, +2 ATK (2T), +2 Resonance, and +10 Mana to self.',
   target: 'all_heroes',
-  manaCost: 10,
+  manaCost: 0,
   cooldownTurns: 2,
   particle: { emitterId: PX.saveGlow, mode: 'impact' },
   script: `
-    shield(1d5 + 15, target)
-    buff("atk", 2, 2, target)
-    add_var("local", "Resonance", 2, target)
+    shield(1d5 + 15, all_allies)
+    buff("atk", 2, 2, all_allies)
+    add_var("local", "Resonance", 2, all_allies)
+    heal_mana(10, self)
     play_sound("sfx_magic")
   `,
 });
 
-const SP_LOCKDOWN: Skill = skill({
+export const SP_LOCKDOWN: Skill = skill({
   id: 'sk_sp_lockdown',
   name: 'Containment Lockdown',
   description: 'Upgraded Dampening Field. 14 Mana, 3-turn CD. All enemies: 8–10 dmg, -3 ATK (2T), -10 SP.',
@@ -409,21 +406,17 @@ const SP_LOCKDOWN: Skill = skill({
   cooldownTurns: 3,
   particle: { emitterId: PX.zap, mode: 'impact' },
   script: `
-    dmg(1d3 + 7, target)
-    buff("atk", -3, 2, target)
-    heal_sp(-10, target)
+    dmg(1d3 + 7, all_enemies)
+    buff("atk", -3, 2, all_enemies)
+    heal_sp(-10, all_enemies)
     play_sound("sfx_trap")
   `,
 });
 
 const SP_REWARDS: LevelUpReward[] = [
-  { id: 'sp_l2', level: 2, kind: 'learn_skill', skill: SP_DAMPEN, note: 'Learned Dampening Field (ATK/SP debuff).' },
-  { id: 'sp_l3', level: 3, kind: 'upgrade_skill', replacesSkillId: SP_PROBE.id, skill: SP_DISRUPTOR, note: 'Taser Probe -> Arc Disruptor (2 coins).' },
-  { id: 'sp_l4', level: 4, kind: 'upgrade_skill', replacesSkillId: SP_AEGIS.id, skill: SP_BARRIER, note: 'Aegis Ward -> Resonant Barrier (Allies).' },
-  { id: 'sp_l5', level: 5, kind: 'upgrade_skill', replacesSkillId: SP_TRIAGE.id, skill: SP_SURGE, note: 'Field Triage -> Trauma Surge (+2 ATK).' },
-  { id: 'sp_l6', level: 6, kind: 'upgrade_skill', replacesSkillId: SP_PULSE.id, skill: SP_SANCTUARY, note: 'Stabilizing Pulse -> Sanctuary Beacon.' },
-  { id: 'sp_l7', level: 7, kind: 'upgrade_skill', replacesSkillId: SP_BARRIER.id, skill: SP_BASTION, note: 'Resonant Barrier -> Threshold Bastion.' },
-  { id: 'sp_l8', level: 8, kind: 'upgrade_skill', replacesSkillId: SP_DAMPEN.id, skill: SP_LOCKDOWN, note: 'Dampening Field -> Containment Lockdown (AoE).' },
+  { id: 'sp_l3', level: 3, kind: 'upgrade_skill', replacesSkillId: SP_PROBE.id, skill: SP_DISRUPTOR, note: 'Milestone (L3): Taser Probe -> Arc Disruptor (2 coins).' },
+  { id: 'sp_l5', level: 5, kind: 'upgrade_skill', replacesSkillId: SP_AEGIS.id, skill: SP_BARRIER, note: 'Milestone (L5): Aegis Ward -> Resonant Barrier (Allies).' },
+  { id: 'sp_l7', level: 7, kind: 'upgrade_skill', replacesSkillId: SP_BARRIER.id, skill: SP_BASTION, note: 'Milestone (L7): Resonant Barrier -> Threshold Bastion.' },
 ];
 
 export const HERO_SUPPORT: Character = {

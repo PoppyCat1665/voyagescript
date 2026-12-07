@@ -122,7 +122,7 @@ const EN_MINIBOSS = enemy({
   name: 'Hollowbark Stag',
   kind: 'miniboss',
   wing: 4,
-  hp: 122,
+  hp: 130,
   startSp: 10,
   description: 'An ancient timber guardian whose antlers crackle with wildfire sap.',
   loot: [stack(ITEMS.nerveTonic, 1, 100), stack(ITEMS.saltPacket, 1, 100), stack(ITEMS.trP4Antler, 1, 100)],
@@ -137,7 +137,7 @@ const EN_MINIBOSS = enemy({
         flip_coins(2, "${COIN}"):
           if_heads:
             dmg(1d3 + 7, target)
-            var_apply(\"local\", \"Bleed\", { dmg: 3, count: 2 }, \"add\", target)
+            var_apply("local", "Bleed", { dmg: 3, count: 2 }, "add", target)
           if_tails:
             dmg(4, target)
         play_sound("sfx_hit")
@@ -146,7 +146,7 @@ const EN_MINIBOSS = enemy({
     skill({
       id: 'sk_p4_mb_bellow',
       name: 'Timber Bellow',
-      description: 'Deals 12 dmg and drains 9 SP.',
+      description: 'Deals 10 dmg and drains 9 SP.',
       attackType: 'ranged',
       script: `
         dmg(10, target)
@@ -157,23 +157,23 @@ const EN_MINIBOSS = enemy({
     skill({
       id: 'sk_p4_mb_bark',
       name: 'Ironwood Bark',
-      description: 'Gains 14 Shield and +3 ATK for 2 turns.',
+      description: 'Gains 14 Shield and +2 ATK for 2 turns.',
       target: 'self',
       script: `
         shield(14, self)
-        buff("atk", 3, 2, self)
+        buff("atk", 2, 2, self)
         play_sound("sfx_magic")
       `,
     }),
     skill({
       id: 'sk_p4_mb_cinder',
       name: 'Wildfire Sap',
-      description: '14 dmg + Burn (3 dmg, 2 turns).',
+      description: '11 dmg + Burn (3 dmg, 2 turns).',
       attackType: 'ranged',
       particle: { emitterId: PX.torch, mode: 'impact' },
       script: `
         dmg(11, target)
-        var_apply(\"local\", \"Burn\", { dmg: 3, count: 2 }, \"add\", target)
+        var_apply("local", "Burn", { dmg: 3, count: 2 }, "add", target)
         play_sound("sfx_trap")
       `,
     }),
@@ -185,12 +185,12 @@ const EN_BOSS = enemy({
   name: 'The Whispering Sovereign',
   kind: 'boss',
   wing: 4,
-  hp: 175,
+  hp: 150,
   startSp: 15,
   description: 'A colossal heartwood entity weaving thorny roots and smoldering canopy mist.',
   loot: [stack(ITEMS.timberKey, 1, 100), stack(ITEMS.traumaKit, 1, 100), stack(ITEMS.trP4Crown, 1, 100)],
   onCombatEnd: `
-    set_var(\"global\", \"Wing\", 4)
+    set_var("global", "Wing", 4)
     move_npc("npc_p4_ranger", "${HUB_ID}", 19, 21)
     set_npc_dialogue("npc_p4_ranger", "dlg_p4_ranger_hub")
   `,
@@ -205,7 +205,7 @@ const EN_BOSS = enemy({
         flip_coins(2, "${COIN}"):
           if_heads:
             dmg(1d3 + 6, target)
-            var_apply(\"local\", \"Bleed\", { dmg: 3, count: 2 }, \"add\", target)
+            var_apply("local", "Bleed", { dmg: 3, count: 2 }, "add", target)
           if_tails:
             dmg(4, target)
         play_sound("sfx_hit")
@@ -214,34 +214,35 @@ const EN_BOSS = enemy({
     skill({
       id: 'sk_p4_boss_ember',
       name: 'Heartwood Wildfire',
-      description: '16 dmg + Burn (4 dmg, 2 turns).',
+      description: '10 dmg + Burn (4 dmg, 2 turns).',
       attackType: 'ranged',
       particle: { emitterId: PX.torch, mode: 'impact' },
       script: `
         dmg(10, target)
-        var_apply(\"local\", \"Burn\", { dmg: 4, count: 2 }, \"add\", target)
+        var_apply("local", "Burn", { dmg: 4, count: 2 }, "add", target)
         play_sound("sfx_trap")
       `,
     }),
     skill({
       id: 'sk_p4_boss_howl',
       name: 'Canopy Whisper',
-      description: 'Deals 12 dmg and drains 12 SP.',
+      description: 'Deals 10 dmg, drains 12 SP, and inflicts Sorrow (3 SP/T, 3T).',
       attackType: 'ranged',
       script: `
         dmg(10, target)
         heal_sp(-12, target)
+        var_apply("local", "Sorrow", { sp: 3, count: 3 }, "add", target)
         play_sound("sfx_trap")
       `,
     }),
     skill({
       id: 'sk_p4_boss_canopy',
       name: 'Living Canopy',
-      description: 'Gains 18 Shield and +3 ATK for 2 turns.',
+      description: 'Gains 14 Shield and +2 ATK for 2 turns.',
       target: 'self',
       script: `
-        shield(18, self)
-        buff("atk", 3, 2, self)
+        shield(14, self)
+        buff("atk", 2, 2, self)
         play_sound("sfx_magic")
       `,
     }),

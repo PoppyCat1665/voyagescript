@@ -339,11 +339,44 @@ function buildHeroCombatants(
       onCombatEnd: ch.onCombatEnd,
       onCombatEnter: ch.onCombatEnter,
       onAmbush: ch.onAmbush,
+      onEnemyDefeat: ch.onEnemyDefeat,
       controllerId: ch.controllerId ?? 'local',
       encounterId: null,
       localVars: buildInitialLocalVars(scenario.variables),
     };
   });
+}
+
+function rewriteTargetScope(
+  blocks: Skill['blocks'],
+  newScope: 'all_enemies' | 'all_allies'
+): Skill['blocks'] {
+  return blocks.map((b) => {
+    const next: Record<string, unknown> = { ...b };
+    if (next.scope === 'target') next.scope = newScope;
+    if (next.targetScope === 'target') next.targetScope = newScope;
+    if (Array.isArray(next.onHeads)) next.onHeads = rewriteTargetScope(next.onHeads as Skill['blocks'], newScope);
+    if (Array.isArray(next.onTails)) next.onTails = rewriteTargetScope(next.onTails as Skill['blocks'], newScope);
+    if (Array.isArray(next.children)) next.children = rewriteTargetScope(next.children as Skill['blocks'], newScope);
+    if (Array.isArray(next.thenBlocks)) next.thenBlocks = rewriteTargetScope(next.thenBlocks as Skill['blocks'], newScope);
+    if (Array.isArray(next.elseBlocks)) next.elseBlocks = rewriteTargetScope(next.elseBlocks as Skill['blocks'], newScope);
+    if (Array.isArray(next.elifBranches)) {
+      next.elifBranches = (next.elifBranches as Array<{ condition: unknown; blocks: Skill['blocks'] }>).map((br) => ({
+        ...br,
+        blocks: rewriteTargetScope(br.blocks, newScope),
+      }));
+    }
+    return next as Skill['blocks'][number];
+  });
+}
+
+function expandSkillBlocksForTarget(
+  blocks: Skill['blocks'],
+  skillTarget?: Skill['target']
+): Skill['blocks'] {
+  if (skillTarget === 'all_monsters') return rewriteTargetScope(blocks, 'all_enemies');
+  if (skillTarget === 'all_heroes') return rewriteTargetScope(blocks, 'all_allies');
+  return blocks;
 }
 
 function formatVarStateSummary(v: VariableState): string {
@@ -2449,6 +2482,57 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       ht.turnsTaken += 1;
     }
 
+    // 0. Run On Defeat / On Enemy Defeat hooks for any enemy that just dropped to <= 0 HP
+    const newlyDefeatedEnemies = curCombatants.filter((c) => {
+      if (c.kind !== 'enemy' || c.currentHp > 0) return false;
+      const prev = baseEnc.combatants.find((p) => p.instanceId === c.instanceId);
+      return prev ? prev.currentHp > 0 : false;
+    });
+    for (const defeated of newlyDefeatedEnemies) {
+      if (defeated.onDefeat && defeated.onDefeat.length > 0) {
+        const defRes = executeEffectBlocks(
+          defeated.onDefeat,
+          defeated.instanceId,
+          endingActor.instanceId,
+          curCombatants,
+          Math.random,
+          curGlobal
+        );
+        curCombatants = defRes.updatedCombatants;
+        curGlobal = defRes.updatedGlobalVars;
+        hookLogs.push(...defRes.logs);
+        const cc = consumeScriptResultTelemetry(
+          defRes,
+          endingActor.kind === 'character' ? endingActor : undefined,
+          curCombatants
+        );
+        if (cc) triggeredCampaignEnd = cc;
+      }
+      const killBlocks = [
+        ...(endingActor.onEnemyDefeat ?? []),
+        ...(scenario.globalEnemyDefeat ?? []),
+      ];
+      if (killBlocks.length > 0) {
+        const killRes = executeEffectBlocks(
+          killBlocks,
+          endingActor.instanceId,
+          defeated.instanceId,
+          curCombatants,
+          Math.random,
+          curGlobal
+        );
+        curCombatants = killRes.updatedCombatants;
+        curGlobal = killRes.updatedGlobalVars;
+        hookLogs.push(...killRes.logs);
+        const cc = consumeScriptResultTelemetry(
+          killRes,
+          endingActor.kind === 'character' ? endingActor : undefined,
+          curCombatants
+        );
+        if (cc) triggeredCampaignEnd = cc;
+      }
+    }
+
     // 1. Run Turn End hooks for endingActor
     const endBlocks = [
       ...(endingActor.onTurnEnd ?? []),
@@ -3486,7 +3570,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     );
     const actorCtrlId = activeActor.controllerId ?? localControllerId;
     const res = executeEffectBlocks(
-      skill.blocks,
+      expandSkillBlocksForTarget(skill.blocks, skill.target),
       activeActor.instanceId,
       target?.instanceId,
       withSpSpent,
@@ -3560,16 +3644,29 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       setBanner(`Select a Hero target for "${skill.name}"...`);
       return;
     }
-    if (skill.target === 'random_monster' || skill.target === 'random_hero' || skill.target === 'random_all') {
+    if (
+      skill.target === 'all_monsters' ||
+      skill.target === 'all_heroes' ||
+      skill.target === 'self' ||
+      skill.target === 'random_monster' ||
+      skill.target === 'random_hero' ||
+      skill.target === 'random_all'
+    ) {
       setPendingTargetAction(null);
       setPendingConfirmSkill(skill);
       const lbl =
-        skill.target === 'random_monster'
-          ? 'Monster'
+        skill.target === 'all_monsters'
+          ? 'all Monsters'
+          : skill.target === 'all_heroes'
+          ? 'all Heroes'
+          : skill.target === 'self'
+          ? activeActor.name
+          : skill.target === 'random_monster'
+          ? 'a random Monster'
           : skill.target === 'random_hero'
-          ? 'Hero'
-          : 'Any Unit';
-      setBanner(`Confirm "${skill.name}" (picks a random ${lbl})...`);
+          ? 'a random Hero'
+          : 'a random Unit';
+      setBanner(`Confirm "${skill.name}" (targets ${lbl} — click any highlighted target or Confirm)...`);
       return;
     }
     executeHeroSkillOnTarget(skill);
@@ -6879,7 +6976,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             : c
         );
         const res = executeEffectBlocks(
-          skill.blocks,
+          expandSkillBlocksForTarget(skill.blocks, skill.target),
           actor.instanceId,
           targetId,
           withSpSpent,
@@ -8589,7 +8686,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             <div style={{ display: 'flex', flexDirection: 'column', gap: isCompactMobile ? 6 : 28, zIndex: 5 }}>
               {battleHeroes.map((h) => {
                 const isTurn = activeActor?.instanceId === h.instanceId;
-                const isAllyPickable = pendingTargetAction?.targetSide === 'ally' && h.currentHp > 0;
+                const isAllyConfirmTarget =
+                  pendingConfirmSkill !== null &&
+                  (pendingConfirmSkill.target === 'all_heroes' ||
+                    pendingConfirmSkill.target === 'random_hero' ||
+                    pendingConfirmSkill.target === 'random_all' ||
+                    (pendingConfirmSkill.target === 'self' && h.instanceId === activeActor?.instanceId));
+                const isAllyPickable =
+                  (pendingTargetAction?.targetSide === 'ally' || isAllyConfirmTarget) && h.currentHp > 0;
                 const isSelectedTarget = selectedTargetId === h.instanceId;
                 const hpPct = h.maxHp > 0 ? Math.max(0, Math.min(100, (h.currentHp / h.maxHp) * 100)) : 0;
                 const spMax = h.maxSp ?? 100;
@@ -8610,6 +8714,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     data-combatant-token="true"
                     onClick={() => {
                       if (h.currentHp <= 0) return;
+                      if (pendingConfirmSkill && isAllyConfirmTarget) {
+                        executeHeroSkillOnTarget(pendingConfirmSkill);
+                        return;
+                      }
                       if (pendingTargetAction?.targetSide === 'ally') {
                         if (pendingTargetAction.kind === 'skill') {
                           executeHeroSkillOnTarget(pendingTargetAction.skill, h.instanceId);
@@ -8795,6 +8903,13 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               {battleEnemies.map((c) => {
                 const isTarget = selectedTargetId === c.instanceId;
                 const isTurn = activeActor?.instanceId === c.instanceId;
+                const isEnemyConfirmTarget =
+                  pendingConfirmSkill !== null &&
+                  (pendingConfirmSkill.target === 'all_monsters' ||
+                    pendingConfirmSkill.target === 'random_monster' ||
+                    pendingConfirmSkill.target === 'random_all');
+                const isEnemyPickable =
+                  (pendingTargetAction?.targetSide === 'enemy' || isEnemyConfirmTarget) && c.currentHp > 0;
                 const hpPct = c.maxHp > 0 ? Math.max(0, Math.min(100, (c.currentHp / c.maxHp) * 100)) : 0;
                 const spMax = c.maxSp ?? 100;
                 const spCur = c.currentSp ?? spMax;
@@ -8811,6 +8926,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     data-combatant-token="true"
                     onClick={() => {
                       if (c.currentHp <= 0) return;
+                      if (pendingConfirmSkill && isEnemyConfirmTarget) {
+                        executeHeroSkillOnTarget(pendingConfirmSkill);
+                        return;
+                      }
                       if (pendingTargetAction?.targetSide === 'enemy') {
                         if (pendingTargetAction.kind === 'skill') {
                           executeHeroSkillOnTarget(pendingTargetAction.skill, c.instanceId);
@@ -8855,7 +8974,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                         fontSize: isCompactMobile ? '0.64rem' : '0.82rem',
                         flexShrink: 0,
                         boxShadow:
-                          pendingTargetAction?.targetSide === 'enemy' && c.currentHp > 0
+                          isEnemyPickable
                             ? '0 0 0 5px #facc15, 0 0 24px rgba(250, 204, 21, 0.85)'
                             : enemyAiPreview?.targetId === c.instanceId &&
                               (enemyAiPreview.step === 'moving_target' || enemyAiPreview.step === 'clicking_target')
@@ -9170,12 +9289,18 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       }}
                     >
                       <strong style={{ color: 'var(--gold)', fontSize: isCompactMobile ? '0.78rem' : '0.9rem' }}>
-                        Confirm "{pendingConfirmSkill.name}"? (Targets a random{' '}
-                        {pendingConfirmSkill.target === 'random_monster'
-                          ? 'Monster'
+                        Confirm "{pendingConfirmSkill.name}"? (
+                        {pendingConfirmSkill.target === 'all_monsters'
+                          ? 'Targets all Monsters — click any Monster or Confirm'
+                          : pendingConfirmSkill.target === 'all_heroes'
+                          ? 'Targets all Heroes — click any Hero or Confirm'
+                          : pendingConfirmSkill.target === 'self'
+                          ? 'Targets yourself — click your Hero or Confirm'
+                          : pendingConfirmSkill.target === 'random_monster'
+                          ? 'Targets a random Monster — click any Monster or Confirm'
                           : pendingConfirmSkill.target === 'random_hero'
-                          ? 'Hero'
-                          : 'Unit'}
+                          ? 'Targets a random Hero — click any Hero or Confirm'
+                          : 'Targets a random Unit — click any Unit or Confirm'}
                         )
                       </strong>
                       <div style={{ display: 'flex', gap: 8 }}>

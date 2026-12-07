@@ -106,6 +106,8 @@ export interface EnemySpec {
   onTurnEnd?: string;
   /** Script run when the encounter is won (e.g. complete_campaign on the final boss). */
   onCombatEnd?: string;
+  /** Script run when this enemy is defeated (HP drops to 0). */
+  onDefeat?: string;
 }
 
 /** Default reward curve per wing/tier. Tuned together with the hero XP curve in `core.ts`. */
@@ -152,6 +154,7 @@ export function enemy(spec: EnemySpec): Enemy {
     onTurnStart: spec.onTurnStart ? S(spec.onTurnStart, `${spec.id}.onTurnStart`) : undefined,
     onTurnEnd: spec.onTurnEnd ? S(spec.onTurnEnd, `${spec.id}.onTurnEnd`) : undefined,
     onCombatEnd: spec.onCombatEnd ? S(spec.onCombatEnd, `${spec.id}.onCombatEnd`) : undefined,
+    onDefeat: spec.onDefeat ? S(spec.onDefeat, `${spec.id}.onDefeat`) : undefined,
   };
 }
 

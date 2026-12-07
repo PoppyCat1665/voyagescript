@@ -124,7 +124,7 @@ const EN_MINIBOSS = enemy({
   name: 'Valet Phantasm',
   kind: 'miniboss',
   wing: 2,
-  hp: 64,
+  hp: 96,
   startSp: 5,
   description: 'A spectral lot attendant guarding the upper-deck toll barrier.',
   loot: [stack(ITEMS.calmingTea, 1, 100), stack(ITEMS.trP2Fob, 1, 100)],
@@ -147,12 +147,13 @@ const EN_MINIBOSS = enemy({
     skill({
       id: 'sk_p2_mb_flash',
       name: 'Strobe Toll',
-      description: 'Deals 10 dmg and drains 7 SP.',
+      description: 'Deals 8 dmg, drains 7 SP, and inflicts Sorrow (3 SP/T, 3T).',
       attackType: 'ranged',
       particle: { emitterId: PX.zap, mode: 'impact' },
       script: `
         dmg(8, target)
         heal_sp(-7, target)
+        var_apply("local", "Sorrow", { sp: 3, count: 3 }, "add", target)
         play_sound("sfx_trap")
       `,
     }),
@@ -164,7 +165,7 @@ const EN_MINIBOSS = enemy({
       particle: { emitterId: PX.steam, mode: 'impact' },
       script: `
         dmg(9, target)
-        var_apply(\"local\", \"Burn\", { dmg: 2, count: 2 }, \"add\", target)
+        var_apply("local", "Burn", { dmg: 2, count: 2 }, "add", target)
         heal_sp(-4, target)
         play_sound("sfx_trap")
       `,
@@ -189,12 +190,12 @@ const EN_BOSS = enemy({
   name: 'The Phantom Sedan',
   kind: 'boss',
   wing: 2,
-  hp: 88,
+  hp: 108,
   startSp: 10,
   description: 'An idling black coupe with no driver, revving out of the asphalt haze.',
   loot: [stack(ITEMS.lotPass, 1, 100), stack(ITEMS.firstAid, 1, 100), stack(ITEMS.trP2Emblem, 1, 100)],
   onCombatEnd: `
-    set_var(\"global\", \"Wing\", 2)
+    set_var("global", "Wing", 2)
     move_npc("npc_p2_attendant", "${HUB_ID}", 16, 23)
     set_npc_dialogue("npc_p2_attendant", "dlg_p2_attendant_hub")
   `,
@@ -202,28 +203,29 @@ const EN_BOSS = enemy({
     skill({
       id: 'sk_p2_boss_ram',
       name: 'Phantom Bumper',
-      description: '2 coins. Heads: 7–9 dmg. Tails: 4 dmg.',
+      description: '2 coins. Heads: 5–7 dmg. Tails: 3 dmg.',
       attackType: 'melee',
       particle: { emitterId: PX.slash, mode: 'impact' },
       script: `
         flip_coins(2, "${COIN}"):
           if_heads:
-            dmg(1d2 + 3, target)
+            dmg(1d3 + 4, target)
           if_tails:
-            dmg(2, target)
+            dmg(3, target)
         play_sound("sfx_hit")
       `,
     }),
     skill({
       id: 'sk_p2_boss_highbeam',
       name: 'Blinding High-Beams',
-      description: '6 dmg, -6 SP, and -1 ATK for 2 turns.',
+      description: '6 dmg, -6 SP, -1 ATK (2T), and inflicts Sorrow (3 SP/T, 3T).',
       attackType: 'ranged',
       particle: { emitterId: PX.zap, mode: 'impact' },
       script: `
         dmg(6, target)
         heal_sp(-6, target)
         buff("atk", -1, 2, target)
+        var_apply("local", "Sorrow", { sp: 3, count: 3 }, "add", target)
         play_sound("sfx_trap")
       `,
     }),

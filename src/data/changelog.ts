@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.3.2';
+export const APP_VERSION = 'v3.4.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.4.0',
+    date: '2026-12-07',
+    type: 'mini',
+    title: 'AoE Target Confirmation, On Defeat Hooks, Sorrow & TCS Combat Rebalance',
+    highlights: [
+      '**AoE Skill Fix & Click-Any-Valid-Target Confirmation:** Fixed `all_monsters` / `all_heroes` skills to hit all valid targets instead of 1, and highlighted all valid targets on the battlefield for `all_monsters`, `all_heroes`, `self`, and `random_*` skills so clicking any highlighted target (or Confirm) casts the skill.',
+      '**On Defeat / On Enemy Defeat Lifecycle Hooks & `clear_shield`:** Added `Enemy.onDefeat`, `Character.onEnemyDefeat`, `Scenario.globalEnemyDefeat` (plus Studio EffectBuilders and runtime execution in `PlayAdventure.tsx`), and `clear_shield(scope)` so shields clear at the end of each combat.',
+      '**TCS Solo (v1.0.7) & Co-op (v1.0.5) Rebalance:** Made Threshold Medic mana-restoring skills (`Resonant Barrier`, `Threshold Bastion`) cost `0 Mana` (+10 Mana on `Threshold Bastion`, +3 Mana on Heads for `Taser Probe` / `Arc Disruptor`), streamlined hero level-ups to `+HP` with 3 milestone upgrades (L3/L5/L7), buffed Miniboss & Boss HP/Shield pressure, and added the `Sorrow` status (`-3 SP` for 3 turn starts).',
+    ],
+  },
   {
     version: 'v3.3.2',
     date: '2026-12-06',

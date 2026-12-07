@@ -658,6 +658,16 @@ export function executeEffectBlocks(
           }
           break;
         }
+        case 'clear_shield': {
+          const targets = resolveTargets(block.scope, actor, target, allList, rng, savedTargets);
+          for (const t of targets) {
+            if (t.shield > 0) {
+              t.shield = 0;
+              logs.push(`Cleared shield on ${t.name}`);
+            }
+          }
+          break;
+        }
         case 'teach_skill': {
           const targets = resolveTargets(block.scope, actor, target, allList, rng, savedTargets);
           for (const t of targets) {

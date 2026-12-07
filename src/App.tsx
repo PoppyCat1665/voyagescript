@@ -1150,6 +1150,7 @@ export function App() {
               globalCombatEnd={scenario.globalCombatEnd ?? []}
               globalHeroAmbush={scenario.globalHeroAmbush ?? []}
               globalEnemyDanger={scenario.globalEnemyDanger ?? []}
+              globalEnemyDefeat={scenario.globalEnemyDefeat ?? []}
               onChangeVariables={(variables) => setScenario((s) => ({ ...s, variables }))}
               onChangeRules={(rules) => setScenario((s) => ({ ...s, rules }))}
               onChangeGlobalTurnStart={(globalTurnStart) => setScenario((s) => ({ ...s, globalTurnStart }))}
@@ -1158,6 +1159,7 @@ export function App() {
               onChangeGlobalCombatEnd={(globalCombatEnd) => setScenario((s) => ({ ...s, globalCombatEnd }))}
               onChangeGlobalHeroAmbush={(globalHeroAmbush) => setScenario((s) => ({ ...s, globalHeroAmbush }))}
               onChangeGlobalEnemyDanger={(globalEnemyDanger) => setScenario((s) => ({ ...s, globalEnemyDanger }))}
+              onChangeGlobalEnemyDefeat={(globalEnemyDefeat) => setScenario((s) => ({ ...s, globalEnemyDefeat }))}
             />
           )}
 
