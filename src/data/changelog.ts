@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.6.0';
+export const APP_VERSION = 'v3.7.0-dev1';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev1',
+    date: '2026-12-07',
+    type: 'mini',
+    title: 'In-Game Music & SFX Audio Settings with Persistence',
+    highlights: [
+      '**Separate Music & SFX Controls (`audioEngine.ts`):** Split audio playback into independent Music (BGM) and Sound Effects (SFX) volume sliders and mute toggles alongside master mute, applying immediately to both custom uploaded tracks and built-in Web Audio synth loops/SFX.',
+      '**In-Game Audio Settings Modal (`PlayAdventure.tsx`):** Added a Settings (`⚙`) button next to the HUD Mute button in Play Mode with Music/SFX sliders, per-channel mute toggles, an SFX Test button, and Reset to Defaults.',
+      '**Automatic Browser Persistence:** Saved all audio preferences to `localStorage` (`voyagescript_audio_settings_v1`) so volume and mute choices persist across sessions.',
+    ],
+  },
   {
     version: 'v3.6.0',
     date: '2026-12-07',

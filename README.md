@@ -74,6 +74,10 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev1 (2026-12-07)
+- **In-Game Music & SFX Audio Settings (`PlayAdventure.tsx`, `audioEngine.ts`)**: Added an in-game Audio Settings modal (accessible via the `⚙` button next to the HUD Mute button) with independent **Music (BGM)** and **Sound Effects (SFX)** volume sliders, per-channel mute toggles, master mute, an SFX **Test** button, and **Reset**.
+- **Saved Audio Preferences**: Persisted music/SFX volume and mute settings automatically in `localStorage` (`voyagescript_audio_settings_v1`).
+
 ### v3.6.0 (2026-12-07)
 - **Standardized Hero & Monster Schema & Migration**: Renamed `Character` → `Hero`, `Enemy` → `Monster`, `characters`/`enemies` → `heroes`/`monsters`, `onEnemyDefeat`/`globalEnemyDefeat` → `onMonsterDefeat`/`globalMonsterDefeat`, and canonicalized script scopes (`all_monsters`, `all_heroes`, `ran_monster`, `ran_hero`), with automatic backward-compatible migration in `src/engine/scenarioMigration.ts` for legacy `.vss`/`.vsp`/IndexedDB files.
 - **UI & Docs Sync**: Standardized Studio, EffectBuilder, Play Mode, and `src/data/apiDocs.ts` to Hero & Monster terminology.
