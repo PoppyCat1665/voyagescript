@@ -64,6 +64,11 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.0.1 (2026-12-06)
+- **Shared Built-in Pixel Textures (`src/data/builtinTextures.ts`)**: Promoted all 30 16×16 pixel-art textures to the global Built-in Texture Library so every scenario can use them in `MapEditor`, and removed duplicate embedded PNGs from TCS `mediaPool` to reduce scenario size.
+- **Unique & Progressively Longer TCS Portals 2–5**: Redesigned Portals 2–5 (`56×32` Lot B-4, `64×36` Starlight Galleria, `72×40` Whispering Timber, `80×44` Ashen Hollow) with distinct floorplans while keeping Basement (`44×30`) unchanged (TCS Solo `1.0.5`, Co-op `1.0.3`).
+- **Clickable Scenario Changelogs & Tabbed Docs**: Tapping any scenario's `vX.Y.Z` badge in the Lobby opens its Scenario Changelog modal, and `ScriptingDocsModal` separates **Game Guide** and **Scripting API** into top header tabs.
+
 ### v3.0.0 (2026-12-06)
 - **Full P2P Co-op Split-World Multiplayer**: Host-authoritative WebRTC rooms, invite links (`role=host` stripped), saved player names & in-lobby renaming, multi-map split-world enemy/hero tracking with 60fps interpolation, synced sword swings, combat animations, coin tosses, mid-combat joining with waiting battle screen & Ambush coin flip, Boss/Miniboss Ready Check (with **Start Fight Immediately**), and individual per-player Escape.
 - **Mobile Floating Joystick & iPad Combat Layout**: Bottom-left Floating Joystick with one-time visible zone + ghost hint fade-out, `pointerId` multi-touch isolation, `>=95%` boundary ring glow, strict `zIndex 17` UI-on-top layering, compact touch skill buttons, and multi-column enemy wrapping.

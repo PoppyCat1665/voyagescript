@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.0.0';
+export const APP_VERSION = 'v3.0.1';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.0.1',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Shared Built-in Pixel Textures, Unique TCS Portals 2–5, Scenario Changelogs & Tabbed Docs',
+    highlights: [
+      '**Shared Built-in Pixel Textures (`src/data/builtinTextures.ts`):** Promoted all 30 16×16 pixel-art textures to the global Built-in Texture Library so every scenario can pick them in Map Editor, and stripped duplicate PNGs from TCS `mediaPool` to shrink scenario size.',
+      '**Unique & Progressively Longer TCS Portals 2–5:** Redesigned Portals 2–5 (`56×32` Lot B-4, `64×36` Starlight Galleria, `72×40` Whispering Timber, `80×44` Ashen Hollow) with distinct floorplans while keeping Basement (`44×30`) unchanged (TCS Solo `1.0.5`, Co-op `1.0.3`).',
+      '**Clickable Scenario Changelogs & Tabbed Docs:** Tapping any scenario’s `vX.Y.Z` badge in the Lobby opens its Scenario Changelog modal; Docs modal now separates **Game Guide** and **Scripting API** into top header tabs.',
+    ],
+  },
   {
     version: 'v3.0.0',
     date: '2026-12-06',
