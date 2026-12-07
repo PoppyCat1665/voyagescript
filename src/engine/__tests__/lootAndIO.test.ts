@@ -20,8 +20,8 @@ describe('loot & scenarioIO', () => {
 
     expect(reimported.meta.name).toBe(STARTER_SCENARIO.meta.name);
     expect(reimported.worldMarkdown).toBe(STARTER_SCENARIO.worldMarkdown);
-    expect(reimported.characters).toHaveLength(STARTER_SCENARIO.characters.length);
-    expect(reimported.enemies).toHaveLength(STARTER_SCENARIO.enemies.length);
+    expect(reimported.heroes).toHaveLength(STARTER_SCENARIO.heroes.length);
+    expect(reimported.monsters).toHaveLength(STARTER_SCENARIO.monsters.length);
     expect(reimported.chests).toHaveLength(STARTER_SCENARIO.chests.length);
     expect(reimported.maps).toHaveLength(STARTER_SCENARIO.maps!.length);
     expect(reimported.variables).toHaveLength(STARTER_SCENARIO.variables!.length);
@@ -31,7 +31,7 @@ describe('loot & scenarioIO', () => {
     const file = new File([JSON.stringify(STARTER_SCENARIO)], 'legacy.json', { type: 'application/json' });
     const loaded = await importScenarioFile(file);
     expect(loaded.meta.id).toBe(STARTER_SCENARIO.meta.id);
-    expect(loaded.characters).toHaveLength(STARTER_SCENARIO.characters.length);
+    expect(loaded.heroes).toHaveLength(STARTER_SCENARIO.heroes.length);
   });
 
   it('validates and imports .vsp save files', async () => {

@@ -8,7 +8,7 @@ function makeActor(sp = 0): CombatantState {
   return {
     instanceId: 'h1',
     sourceId: 'ch_1',
-    kind: 'character',
+    kind: 'hero',
     name: 'Trainee',
     level: 1,
     currentHp: 70,

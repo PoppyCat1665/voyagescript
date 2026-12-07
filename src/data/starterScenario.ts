@@ -52,7 +52,7 @@ Eldervale is a misty frontier valley bordered by the **Ashen Spine Mountains**. 
 - **Skills** auto-execute within their **predetermined outcome range** (no hit/miss roll required).
 - **Luck Actions** (perception, stealth, lockpicking, persuasion, fate flips) use the **Dice Roller** or **Coin Toss**.
 `,
-  characters: [
+  heroes: [
     {
       id: 'char_kael',
       name: 'Kaelen Thorne',
@@ -126,7 +126,7 @@ Eldervale is a misty frontier valley bordered by the **Ashen Spine Mountains**. 
       ],
     },
   ],
-  enemies: [
+  monsters: [
     {
       id: 'en_raider',
       name: 'Ashblade Goblin Raider',

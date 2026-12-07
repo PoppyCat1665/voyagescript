@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, LogOut, RotateCw, Wifi } from 'lucide-react';
-import type { AwardedItem, CampaignResultsPayload, Character, Scenario, SessionLogEntry, VoyageScriptSave } from '../types/scenario';
+import type { AwardedItem, CampaignResultsPayload, Hero, Scenario, SessionLogEntry, VoyageScriptSave } from '../types/scenario';
 import type {
   LobbyState,
   LootToastPayload,
@@ -91,7 +91,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
   const [activeScenario, setActiveScenario] = useState<Scenario | null>(() =>
     multiplayerRole === 'host' ? scenario : null
   );
-  const [claimedHeroes, setClaimedHeroes] = useState<Array<Character & { controllerId: string }>>([]);
+  const [claimedHeroes, setClaimedHeroes] = useState<Array<Hero & { controllerId: string }>>([]);
   const [lobbyError, setLobbyError] = useState<string | null>(null);
   const [lobbySave, setLobbySave] = useState<VoyageScriptSave | null>(() => initialSave ?? null);
 
@@ -263,7 +263,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
         ) {
           const curLobby = lobbyStateRef.current;
           if (!curLobby) return;
-          const res = applyLobbyIntent(curLobby, intent, peerId, scenario.characters);
+          const res = applyLobbyIntent(curLobby, intent, peerId, scenario.heroes);
           if (!res.accepted) {
             void session.sendBroadcast(
               {
@@ -424,7 +424,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
         curLobby,
         { type: 'ClaimHeroIntent', controllerId: localControllerId, characterId },
         curLobby.hostPeerId,
-        scenario.characters
+        scenario.heroes
       );
       if (!res.accepted) {
         setLobbyError(res.reason ?? 'Unable to claim hero');
@@ -444,7 +444,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
 
   const handleStartMatch = (
     finalizedLobby: LobbyState,
-    heroes: Array<Character & { controllerId: string }>
+    heroes: Array<Hero & { controllerId: string }>
   ) => {
     if (multiplayerRole !== 'host') return;
     lobbyStateRef.current = finalizedLobby;

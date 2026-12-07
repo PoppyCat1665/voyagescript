@@ -7,7 +7,7 @@ import type {
   CombatEncounter,
   EffectBlock,
   EncounterAdvantageState,
-  Enemy,
+  Monster,
   FacingDir,
   HeroWorldState,
   MapPlacement,
@@ -146,7 +146,7 @@ export function isInSightCone(
 
 function spawnEnemyCombatantsFromInstance(
   enemyIds: string[],
-  enemyCatalog: Enemy[],
+  enemyCatalog: Monster[],
   encounterId: string,
   placementId: string,
   rng: () => number,
@@ -187,7 +187,7 @@ function spawnEnemyCombatantsFromInstance(
     spawned.push({
       instanceId: `enemy_${placementId}_${tmpl.id}_${idx}`,
       sourceId: tmpl.id,
-      kind: 'enemy',
+      kind: 'monster',
       name: tmpl.name,
       level: tmpl.level ?? 1,
       maxHp: tmpl.maxHp,
@@ -228,20 +228,20 @@ function compareByTurnMode(
 
 function sortInitialCombatants(
   heroes: CombatantState[],
-  enemies: CombatantState[],
+  monsters: CombatantState[],
   advantageState: EncounterAdvantageState,
   turnOrderMode: ScenarioRules['turnOrderMode']
 ): CombatantState[] {
-  const combined = [...heroes, ...enemies];
+  const combined = [...heroes, ...monsters];
   if (advantageState === 'advantage') {
     return combined.sort((a, b) => {
-      if (a.kind !== b.kind) return a.kind === 'character' ? -1 : 1;
+      if (a.kind !== b.kind) return a.kind === 'hero' ? -1 : 1;
       return compareByTurnMode(a, b, turnOrderMode);
     });
   }
   if (advantageState === 'disadvantage') {
     return combined.sort((a, b) => {
-      if (a.kind !== b.kind) return a.kind === 'enemy' ? -1 : 1;
+      if (a.kind !== b.kind) return a.kind === 'monster' ? -1 : 1;
       return compareByTurnMode(a, b, turnOrderMode);
     });
   }
@@ -260,7 +260,7 @@ export interface CreateEncounterFromProximityInput {
   heroWorlds: Record<string, HeroWorldState>;
   heroes: CombatantState[];
   liveEnemies: AiLiveEnemyInstance[];
-  enemyCatalog: Enemy[];
+  enemyCatalog: Monster[];
   placement?: MapPlacement;
   rules?: Partial<ScenarioRules>;
   triggerHeroId?: string;
@@ -390,7 +390,7 @@ export function createEncounterFromProximity(
     if (!currentUnit || currentUnit.currentHp <= 0) continue;
 
     const hooks: EffectBlock[] =
-      currentUnit.kind === 'character'
+      currentUnit.kind === 'hero'
         ? [
             ...(currentUnit.onCombatEnter ?? []),
             ...(currentUnit.onCombatStart ?? []),
@@ -424,8 +424,8 @@ export function createEncounterFromProximity(
     input.globalHeroAmbush &&
     input.globalHeroAmbush.length > 0
   ) {
-    const leadHero = allCombatants.find((c) => c.kind === 'character' && c.currentHp > 0);
-    const leadEnemy = allCombatants.find((c) => c.kind === 'enemy' && c.currentHp > 0);
+    const leadHero = allCombatants.find((c) => c.kind === 'hero' && c.currentHp > 0);
+    const leadEnemy = allCombatants.find((c) => c.kind === 'monster' && c.currentHp > 0);
     if (leadHero) {
       const res = executeEffectBlocks(
         input.globalHeroAmbush,
@@ -447,8 +447,8 @@ export function createEncounterFromProximity(
     input.globalEnemyDanger &&
     input.globalEnemyDanger.length > 0
   ) {
-    const leadEnemy = allCombatants.find((c) => c.kind === 'enemy' && c.currentHp > 0);
-    const leadHero = allCombatants.find((c) => c.kind === 'character' && c.currentHp > 0);
+    const leadEnemy = allCombatants.find((c) => c.kind === 'monster' && c.currentHp > 0);
+    const leadHero = allCombatants.find((c) => c.kind === 'hero' && c.currentHp > 0);
     if (leadEnemy) {
       const res = executeEffectBlocks(
         input.globalEnemyDanger,
@@ -469,7 +469,7 @@ export function createEncounterFromProximity(
 
   const combatantHeroMap = new Map<string, CombatantState>();
   for (const c of allCombatants) {
-    if (c.kind === 'character') {
+    if (c.kind === 'hero') {
       combatantHeroMap.set(c.instanceId, c);
     }
   }
@@ -699,12 +699,12 @@ export function tickFreeRoamEnemies(
 
     if (matchedEncounter) {
       const alreadyQueued = matchedEncounter.pendingJoiners.some(
-        (j) => j.kind === 'enemy' && j.placementId === updatedFoe.id
+        (j) => j.kind === 'monster' && j.placementId === updatedFoe.id
       );
       if (!alreadyQueued) {
         const pending: PendingJoiner = {
           id: `join_enemy_${updatedFoe.id}_${matchedEncounter.actionSeq}`,
-          kind: 'enemy',
+          kind: 'monster',
           placementId: updatedFoe.id,
           enemyIds: [...updatedFoe.enemyIds],
           enqueuedAtAction: matchedEncounter.actionSeq,
@@ -746,10 +746,10 @@ export function enqueueHeroTileJoiner(
   }
 
   const alreadyQueued = encounter.pendingJoiners.some(
-    (j) => j.kind === 'character' && j.heroId === heroWorld.heroId
+    (j) => j.kind === 'hero' && j.heroId === heroWorld.heroId
   );
   const alreadyInCombat = encounter.combatants.some(
-    (c) => c.kind === 'character' && c.instanceId === heroWorld.heroId
+    (c) => c.kind === 'hero' && c.instanceId === heroWorld.heroId
   );
   if (alreadyQueued || alreadyInCombat) {
     return { enqueued: false, encounter };
@@ -757,7 +757,7 @@ export function enqueueHeroTileJoiner(
 
   const joiner: PendingJoiner = {
     id: `join_hero_${heroWorld.heroId}_${encounter.actionSeq}`,
-    kind: 'character',
+    kind: 'hero',
     heroId: heroWorld.heroId,
     enqueuedAtAction: encounter.actionSeq,
   };
@@ -836,7 +836,7 @@ export interface DrainPendingJoinersInput {
   encounter: CombatEncounter;
   heroWorlds: Record<string, HeroWorldState>;
   heroes: CombatantState[];
-  enemyCatalog: Enemy[];
+  enemyCatalog: Monster[];
   globalVars?: Record<string, VariableState>;
   inventory?: AwardedItem[];
   rng?: () => number;
@@ -884,10 +884,10 @@ export function drainPendingJoinersPostAction(
   const pulledPlacementIdSet = new Set<string>(input.encounter.pulledPlacementIds ?? []);
 
   for (const joiner of input.encounter.pendingJoiners) {
-    if (joiner.kind === 'character' && joiner.heroId) {
+    if (joiner.kind === 'hero' && joiner.heroId) {
       const heroTemplate = input.heroes.find((h) => h.instanceId === joiner.heroId);
       if (!heroTemplate) continue;
-      if (combatants.some((c) => c.kind === 'character' && c.instanceId === joiner.heroId)) {
+      if (combatants.some((c) => c.kind === 'hero' && c.instanceId === joiner.heroId)) {
         continue;
       }
 
@@ -923,7 +923,7 @@ export function drainPendingJoinersPostAction(
           joiningHero.maxSp ?? 0
         );
         const coinResult = tossCoin(rng, headsChancePct);
-        const livingEnemies = combatants.filter((c) => c.kind === 'enemy' && c.currentHp > 0);
+        const livingEnemies = combatants.filter((c) => c.kind === 'monster' && c.currentHp > 0);
 
         if (coinResult === 'Heads' && livingEnemies.length > 0) {
           const targetIdx = Math.min(
@@ -997,7 +997,7 @@ export function drainPendingJoinersPostAction(
           logs.push(...res.logs);
         }
       }
-    } else if (joiner.kind === 'enemy') {
+    } else if (joiner.kind === 'monster') {
       const enemyIds = joiner.enemyIds ?? [];
       const placementId = joiner.placementId ?? joiner.id;
       if (joiner.placementId) {
@@ -1037,7 +1037,7 @@ export function drainPendingJoinersPostAction(
 
   const combatantHeroMap = new Map<string, CombatantState>();
   for (const c of combatants) {
-    if (c.kind === 'character') {
+    if (c.kind === 'hero') {
       combatantHeroMap.set(c.instanceId, c);
     }
   }
@@ -1100,7 +1100,7 @@ export function reconnectHeroToHost(
   const alreadyInTargetEncounter =
     targetEncounter !== undefined &&
     targetEncounter.combatants.some(
-      (c) => c.kind === 'character' && c.instanceId === input.heroId
+      (c) => c.kind === 'hero' && c.instanceId === input.heroId
     );
 
   const nextHw: HeroWorldState = {
@@ -1136,10 +1136,10 @@ export function reconnectHeroToHost(
     if (encId === targetEncounterId) continue;
 
     const hasGhostCombatant = enc.combatants.some(
-      (c) => c.kind === 'character' && c.instanceId === input.heroId
+      (c) => c.kind === 'hero' && c.instanceId === input.heroId
     );
     const hasGhostJoiner = enc.pendingJoiners.some(
-      (j) => j.kind === 'character' && j.heroId === input.heroId
+      (j) => j.kind === 'hero' && j.heroId === input.heroId
     );
 
     if (!hasGhostCombatant && !hasGhostJoiner) continue;
@@ -1148,7 +1148,7 @@ export function reconnectHeroToHost(
     const nextCombatants: CombatantState[] = [];
     for (let i = 0; i < enc.combatants.length; i++) {
       const c = enc.combatants[i];
-      if (c.kind === 'character' && c.instanceId === input.heroId) {
+      if (c.kind === 'hero' && c.instanceId === input.heroId) {
         if (i < nextTurnIndex) {
           nextTurnIndex -= 1;
         }
@@ -1163,7 +1163,7 @@ export function reconnectHeroToHost(
     }
 
     const nextPendingJoiners = enc.pendingJoiners.filter(
-      (j) => !(j.kind === 'character' && j.heroId === input.heroId)
+      (j) => !(j.kind === 'hero' && j.heroId === input.heroId)
     );
 
     nextEncounters[encId] = {
@@ -1179,7 +1179,7 @@ export function reconnectHeroToHost(
     nextEncounters[targetEncounter.encounterId] = {
       ...targetEncounter,
       combatants: targetEncounter.combatants.map((c) =>
-        c.kind === 'character' && c.instanceId === input.heroId
+        c.kind === 'hero' && c.instanceId === input.heroId
           ? { ...c, controllerId: input.controllerId }
           : c
       ),
@@ -1187,12 +1187,12 @@ export function reconnectHeroToHost(
     encountersChanged = true;
   } else if (targetEncounter && !alreadyInTargetEncounter) {
     const alreadyQueued = targetEncounter.pendingJoiners.some(
-      (j) => j.kind === 'character' && j.heroId === input.heroId
+      (j) => j.kind === 'hero' && j.heroId === input.heroId
     );
     if (!alreadyQueued) {
       const joiner: PendingJoiner = {
         id: `join_hero_${input.heroId}_${targetEncounter.actionSeq}`,
-        kind: 'character',
+        kind: 'hero',
         heroId: input.heroId,
         enqueuedAtAction: targetEncounter.actionSeq,
       };

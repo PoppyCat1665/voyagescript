@@ -88,17 +88,17 @@ function resolveTargets(
     case 'target':
       return primaryTarget ? [primaryTarget] : [actor];
     case 'all_monsters':
-      return allCombatants.filter((c) => c.kind === 'enemy' && c.currentHp > 0);
+      return allCombatants.filter((c) => c.kind === 'monster' && c.currentHp > 0);
     case 'all_heroes':
-      return allCombatants.filter((c) => c.kind === 'character' && c.currentHp > 0);
+      return allCombatants.filter((c) => c.kind === 'hero' && c.currentHp > 0);
     case 'ran_monster':
       return pickRandom(
-        allCombatants.filter((c) => c.kind === 'enemy' && c.currentHp > 0),
+        allCombatants.filter((c) => c.kind === 'monster' && c.currentHp > 0),
         rng
       );
     case 'ran_hero':
       return pickRandom(
-        allCombatants.filter((c) => c.kind === 'character' && c.currentHp > 0),
+        allCombatants.filter((c) => c.kind === 'hero' && c.currentHp > 0),
         rng
       );
     case 'ran_all':
@@ -186,13 +186,13 @@ export function evaluateCondition(
   switch (cond.kind) {
     case 'is_hero': {
       const subject = resolveSubjectUnit(cond.subject, actor, primaryTarget, savedTargets, allCombatants);
-      const pass = subject ? subject.kind === 'character' : false;
+      const pass = subject ? subject.kind === 'hero' : false;
       logs.push(`Condition IsHero(${cond.subject}${subject ? `=${subject.name}` : ''}) -> ${pass ? 'TRUE' : 'FALSE'}`);
       return pass;
     }
     case 'is_monster': {
       const subject = resolveSubjectUnit(cond.subject, actor, primaryTarget, savedTargets, allCombatants);
-      const pass = subject ? subject.kind === 'enemy' : false;
+      const pass = subject ? subject.kind === 'monster' : false;
       logs.push(`Condition IsMonster(${cond.subject}${subject ? `=${subject.name}` : ''}) -> ${pass ? 'TRUE' : 'FALSE'}`);
       return pass;
     }
@@ -312,11 +312,11 @@ export function executeEffectBlocks(
     t.currentHp = Math.max(0, t.currentHp - remaining);
 
     const curActor = getActor();
-    if (curActor?.kind === 'character' && t.kind === 'enemy' && safeDmg > 0) {
+    if (curActor?.kind === 'hero' && t.kind === 'monster' && safeDmg > 0) {
       const entry = (combatMetrics.byActor[curActor.instanceId] ??= { damageDealt: 0 });
       entry.damageDealt += safeDmg;
     }
-    if (t.kind === 'character' && (remaining > 0 || absorbed > 0)) {
+    if (t.kind === 'hero' && (remaining > 0 || absorbed > 0)) {
       const tEntry = (combatMetrics.byTarget[t.instanceId] ??= { damageTaken: 0, damageMitigated: 0 });
       tEntry.damageTaken += remaining;
       tEntry.damageMitigated += absorbed;
@@ -671,7 +671,7 @@ export function executeEffectBlocks(
         case 'teach_skill': {
           const targets = resolveTargets(block.scope, actor, target, allList, rng, savedTargets);
           for (const t of targets) {
-            if (t.kind !== 'character') continue;
+            if (t.kind !== 'hero') continue;
             if (block.allowedHeroIds && block.allowedHeroIds.length > 0 && !block.allowedHeroIds.includes(t.sourceId)) {
               logs.push(`${t.name} cannot learn "${block.skill.name}" (incompatible hero).`);
               continue;
@@ -699,20 +699,20 @@ export function executeEffectBlocks(
               fallen = allUnits.filter((c) => c.currentHp <= 0 && c.instanceId === target?.instanceId);
               break;
             case 'all_heroes':
-              fallen = allUnits.filter((c) => c.currentHp <= 0 && c.kind === 'character');
+              fallen = allUnits.filter((c) => c.currentHp <= 0 && c.kind === 'hero');
               break;
             case 'all_monsters':
-              fallen = allUnits.filter((c) => c.currentHp <= 0 && c.kind === 'enemy');
+              fallen = allUnits.filter((c) => c.currentHp <= 0 && c.kind === 'monster');
               break;
             case 'ran_hero':
               fallen = pickRandom(
-                allUnits.filter((c) => c.currentHp <= 0 && c.kind === 'character'),
+                allUnits.filter((c) => c.currentHp <= 0 && c.kind === 'hero'),
                 rng
               );
               break;
             case 'ran_monster':
               fallen = pickRandom(
-                allUnits.filter((c) => c.currentHp <= 0 && c.kind === 'enemy'),
+                allUnits.filter((c) => c.currentHp <= 0 && c.kind === 'monster'),
                 rng
               );
               break;

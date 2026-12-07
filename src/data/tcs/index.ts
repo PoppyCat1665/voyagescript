@@ -88,16 +88,24 @@ export function buildTcsScenario(base?: Partial<Scenario>): Scenario {
       id: base?.meta?.id || 'scn_tcs_field_trainee',
       name: 'Threshold Containment Services: Field Trainee',
       author: base?.meta?.author || 'TCS Operations',
-      version: '1.0.8',
+      version: '1.0.9',
       summary:
         'A 1–1.5 hour solo pocket-dimension dungeon campaign. Clear 5 progressive breaches from Sub-Level Zero to Ashen Hollow.',
       changelog: [
         {
+          version: '1.0.9',
+          date: '2026-12-07',
+          title: 'Hero & Monster Schema Standardization',
+          changes: [
+            'Updated scenario data to the standardized `heroes`, `monsters`, and `globalMonsterDefeat` (`all_monsters`) schema.',
+          ],
+        },
+        {
           version: '1.0.8',
           date: '2026-12-07',
-          title: 'Global Enemy Defeat Sorrow',
+          title: 'Global Monster Defeat Sorrow',
           changes: [
-            'Wired `globalEnemyDefeat` so whenever an enemy is defeated in combat, surviving foes are afflicted with Sorrow (-3 SP at turn start for 3 turns).',
+            'Wired `globalMonsterDefeat` so whenever an enemy is defeated in combat, surviving foes are afflicted with Sorrow (-3 SP at turn start for 3 turns).',
           ],
         },
         {
@@ -114,7 +122,7 @@ export function buildTcsScenario(base?: Partial<Scenario>): Scenario {
         {
           version: '1.0.6',
           date: '2026-12-06',
-          title: 'Unique Enemy Treasures & Quartermaster Buy/Sell Shop',
+          title: 'Unique Monster Treasures & Quartermaster Buy/Sell Shop',
           changes: [
             'Added 20 unique, portal-tiered treasure drops across all Portal 1–5 enemies, Minibosses, and Bosses (selling from 9g up to 140g).',
             'Enabled Buy & Sell mode on the TCS Quartermaster Depot so trainees can sell containment treasures for higher payouts.',
@@ -156,8 +164,8 @@ export function buildTcsScenario(base?: Partial<Scenario>): Scenario {
       ],
     },
     worldMarkdown: WORLD_MARKDOWN,
-    characters: [HERO_TRAINEE],
-    enemies: portals.flatMap((p) => p.enemies),
+    heroes: [HERO_TRAINEE],
+    monsters: portals.flatMap((p) => p.enemies),
     chests: [...HUB_CHESTS, ...portals.flatMap((p) => p.chests)],
     maps,
     customTerrains,
@@ -173,7 +181,7 @@ export function buildTcsScenario(base?: Partial<Scenario>): Scenario {
     globalCombatEnd: hooks.globalCombatEnd,
     globalHeroAmbush: hooks.globalHeroAmbush,
     globalEnemyDanger: hooks.globalEnemyDanger,
-    globalEnemyDefeat: hooks.globalEnemyDefeat,
+    globalMonsterDefeat: hooks.globalMonsterDefeat,
   };
 }
 
@@ -199,16 +207,24 @@ export function buildTcsCoopScenario(base?: Partial<Scenario>): Scenario {
       id: 'scn_tcs_coop_squad',
       name: 'Threshold Containment Services: Co-op Squad',
       author: solo.meta.author,
-      version: '1.0.6',
+      version: '1.0.7',
       summary:
         '2-Player Co-op edition of TCS! Team up as Breach Vanguard (Attacker) & Threshold Medic (Support) across all 5 pocket-dimension breaches.',
       changelog: [
         {
+          version: '1.0.7',
+          date: '2026-12-07',
+          title: 'Hero & Monster Schema Standardization',
+          changes: [
+            'Updated scenario data to the standardized `heroes`, `monsters`, and `globalMonsterDefeat` (`all_monsters`) schema.',
+          ],
+        },
+        {
           version: '1.0.6',
           date: '2026-12-07',
-          title: 'Global Enemy Defeat Sorrow',
+          title: 'Global Monster Defeat Sorrow',
           changes: [
-            'Wired `globalEnemyDefeat` so whenever an enemy is defeated in combat, surviving foes are afflicted with Sorrow (-3 SP at turn start for 3 turns).',
+            'Wired `globalMonsterDefeat` so whenever an enemy is defeated in combat, surviving foes are afflicted with Sorrow (-3 SP at turn start for 3 turns).',
           ],
         },
         {
@@ -224,7 +240,7 @@ export function buildTcsCoopScenario(base?: Partial<Scenario>): Scenario {
         {
           version: '1.0.4',
           date: '2026-12-06',
-          title: 'Unique Enemy Treasures & Quartermaster Buy/Sell Shop',
+          title: 'Unique Monster Treasures & Quartermaster Buy/Sell Shop',
           changes: [
             'All Portal 1–5 enemies, Minibosses, and Bosses now drop unique tiered treasures (9g–140g) that can be sold at the TCS Quartermaster Depot.',
           ],
@@ -256,7 +272,7 @@ export function buildTcsCoopScenario(base?: Partial<Scenario>): Scenario {
         },
       ],
     },
-    characters: [HERO_VANGUARD, HERO_SUPPORT],
+    heroes: [HERO_VANGUARD, HERO_SUPPORT],
     maps,
   };
 }

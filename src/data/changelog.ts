@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.5.3';
+export const APP_VERSION = 'v3.6.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.6.0',
+    date: '2026-12-07',
+    type: 'mini',
+    title: 'Standardized Hero & Monster Schema, Scopes, UI & Migration',
+    highlights: [
+      '**Full Hero & Monster Standardization:** Standardized TypeScript types (`Hero`, `Monster`), scenario schema (`heroes`, `monsters`, `onMonsterDefeat`, `globalMonsterDefeat`), combatant kinds (`hero` | `monster`), and canonical script scopes (`all_monsters`, `all_heroes`, `ran_monster`, `ran_hero`).',
+      '**Backward-Compatible Migration (`scenarioMigration.ts`):** Legacy `.vss` scenarios, `.json` files, `.vsp` saves, and IndexedDB autosaves (`characters`, `enemies`, `onEnemyDefeat`, `globalEnemyDefeat`, `all_enemies`, `all_allies`, `character`, `enemy`) automatically migrate on load.',
+      '**UI & Docs Sync:** Updated Studio, EffectBuilder dropdowns, Play Mode, and in-app Docs (`apiDocs.ts`) to consistently use Hero and Monster terminology.',
+    ],
+  },
   {
     version: 'v3.5.3',
     date: '2026-12-07',
@@ -23,11 +34,11 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: 'v3.5.2',
     date: '2026-12-07',
     type: 'fix',
-    title: 'Post-Combat Joystick Lock, Intro Hint & Enemy-Defeat Sorrow Fixes',
+    title: 'Post-Combat Joystick Lock, Intro Hint & Monster-Defeat Sorrow Fixes',
     highlights: [
       '**Post-Combat Joystick Fix:** Cleared `inspectedCombatantId` and `inspectedSkill` when exiting combat so inspecting an enemy or skill during battle no longer leaves `FloatingJoystick` disabled after combat.',
       '**Joystick Intro Persistence:** Persisted first-use joystick state in `sessionStorage` so the `"Touch & drag to move"` intro hint does not reappear every time combat ends.',
-      '**TCS `globalEnemyDefeat` Sorrow (Solo v1.0.8 / Co-op v1.0.6):** Wired `globalEnemyDefeat` so when an enemy falls in combat, surviving foes receive `Sorrow` (`-3 SP` at turn start for 3 turns).',
+      '**TCS `globalMonsterDefeat` Sorrow (Solo v1.0.8 / Co-op v1.0.6):** Wired `globalMonsterDefeat` so when an enemy falls in combat, surviving foes receive `Sorrow` (`-3 SP` at turn start for 3 turns).',
     ],
   },
   {
@@ -58,7 +69,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     title: 'AoE Target Confirmation, On Defeat Hooks, Sorrow & TCS Combat Rebalance',
     highlights: [
       '**AoE Skill Fix & Click-Any-Valid-Target Confirmation:** Fixed `all_monsters` / `all_heroes` skills to hit all valid targets instead of 1, and highlighted all valid targets on the battlefield for `all_monsters`, `all_heroes`, `self`, and `random_*` skills so clicking any highlighted target (or Confirm) casts the skill.',
-      '**On Defeat / On Enemy Defeat Lifecycle Hooks & `clear_shield`:** Added `Enemy.onDefeat`, `Character.onEnemyDefeat`, `Scenario.globalEnemyDefeat` (plus Studio EffectBuilders and runtime execution in `PlayAdventure.tsx`), and `clear_shield(scope)` so shields clear at the end of each combat.',
+      '**On Defeat / On Monster Defeat Lifecycle Hooks & `clear_shield`:** Added `Monster.onDefeat`, `Hero.onMonsterDefeat`, `Scenario.globalMonsterDefeat` (plus Studio EffectBuilders and runtime execution in `PlayAdventure.tsx`), and `clear_shield(scope)` so shields clear at the end of each combat.',
       '**TCS Solo (v1.0.7) & Co-op (v1.0.5) Rebalance:** Made Threshold Medic mana-restoring skills (`Resonant Barrier`, `Threshold Bastion`) cost `0 Mana` (+10 Mana on `Threshold Bastion`, +3 Mana on Heads for `Taser Probe` / `Arc Disruptor`), streamlined hero level-ups to `+HP` with 3 milestone upgrades (L3/L5/L7), buffed Miniboss & Boss HP/Shield pressure, and added the `Sorrow` status (`-3 SP` for 3 turn starts).',
     ],
   },
@@ -86,7 +97,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: 'v3.3.0',
     date: '2026-12-06',
     type: 'mini',
-    title: 'Shop Buy/Sell/Both & Card Grid UI + TCS Tiered Enemy Treasures',
+    title: 'Shop Buy/Sell/Both & Card Grid UI + TCS Tiered Monster Treasures',
     highlights: [
       '**Shop Mode Toggle (`shopMode`):** Shops in `MapEditor.tsx` can now be set to **Buy Only**, **Sell Only**, or **Both**.',
       '**Two-Step Buy / Sell Flow & Card Grid:** Opening a **Both** shop shows a **Buy Items** / **Sell Items** choice screen first before entering the responsive **Card Grid** listing, with full P2P `shop_sell` host validation & sync.',
@@ -99,7 +110,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     type: 'mini',
     title: 'Custom BGM Playlists, Compact Music Tab & Mobile Docs Dropdown',
     highlights: [
-      '**Custom Playlists (`CustomBgmPlaylist`):** Create named multi-track playlists in **Media & Audio** and assign them to any Map BGM or Enemy Battle BGM in `MapEditor` — picks 1 track at random to loop per map visit or encounter.',
+      '**Custom Playlists (`CustomBgmPlaylist`):** Create named multi-track playlists in **Media & Audio** and assign them to any Map BGM or Monster Battle BGM in `MapEditor` — picks 1 track at random to loop per map visit or encounter.',
       '**Compact Music Tab UI:** Replaced the 5 stacked full-height track pill lists under **Base Scenario Music** with compact category tabs, removable track chips, and an `+ Add track` dropdown.',
       '**Mobile-Only Docs Topic Dropdown:** Replaced the tall stacked topic sidebar in `ScriptingDocsModal.tsx` on mobile (`<=768px`) with a compact `<select>` topic dropdown + filter input, keeping the full 2-pane sidebar on tablet/desktop.',
     ],
@@ -134,7 +145,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     title: 'Stop Spawn Zones & Clear Zone Enemies When Linked Boss Is Defeated',
     highlights: [
       'Added `spawnDisabledWhenDefeatedId` to `MapPlacement` and a **Stop When Defeated** selector in `MapEditor.tsx` for `spawn_zone` nodes.',
-      'When the linked Boss/Enemy is defeated, `PlayAdventure.tsx` immediately removes all existing roaming enemies from that `spawn_zone` and stops future respawns.',
+      'When the linked Boss/Monster is defeated, `PlayAdventure.tsx` immediately removes all existing roaming enemies from that `spawn_zone` and stops future respawns.',
       'Linked TCS Portals 1–5 patrol zones to their respective Portal Main Bosses (TCS scenario v1.0.2).',
     ],
   },
@@ -217,7 +228,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: 'v2.10.0-dev42',
     date: '2026-12-06',
     type: 'fix',
-    title: 'Dialogue Peeker Sync/Lock, Spread Enemy Spawns, & iPad Combat Layout',
+    title: 'Dialogue Peeker Sync/Lock, Spread Monster Spawns, & iPad Combat Layout',
     highlights: [
       'Synced `NpcDialogueOverlay` typewriter progress to `session.updatedAt` so re-entering proximity resumes where the initiator is, and removed all peeker skip/control actions.',
       'Added `pickSpreadCandidate()` for `spawn_zone` placement and respawns so enemies spread evenly instead of clustering on the same spot.',
@@ -240,7 +251,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: 'v2.10.0-dev40',
     date: '2026-12-06',
     type: 'fix',
-    title: 'Split-World Multi-Map Enemy Tracking, Peer Aggro, & Smooth 60fps Interpolation',
+    title: 'Split-World Multi-Map Monster Tracking, Peer Aggro, & Smooth 60fps Interpolation',
     highlights: [
       'Added `mapId` to `AiLiveEnemyInstance` and initialized/ticked enemies across all `liveMaps` occupied by heroes in Host mode, so enemies no longer leak onto a Peer’s screen when Host and Peer are on different maps.',
       'Updated Host `tickFreeRoamEnemies` and `hasLineOfSight` to tick every map with a free-roaming hero so enemies on a Peer’s map properly see, chase, and engage the Peer even when the Host is elsewhere.',
@@ -324,7 +335,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     type: 'mini',
     title: 'Spawn Zone Respawn Frequency (`spawnRespawnSeconds`)',
     highlights: [
-      'Added `spawnRespawnSeconds` to `MapPlacement` (`scenario.ts`), `MapEditor.tsx`, and `PlayAdventure.tsx`: when `> 0`, an Enemy Spawn Zone spawns up to `spawnCount` enemies initially and respawns 1 replacement enemy every `N` seconds relative to the zone node while exploring until back at `spawnCount`.',
+      'Added `spawnRespawnSeconds` to `MapPlacement` (`scenario.ts`), `MapEditor.tsx`, and `PlayAdventure.tsx`: when `> 0`, an Monster Spawn Zone spawns up to `spawnCount` enemies initially and respawns 1 replacement enemy every `N` seconds relative to the zone node while exploring until back at `spawnCount`.',
       'Updated Threshold Containment Services (`v1.0.1`, Portals 1–5) patrol spawn zones with a 20-second respawn frequency.',
     ],
   },
@@ -341,9 +352,9 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: 'v2.10.0-dev30',
     date: '2026-12-06',
     type: 'mini',
-    title: 'Grouped Enemy Spawn Zones (spawnGroups) & TCS Patrol Conversion',
+    title: 'Grouped Monster Spawn Zones (spawnGroups) & TCS Patrol Conversion',
     highlights: [
-      'Spawn Zone Enemy Groups (`MapPlacement.spawnGroups`, `PlayAdventure.tsx`, `MapEditor.tsx`): Enemy Spawn Zones now support multi-enemy encounter groups (`spawnGroups?: string[][]`), custom terrain passability checks when picking spawn tiles, and a Spawn Groups editor in Studio.',
+      'Spawn Zone Monster Groups (`MapPlacement.spawnGroups`, `PlayAdventure.tsx`, `MapEditor.tsx`): Monster Spawn Zones now support multi-enemy encounter groups (`spawnGroups?: string[][]`), custom terrain passability checks when picking spawn tiles, and a Spawn Groups editor in Studio.',
       'TCS Portals 1–5: Converted all roaming dungeon patrols into `spawn_zone` placements with `spawnGroups` while keeping Minibosses and Main Bosses as stationary guardians.',
     ],
   },
@@ -371,26 +382,26 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: 'v2.10.0-dev27',
     date: '2026-12-06',
     type: 'mini',
-    title: 'Hero & Enemy Combatant Inspector with Active Status Effects',
+    title: 'Hero & Monster Combatant Inspector with Active Status Effects',
     highlights: [
-      'Unified Combatant Inspector (`PlayAdventure.tsx`): Clicking either a Hero or an Enemy in combat (when not targeting a skill or item) opens the Inspector modal showing live HP/SP/MP/Shield, active status effects & key-values (e.g. `Burn: dmg: 2, count: 2`, `Bleed`, `Resonance`, `ATK` buffs), and skills with Effect Block breakdowns (enemy skills stay `???` until used).',
+      'Unified Combatant Inspector (`PlayAdventure.tsx`): Clicking either a Hero or an Monster in combat (when not targeting a skill or item) opens the Inspector modal showing live HP/SP/MP/Shield, active status effects & key-values (e.g. `Burn: dmg: 2, count: 2`, `Bleed`, `Resonance`, `ATK` buffs), and skills with Effect Block breakdowns (enemy skills stay `???` until used).',
     ],
   },
   {
     version: 'v2.10.0-dev26',
     date: '2026-12-06',
     type: 'mini',
-    title: 'Click-to-Inspect Enemy Skill Discovery',
+    title: 'Click-to-Inspect Monster Skill Discovery',
     highlights: [
-      'Clicking an enemy in combat (when not targeting a skill or item) now targets it and opens the Enemy Inspector modal (`PlayAdventure.tsx`), showing live HP/SP/Shield and its skill list.',
-      'Enemy skills stay hidden (`???`) until the enemy uses them in combat, at which point they are permanently learned for that enemy type (`revealedEnemySkills` persisted across encounters and `.vsp` saves) with full Effect Block breakdowns.',
+      'Clicking an enemy in combat (when not targeting a skill or item) now targets it and opens the Monster Inspector modal (`PlayAdventure.tsx`), showing live HP/SP/Shield and its skill list.',
+      'Monster skills stay hidden (`???`) until the enemy uses them in combat, at which point they are permanently learned for that enemy type (`revealedEnemySkills` persisted across encounters and `.vsp` saves) with full Effect Block breakdowns.',
     ],
   },
   {
     version: 'v2.10.0-dev25',
     date: '2026-12-06',
     type: 'fix',
-    title: 'Fix Enemy AI Shield Spam & Self-Targeting on Enemy Attack Skills',
+    title: 'Fix Monster AI Shield Spam & Self-Targeting on Monster Attack Skills',
     highlights: [
       'Fixed `enemy()` in `src/data/tcs/lib.ts` normalizing enemy offensive skill targets from `single_monster` to `single_hero` so enemies never attack their own allies.',
       'Fixed `PlayAdventure.tsx` enemy AI so defensive heal/shield skills are not spammed every turn when below 60% HP (only considered when unshielded with a 45% chance) and damage-dealing skills always target heroes.',
@@ -586,10 +597,10 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: 'v2.10.0-dev5',
     date: '2026-12-06',
     type: 'mini',
-    title: 'Global On Hero Ambush & On Enemy Danger Scripts (No Default Ambush Shield)',
+    title: 'Global On Hero Ambush & On Monster Danger Scripts (No Default Ambush Shield)',
     highlights: [
       'Removed Hardcoded +3 Ambush Shield: Hero ambushes now grant first-turn initiative with no default shield unless customized.',
-      'Global On Hero Ambush & On Enemy Danger Hooks: Added Global On Hero Ambush (AMBUSH!!) and Global On Enemy Danger (DANGER!!) EffectBuilder scripts in Variables & Rules (serialized in hooks.json), running after On Combat Start.',
+      'Global On Hero Ambush & On Monster Danger Hooks: Added Global On Hero Ambush (AMBUSH!!) and Global On Monster Danger (DANGER!!) EffectBuilder scripts in Variables & Rules (serialized in hooks.json), running after On Combat Start.',
     ],
   },
   {
@@ -672,7 +683,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     highlights: [
       'Textures in the Media Pool can now be renamed inline and loaded back into the pixel-art painter to edit and update in-place.',
       'Separated + SFX and + Music uploads with inline rename, test playback, and non-destructive audio file replacement.',
-      'Added Base Scenario Music settings and Starter Sound Overrides in the Media Pool, plus per-Enemy Node Battle BGM overrides in the Map Editor.',
+      'Added Base Scenario Music settings and Starter Sound Overrides in the Media Pool, plus per-Monster Node Battle BGM overrides in the Map Editor.',
       'Added Advantage, Normal, Disadvantage, and Boss battle music (with built-in starter synth themes and automatic combat-state detection).',
     ],
   },
@@ -729,7 +740,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     highlights: [
       'Fixed chunky **Mobile Studio UI**: collapsed topbar into a single compact row (`←`, title, `Play`, and `⋯` overflow menu for Mode/Docs/Changelog/Import/Export/Reset) and made studio tabs a single-row horizontally scrollable strip.',
       'Made all split-pane editors (**Heroes & Monsters**, **Loot Chests**, **Map Editor**, **Sandbox Combat**, **API Docs**) responsive on mobile, converting entity/chest sidebars into compact horizontal picker strips with tighter card & **EffectBuilder** padding.',
-      'Replaced relative `Enemy`/`Ally` targeting everywhere with absolute **Hero / Monster** scopes (`all_monsters`, `all_heroes`, `ran_monster`, `ran_hero`, `ran_all`) and **Skill Targets** (`single_monster`, `random_monster`, `all_monsters`, `single_hero`, `random_hero`, `all_heroes`, `random_all`), including Sandbox Combat support and legacy script aliases.',
+      'Replaced relative `Monster`/`Ally` targeting everywhere with absolute **Hero / Monster** scopes (`all_monsters`, `all_heroes`, `ran_monster`, `ran_hero`, `ran_all`) and **Skill Targets** (`single_monster`, `random_monster`, `all_monsters`, `single_hero`, `random_hero`, `all_heroes`, `random_all`), including Sandbox Combat support and legacy script aliases.',
       'Added **Target Variables** (`var Target1 = ran_monster`) and **`IsHero(unit)` / `IsMonster(unit)`** conditions across Blocks, VoyageScript, Visual Node Graph, Runtime, and API Docs.',
     ],
   },
@@ -849,7 +860,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     title: 'Overworld Sword Swing Mechanic',
     highlights: [
       'Changed map enemy initiation to an active **Sword Swing** (`[Space]` / `[F]` on PC or the **Sword** touch button on mobile): swinging renders a directional slash arc in front of `YOU` and strikes enemies within reach for an immediate **Hero Ambush** (First Strike + 3 Shield).',
-      'Passive walking contact with enemies no longer grants a free backstab—enemies bumping into you trigger a Front Clash or Enemy Advantage (if they catch you from behind).',
+      'Passive walking contact with enemies no longer grants a free backstab—enemies bumping into you trigger a Front Clash or Monster Advantage (if they catch you from behind).',
     ],
   },
   {
@@ -859,7 +870,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     title: '50-Prop Map Decorations Tab & Persistent Event Triggers',
     highlights: [
       'Reorganized the `MapEditor` left palette into **Terrain**, **Tokens**, and **Deco (50)** tabs, featuring a searchable, categorized 4-column icon grid of **50 built-in decorations** (Nature, Dungeon & Ruins, Town & Interior, Magic & Shrines, Lighting & Utility).',
-      'Each placed decoration supports **Passable (Walk Through)**, **Blocks Enemy Sight**, and **Interactable (`[E]`)** with optional Narrative, Choices, On-Interact `EffectBuilder` scripts, and glowing lighting effects in Play Mode.',
+      'Each placed decoration supports **Passable (Walk Through)**, **Blocks Monster Sight**, and **Interactable (`[E]`)** with optional Narrative, Choices, On-Interact `EffectBuilder` scripts, and glowing lighting effects in Play Mode.',
       'Added **After Resolving: Disappear / Stay on Map** (`persistAfterResolve`) to both **Event Triggers** and **Interactable Decorations**.',
     ],
   },
@@ -900,7 +911,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     type: 'mini',
     title: 'Copy/Paste Skills, Blank New Variables & Right-Click Node Delete',
     highlights: [
-      'Added **Copy & Paste Skill** buttons in `EntityCreator` so you can copy any Hero or Enemy ability (including all nested effect blocks) and paste it onto any other Hero or Enemy with fresh IDs.',
+      'Added **Copy & Paste Skill** buttons in `EntityCreator` so you can copy any Hero or Monster ability (including all nested effect blocks) and paste it onto any other Hero or Monster with fresh IDs.',
       'New variables created via **+ Add Variable** in `VariablesEditor` now start completely blank (`name`, `initialDict`, and `description`).',
       'Added **Right-Click to Delete Node** on the `MapEditor` grid (suppressing the browser context menu and removing any placed node at the clicked tile).',
     ],
@@ -911,7 +922,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     type: 'mini',
     title: 'Skill Coin/Dice Animations Above Battle Bar & 6-Dot Drag Reordering',
     highlights: [
-      'Added live **Coin Flip & Dice Roll animations** above the bottom battle action bar whenever a Hero or Enemy skill triggers `coin_flip`, `coin_toss`, or `dice_gte`, revealing the Heads/Tails or dice result before impact.',
+      'Added live **Coin Flip & Dice Roll animations** above the bottom battle action bar whenever a Hero or Monster skill triggers `coin_flip`, `coin_toss`, or `dice_gte`, revealing the Heads/Tails or dice result before impact.',
       'Added **6-dot drag handles (`GripVertical`)** with drag-and-drop reordering to `EffectBuilder` script blocks (including nested blocks), `EntityCreator` skill cards, and `MapEditor` enemy skill sequence steps.',
       'Fixed dictionary key input losing focus after typing one character in `VariablesEditor` by using a stable row key and `onBlur` empty-key fallback.',
       'Added **IndexedDB + `localStorage` dual autosave** (`autosave.ts`) with a live `Autosaved` status badge in the top bar so large campaigns never silently lose edits on refresh.',
@@ -921,10 +932,10 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: 'v2.9.0-dev1',
     date: '2026-12-05',
     type: 'mini',
-    title: 'Enemy Skill Sequences, Smart Target Selection & Two-Step Cursor Animation',
+    title: 'Monster Skill Sequences, Smart Target Selection & Two-Step Cursor Animation',
     highlights: [
-      'Added per-enemy slot **Skill Sequence** configuration on Map Enemy Nodes (`MapEditor`), with ordered steps, looping execution, and optional per-step **Target Rules** (`Auto`, `Lowest HP`, `Highest HP`, `Random`, `Self`, `Lowest HP Ally`, `Unbuffed Ally`).',
-      'Upgraded Enemy AI in Play Mode (`PlayAdventure`): falls back to priority-based Smart AI (heals/shields injured allies `< 60%` HP, ~30% chance to buff/shield unbuffed allies or self, otherwise attacks tactical hero targets) and deducts both `SP` and `Mana`.',
+      'Added per-enemy slot **Skill Sequence** configuration on Map Monster Nodes (`MapEditor`), with ordered steps, looping execution, and optional per-step **Target Rules** (`Auto`, `Lowest HP`, `Highest HP`, `Random`, `Self`, `Lowest HP Ally`, `Unbuffed Ally`).',
+      'Upgraded Monster AI in Play Mode (`PlayAdventure`): falls back to priority-based Smart AI (heals/shields injured allies `< 60%` HP, ~30% chance to buff/shield unbuffed allies or self, otherwise attacks tactical hero targets) and deducts both `SP` and `Mana`.',
       'Added **two-step enemy mouse cursor animation** across the battle arena: cursor glides to and clicks the chosen skill card, then glides onto the battle stage to highlight and click the chosen hero or ally/self token before executing.',
     ],
   },
@@ -982,7 +993,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Unified `Sanity` -> `SP` across formulas, scripts, and campaigns (`50 + SP * 2`), while displaying `Sanity` on the player HUD & battle bars.',
       'Added a dedicated **Mana** resource & API: `maxMana`, `currentMana`, skill `manaCost`, `heal_mana(amount, scope)` EffectBlock, and `Mana` / `maxMana` formula identifiers.',
       'Removed hardcoded per-turn SP regeneration in favor of `heal_sp` in Turn Start Scripts, and added `skip_turn` with optional stack spending.',
-      'Added "Random Enemy" and "Random Ally" skill targeting with Confirm / Cancel, 60fps 2D movement, [E] interactables, and Mobile Joystick.',
+      'Added "Random Monster" and "Random Ally" skill targeting with Confirm / Cancel, 60fps 2D movement, [E] interactables, and Mobile Joystick.',
     ],
   },
   {
@@ -992,16 +1003,16 @@ export const CHANGELOG: ChangelogEntry[] = [
     title: 'Wandering/LOS Chasing Enemies, Safe Spawn Zones, Shop Nodes, Scripted Drops & Astral Labyrinth',
     highlights: [
       'Enemies set to "Wander & Chase" patrol the map and chase you when in Line of Sight (7 tiles) — duck behind walls or closed doors to break aggro!',
-      'Added Enemy Spawn Zones (spawnCount, spawnRadius, minPlayerDist) so enemies never spawn right next to the player.',
+      'Added Monster Spawn Zones (spawnCount, spawnRadius, minPlayerDist) so enemies never spawn right next to the player.',
       'Guardians offer "I\'m not ready (Step Back)"; normal enemies use SP-scaled Coin Flips for Ambush (All Heroes First) or Escape, with randomized individual turn order in normal fights.',
-      'Added Merchant Shop Nodes (kind: "shop"), On-Use Script editors on Enemy Loot Drops & Shop Items, and the new "Chronicles of the Astral Labyrinth" maze campaign.',
+      'Added Merchant Shop Nodes (kind: "shop"), On-Use Script editors on Monster Loot Drops & Shop Items, and the new "Chronicles of the Astral Labyrinth" maze campaign.',
     ],
   },
   {
     version: 'v2.6.0',
     date: '2026-12-04',
     type: 'mini',
-    title: 'Level & XP Scaling, Enemy Loot Drops, Equippable Gear & Retreat Prompt',
+    title: 'Level & XP Scaling, Monster Loot Drops, Equippable Gear & Retreat Prompt',
     highlights: [
       'Removed legacy STR/DEX/CON/INT/WIS/CHA stats in favor of Level + XP scaling with editable formulas (XP to Next Level, HP Gain/Level, Dmg Bonus/Level) in Rules.',
       'Enemies now have Level, XP Reward, Gold Reward, and configurable Loot Drops (including Weapons with +Atk and Armor with +AC that can be equipped on Heroes from the Bag).',
@@ -1014,7 +1025,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     type: 'mini',
     title: 'Conditional Locked Doors, Python-Dict Variables & 10-Area Mega Campaign',
     highlights: [
-      'Added Conditional Locked Doors (kind: "door") in Map Editor & Play Mode that unlock via Key/Item (with optional key consumption), Enemy/Boss Defeated, Event Resolved, or Global Variable/Dict checks.',
+      'Added Conditional Locked Doors (kind: "door") in Map Editor & Play Mode that unlock via Key/Item (with optional key consumption), Monster/Boss Defeated, Event Resolved, or Global Variable/Dict checks.',
       'Replaced Potency & Count with Python-style Dictionary variables (e.g. target.Burn["dmg"] += 3, dmg(10 * Burn["dmg"], target)) and fixed sticky iPad/touch hover highlights.',
       'Added a massive new 10-area showcase campaign: "The Shattered Crown of Aethelgard" featuring 4 Heroes, 12 Enemies, 10 Chests, Locked Doors, and Python-Dict mechanics.',
     ],
@@ -1034,9 +1045,9 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: 'v2.3.0',
     date: '2026-12-04',
     type: 'mini',
-    title: 'Interactive Ally & Enemy Target Selection',
+    title: 'Interactive Ally & Monster Target Selection',
     highlights: [
-      'Clicking a single-target skill (single_enemy or single_ally) or using an item in combat now prompts you to click the exact Ally or Enemy token you want to target.',
+      'Clicking a single-target skill (single_enemy or single_ally) or using an item in combat now prompts you to click the exact Ally or Monster token you want to target.',
       'Using an item from the Bag on the Map Screen lets you pick which party member receives the effect.',
     ],
   },
@@ -1063,10 +1074,10 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: 'v2.0.1',
     date: '2026-12-03',
     type: 'fix',
-    title: 'Fix Enemy Turn Freeze & Visual Enemy AI',
+    title: 'Fix Monster Turn Freeze & Visual Monster AI',
     highlights: [
       'Fixed an animation timing bug where enemies could get stuck on "is acting..." after a player attack.',
-      'Enemy turns now display the enemy skill bar with an animated cursor that glides to and clicks the chosen skill, highlights the target hero, and shows floating HP/Shield popups.',
+      'Monster turns now display the enemy skill bar with an animated cursor that glides to and clicks the chosen skill, highlights the target hero, and shows floating HP/Shield popups.',
     ],
   },
   {
@@ -1078,7 +1089,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Play Mode is now a true 100vw × 100vh fullscreen experience; removed the manual Dice/Coin tray.',
       'Map Screen features floating Area Name (top-left), Notifications + expandable Bag (top-right), Party Stats (bottom-left), and a player-centered camera supporting maps up to 100×100.',
       'Map Editor now supports map dimensions up to 100×100 with a Zoom slider.',
-      'Battle Screen revamped with left-side Party tokens, right-side Enemy tokens, active-turn ring indicator, hover stat/stack tooltips (Burn, Bleed, Buffs, AC, SP), and bottom-center Active Player HP/SP + Usable Skills bar.',
+      'Battle Screen revamped with left-side Party tokens, right-side Monster tokens, active-turn ring indicator, hover stat/stack tooltips (Burn, Bleed, Buffs, AC, SP), and bottom-center Active Player HP/SP + Usable Skills bar.',
       'Added configurable Max SP / Mana, SP Regen / Turn, and Skill Attack Type (Melee Slide, Ranged Bolt, Magic Spell, Support Aura) + SP Cost in the Scenario Editor.',
     ],
   },
@@ -1086,10 +1097,10 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: 'v1.5.0',
     date: '2026-12-03',
     type: 'mini',
-    title: 'Unified Enemy Nodes & Clean Terminology',
+    title: 'Unified Monster Nodes & Clean Terminology',
     highlights: [
-      'Replaced individual enemy brushes in Map Editor with a single Enemy Node brush.',
-      'Click any Enemy Node on the map to configure multiple enemies in the encounter and toggle Ambushable on/off.',
+      'Replaced individual enemy brushes in Map Editor with a single Monster Node brush.',
+      'Click any Monster Node on the map to configure multiple enemies in the encounter and toggle Ambushable on/off.',
       'Removed all external game references from UI labels, docs, and changelog.',
     ],
   },

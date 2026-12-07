@@ -9,9 +9,9 @@ import {
   tickFreeRoamEnemies,
 } from '../encounterEngine';
 import { applyLobbyIntent, createInitialLobbyState } from '../p2pTransport';
-import type { Character } from '../../types/scenario';
+import type { Hero } from '../../types/scenario';
 
-const unit = (id: string, kind: 'character' | 'enemy'): CombatantState => ({
+const unit = (id: string, kind: 'hero' | 'monster'): CombatantState => ({
   instanceId: id, sourceId: id, kind, name: id, level: 1, maxHp: 10, currentHp: 10,
   shield: 0, ac: 10, initiative: 5, buffs: [], skills: [],
 });
@@ -27,7 +27,7 @@ const foe = (id: string, x: number, y: number, o: Partial<AiLiveEnemyInstance> =
 
 const enc = (o: Partial<CombatEncounter> = {}): CombatEncounter => ({
   encounterId: 'e1', mapId: 'm1', combatTile: { x: 5, y: 5 }, placementId: null,
-  pulledPlacementIds: [], reason: 't', advantageState: 'normal', combatants: [unit('h1', 'character')],
+  pulledPlacementIds: [], reason: 't', advantageState: 'normal', combatants: [unit('h1', 'hero')],
   turnIndex: 0, actionSeq: 0, pendingJoiners: [], isBoss: false, victoryResult: null, ...o,
 });
 
@@ -47,9 +47,9 @@ describe('adversarial hardening: encounter engine', () => {
   });
 
   it('insertIntoTurnQueueByAdvantage tolerates NaN/out-of-range turn index', () => {
-    const q = [unit('a', 'character'), unit('b', 'enemy')];
+    const q = [unit('a', 'hero'), unit('b', 'monster')];
     for (const idx of [NaN, -7, 99]) {
-      const r = insertIntoTurnQueueByAdvantage(q, idx, unit('j', 'character'), 'normal');
+      const r = insertIntoTurnQueueByAdvantage(q, idx, unit('j', 'hero'), 'normal');
       expect(r.combatants).toHaveLength(3);
       expect(Number.isInteger(r.insertIndex)).toBe(true);
       expect(Number.isInteger(r.turnIndex)).toBe(true);
@@ -110,7 +110,7 @@ describe('adversarial hardening: encounter engine', () => {
 });
 
 describe('adversarial hardening: lobby intents', () => {
-  const chars = [{ id: 'hero-1', name: 'L' }, { id: 'hero-2', name: 'T' }] as unknown as Character[];
+  const chars = [{ id: 'hero-1', name: 'L' }, { id: 'hero-2', name: 'T' }] as unknown as Hero[];
   const base = () => createInitialLobbyState({
     roomCode: 'abc', hostPeerId: 'peerHost', hostControllerId: 'ctrlHost', hostDisplayName: 'H',
     scenario: { meta: { id: 's', name: 'S' } } as never,

@@ -26,14 +26,14 @@ import { idbSavePlaySave } from '../engine/autosave';
 import type {
   ActiveNpcDialogueSession,
   AwardedItem,
-  Character,
+  Hero,
   Chest,
   CombatantState,
   CombatEncounter,
   CustomTerrainDef,
   EncounterAdvantageState,
-  Enemy,
-  EnemyTargetRule,
+  Monster,
+  MonsterTargetRule,
   HeroWorldState,
   LootItem,
   MapPlacement,
@@ -174,7 +174,7 @@ interface PlayAdventureProps {
   multiplayerRole?: MultiplayerRole;
   localControllerId?: string;
   p2pSession?: P2PRoomSession | null;
-  claimedHeroes?: Array<Character & { controllerId: string }>;
+  claimedHeroes?: Array<Hero & { controllerId: string }>;
   lobbyState?: LobbyState | null;
   initialWorldSnapshot?: WorldSnapshot | null;
   initialCampaignResults?: CampaignResultsPayload | null;
@@ -288,7 +288,7 @@ function evalLevelFormula(formula: string | undefined, level: number, fallback: 
   const dummyActor: CombatantState = {
     instanceId: 'lvl',
     sourceId: 'lvl',
-    kind: 'character',
+    kind: 'hero',
     name: 'Hero',
     level,
     maxHp: 10,
@@ -305,17 +305,17 @@ function evalLevelFormula(formula: string | undefined, level: number, fallback: 
 
 function buildHeroCombatants(
   scenario: Scenario,
-  claimedHeroes?: Array<Character & { controllerId: string }>
+  claimedHeroes?: Array<Hero & { controllerId: string }>
 ): CombatantState[] {
   const dmgFormula = scenario.rules?.dmgPerLevelFormula ?? 'level * 2';
-  const sourceChars: Array<Character & { controllerId?: string }> =
-    claimedHeroes && claimedHeroes.length > 0 ? claimedHeroes : scenario.characters;
+  const sourceChars: Array<Hero & { controllerId?: string }> =
+    claimedHeroes && claimedHeroes.length > 0 ? claimedHeroes : scenario.heroes;
   return sourceChars.map((ch) => {
     const lvl = ch.level ?? 1;
     return {
       instanceId: `hero_${ch.id}`,
       sourceId: ch.id,
-      kind: 'character',
+      kind: 'hero',
       name: ch.name,
       level: lvl,
       xp: ch.xp ?? 0,
@@ -339,7 +339,7 @@ function buildHeroCombatants(
       onCombatEnd: ch.onCombatEnd,
       onCombatEnter: ch.onCombatEnter,
       onAmbush: ch.onAmbush,
-      onEnemyDefeat: ch.onEnemyDefeat,
+      onMonsterDefeat: ch.onMonsterDefeat,
       controllerId: ch.controllerId ?? 'local',
       encounterId: null,
       localVars: buildInitialLocalVars(scenario.variables),
@@ -349,7 +349,7 @@ function buildHeroCombatants(
 
 function rewriteTargetScope(
   blocks: Skill['blocks'],
-  newScope: 'all_enemies' | 'all_allies'
+  newScope: 'all_monsters' | 'all_heroes'
 ): Skill['blocks'] {
   return blocks.map((b) => {
     const next: Record<string, unknown> = { ...b };
@@ -374,8 +374,8 @@ function expandSkillBlocksForTarget(
   blocks: Skill['blocks'],
   skillTarget?: Skill['target']
 ): Skill['blocks'] {
-  if (skillTarget === 'all_monsters') return rewriteTargetScope(blocks, 'all_enemies');
-  if (skillTarget === 'all_heroes') return rewriteTargetScope(blocks, 'all_allies');
+  if (skillTarget === 'all_monsters') return rewriteTargetScope(blocks, 'all_monsters');
+  if (skillTarget === 'all_heroes') return rewriteTargetScope(blocks, 'all_heroes');
   return blocks;
 }
 
@@ -464,8 +464,8 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   const [liveMaps, setLiveMaps] = useState<ScenarioMap[]>(() =>
     initialSave?.aiSession?.liveMaps ?? JSON.parse(JSON.stringify(baseMaps))
   );
-  const [liveEnemiesCatalog, setLiveEnemiesCatalog] = useState<Enemy[]>(() =>
-    initialSave?.aiSession?.liveEnemiesCatalog ?? JSON.parse(JSON.stringify(scenario.enemies))
+  const [liveEnemiesCatalog, setLiveEnemiesCatalog] = useState<Monster[]>(() =>
+    initialSave?.aiSession?.liveEnemiesCatalog ?? JSON.parse(JSON.stringify(scenario.monsters))
   );
   const [liveChests, setLiveChests] = useState<Chest[]>(() =>
     initialSave?.aiSession?.liveChests ?? JSON.parse(JSON.stringify(scenario.chests))
@@ -837,7 +837,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       ? Object.values(encounters).find(
           (enc) =>
             enc.victoryResult == null &&
-            enc.pendingJoiners.some((pj) => pj.kind === 'character' && pj.heroId === localHeroId)
+            enc.pendingJoiners.some((pj) => pj.kind === 'hero' && pj.heroId === localHeroId)
         ) ?? null
       : null;
   const effectiveEncounterId = localEncounterId ?? pendingJoinEncounter?.encounterId ?? null;
@@ -1435,7 +1435,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       ? Object.values(snap.encounters).find(
           (e) =>
             e.victoryResult == null &&
-            e.pendingJoiners.some((pj) => pj.kind === 'character' && pj.heroId === myHero.instanceId)
+            e.pendingJoiners.some((pj) => pj.kind === 'hero' && pj.heroId === myHero.instanceId)
         )?.encounterId
       : undefined;
     const snapEncId = myHw?.encounterId ?? pendingEncInSnap ?? effectiveEncounterId;
@@ -1557,14 +1557,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   }, [onRegisterIntentRejectedHandler]);
 
   const isBossEnemyIds = (enemyIds: string[]) =>
-    enemyIds.some((id) => scenario.enemies.find((e) => e.id === id)?.tier === 'boss');
+    enemyIds.some((id) => scenario.monsters.find((e) => e.id === id)?.tier === 'boss');
 
   const startCombatWithEnemyIds = (
     enemyIds: string[],
     reason: string,
     advantage: boolean | 'hero' | 'enemy' | 'none' = 'none',
     placementId?: string,
-    overrideCatalog?: Enemy[],
+    overrideCatalog?: Monster[],
     overrideHeroes?: CombatantState[],
     triggerHeroIdOverride?: string,
     combatTileOverride?: { x: number; y: number },
@@ -1614,7 +1614,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       inventory: getBagForController(trigControllerId),
     });
 
-    const spawnedEnemies = proxRes.encounter.combatants.filter((c) => c.kind === 'enemy');
+    const spawnedEnemies = proxRes.encounter.combatants.filter((c) => c.kind === 'monster');
     if (spawnedEnemies.length === 0) return;
 
     const isBoss = spawnedEnemies.some((e) => catalog.find((t) => t.id === e.sourceId)?.tier === 'boss');
@@ -1768,7 +1768,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           x: p.x,
           y: p.y,
           enemyIds: eIds,
-          label: p.label && p.label !== 'Enemy' ? p.label : tmpl?.name ?? 'Enemy',
+          label: p.label && p.label !== 'Monster' ? p.label : tmpl?.name ?? 'Monster',
           ambushable: isAmb,
           roamMode: roam,
           chasing: false,
@@ -1891,8 +1891,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const timer = window.setInterval(() => {
       const hasActiveCombat = Object.values(encountersRef.current).some(
         (enc) =>
-          enc.combatants.some((c) => c.kind === 'enemy' && c.currentHp > 0) &&
-          enc.combatants.some((c) => c.kind === 'character' && c.currentHp > 0)
+          enc.combatants.some((c) => c.kind === 'monster' && c.currentHp > 0) &&
+          enc.combatants.some((c) => c.kind === 'hero' && c.currentHp > 0)
       );
       if (hasActiveCombat) return;
 
@@ -2003,10 +2003,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     return () => window.clearInterval(timer);
   }, [activeMap, liveMaps, liveCustomTerrains, liveEnemiesCatalog, multiplayerRole]);
 
-  const livingEnemies = combatants.filter((c) => c.kind === 'enemy' && c.currentHp > 0);
+  const livingEnemies = combatants.filter((c) => c.kind === 'monster' && c.currentHp > 0);
   const livingHeroes =
     combatants.length > 0
-      ? combatants.filter((c) => c.kind === 'character' && c.currentHp > 0)
+      ? combatants.filter((c) => c.kind === 'hero' && c.currentHp > 0)
       : heroes.filter((h) => h.currentHp > 0);
 
   const inCombat = combatants.length > 0 && livingEnemies.length > 0 && livingHeroes.length > 0;
@@ -2082,7 +2082,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       (enc) =>
         enc.victoryResult == null &&
         enc.combatants.length > 0 &&
-        enc.combatants.filter((c) => c.kind === 'enemy' && c.currentHp > 0).length === 0
+        enc.combatants.filter((c) => c.kind === 'monster' && c.currentHp > 0).length === 0
     );
     if (wonEncounters.length === 0) return;
 
@@ -2107,7 +2107,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       }
 
       let curCombatants = enc.combatants;
-      for (const unit of curCombatants.filter((c) => c.kind === 'character' && c.currentHp > 0)) {
+      for (const unit of curCombatants.filter((c) => c.kind === 'hero' && c.currentHp > 0)) {
         const hooks = [...(unit.onCombatEnd ?? []), ...(scenario.globalCombatEnd ?? [])];
         if (hooks.length > 0) {
           const res = executeEffectBlocks(hooks, unit.instanceId, undefined, curCombatants, Math.random, curGlobal);
@@ -2120,7 +2120,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       }
 
       // Run enemy-specific onCombatEnd hooks (e.g. Final Boss defeat -> complete_campaign)
-      for (const foe of curCombatants.filter((c) => c.kind === 'enemy')) {
+      for (const foe of curCombatants.filter((c) => c.kind === 'monster')) {
         if (foe.onCombatEnd && foe.onCombatEnd.length > 0) {
           const res = executeEffectBlocks(foe.onCombatEnd, foe.instanceId, undefined, curCombatants, Math.random, curGlobal);
           curCombatants = res.updatedCombatants;
@@ -2131,7 +2131,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         }
       }
 
-      const defeatedEnemies = curCombatants.filter((c) => c.kind === 'enemy');
+      const defeatedEnemies = curCombatants.filter((c) => c.kind === 'monster');
       let totalXp = 0;
       let totalGold = 0;
       const encDroppedItems: AwardedItem[] = [];
@@ -2188,7 +2188,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       }> = [];
 
       curCombatants = curCombatants.map((unit) => {
-        if (unit.kind !== 'character') return unit;
+        if (unit.kind !== 'hero') return unit;
         const prevLevel = unit.level ?? 1;
         if (unit.currentHp <= 0) {
           const neededDead = Math.max(1, evalLevelFormula(xpFormula, prevLevel, prevLevel * 100));
@@ -2206,7 +2206,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           return { ...unit, encounterId: null };
         }
         let workingUnit: CombatantState = { ...unit };
-        const charDef = scenario.characters.find((c) => c.id === unit.sourceId);
+        const charDef = scenario.heroes.find((c) => c.id === unit.sourceId);
         let lvl = prevLevel;
         let xp = (unit.xp ?? 0) + totalXp;
         let totalHpGain = 0;
@@ -2302,7 +2302,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         const participantControllerIds = Array.from(
           new Set(
             curCombatants
-              .filter((c) => c.kind === 'character')
+              .filter((c) => c.kind === 'hero')
               .map((c) => c.controllerId)
               .filter((id): id is string => Boolean(id))
           )
@@ -2349,7 +2349,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
       const updatedHeroMap = new Map<string, CombatantState>();
       for (const c of curCombatants) {
-        if (c.kind === 'character') updatedHeroMap.set(c.instanceId, c);
+        if (c.kind === 'hero') updatedHeroMap.set(c.instanceId, c);
       }
       nextHeroes = nextHeroes.map((h) => {
         const up = updatedHeroMap.get(h.instanceId);
@@ -2484,14 +2484,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     let triggeredCampaignEnd: CampaignCompletionTrigger | undefined;
 
     runTelemetryRef.current.combatTurns += 1;
-    if (endingActor.kind === 'character') {
+    if (endingActor.kind === 'hero') {
       const ht = ensureHeroTelemetry(runTelemetryRef.current, endingActor);
       ht.turnsTaken += 1;
     }
 
-    // 0. Run On Defeat / On Enemy Defeat hooks for any enemy that just dropped to <= 0 HP
+    // 0. Run On Defeat / On Monster Defeat hooks for any enemy that just dropped to <= 0 HP
     const newlyDefeatedEnemies = curCombatants.filter((c) => {
-      if (c.kind !== 'enemy' || c.currentHp > 0) return false;
+      if (c.kind !== 'monster' || c.currentHp > 0) return false;
       const prev = baseEnc.combatants.find((p) => p.instanceId === c.instanceId);
       return prev ? prev.currentHp > 0 : false;
     });
@@ -2510,20 +2510,20 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         hookLogs.push(...defRes.logs);
         const cc = consumeScriptResultTelemetry(
           defRes,
-          endingActor.kind === 'character' ? endingActor : undefined,
+          endingActor.kind === 'hero' ? endingActor : undefined,
           curCombatants
         );
         if (cc) triggeredCampaignEnd = cc;
       }
       const killBlocks = [
-        ...(endingActor.onEnemyDefeat ?? []),
-        ...(scenario.globalEnemyDefeat ?? []),
+        ...(endingActor.onMonsterDefeat ?? []),
+        ...(scenario.globalMonsterDefeat ?? []),
       ];
       if (killBlocks.length > 0) {
         const killActor =
-          endingActor.kind === 'character'
+          endingActor.kind === 'hero'
             ? endingActor
-            : curCombatants.find((c) => c.kind === 'character' && c.currentHp > 0) ?? endingActor;
+            : curCombatants.find((c) => c.kind === 'hero' && c.currentHp > 0) ?? endingActor;
         const killRes = executeEffectBlocks(
           killBlocks,
           killActor.instanceId,
@@ -2537,7 +2537,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         hookLogs.push(...killRes.logs);
         const cc = consumeScriptResultTelemetry(
           killRes,
-          endingActor.kind === 'character' ? endingActor : undefined,
+          endingActor.kind === 'hero' ? endingActor : undefined,
           curCombatants
         );
         if (cc) triggeredCampaignEnd = cc;
@@ -2563,7 +2563,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       hookLogs.push(...endRes.logs);
       const cc = consumeScriptResultTelemetry(
         endRes,
-        endingActor.kind === 'character' ? endingActor : undefined,
+        endingActor.kind === 'hero' ? endingActor : undefined,
         curCombatants
       );
       if (cc) triggeredCampaignEnd = cc;
@@ -2717,7 +2717,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         hookLogs.push(...startRes.logs);
         const cc = consumeScriptResultTelemetry(
           startRes,
-          nextActor.kind === 'character' ? nextActor : undefined,
+          nextActor.kind === 'hero' ? nextActor : undefined,
           curCombatants
         );
         if (cc) triggeredCampaignEnd = cc;
@@ -2745,7 +2745,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
     const combatantHeroMap = new Map<string, CombatantState>();
     for (const c of curCombatants) {
-      if (c.kind === 'character') combatantHeroMap.set(c.instanceId, c);
+      if (c.kind === 'hero') combatantHeroMap.set(c.instanceId, c);
     }
     const mergedHeroes = nextHeroes.map((h) => combatantHeroMap.get(h.instanceId) ?? h);
 
@@ -3115,16 +3115,16 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
   const isLocalPlayersTurn =
     multiplayerRole === 'singleplayer' ||
-    Boolean(activeActor && activeActor.kind === 'character' && activeActor.controllerId === localControllerId);
+    Boolean(activeActor && activeActor.kind === 'hero' && activeActor.controllerId === localControllerId);
 
-  // Auto-AI for Enemy Turns (Host / Singleplayer only — Skill Sequence + Smart AI + Two-Step Cursor Animation)
+  // Auto-AI for Monster Turns (Host / Singleplayer only — Skill Sequence + Smart AI + Two-Step Cursor Animation)
   useEffect(() => {
     if (multiplayerRole === 'peer') return;
-    if (!inCombat || !activeActor || activeActor.kind !== 'enemy' || activeActor.currentHp <= 0 || isBusyAnimating) {
+    if (!inCombat || !activeActor || activeActor.kind !== 'monster' || activeActor.currentHp <= 0 || isBusyAnimating) {
       return;
     }
 
-    const aliveHeroes = combatants.filter((c) => c.kind === 'character' && c.currentHp > 0);
+    const aliveHeroes = combatants.filter((c) => c.kind === 'hero' && c.currentHp > 0);
     if (aliveHeroes.length === 0) return;
 
     // Fallback if an enemy has no skills defined
@@ -3136,7 +3136,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       return () => clearTimeout(t);
     }
 
-    const aliveEnemies = combatants.filter((c) => c.kind === 'enemy' && c.currentHp > 0);
+    const aliveEnemies = combatants.filter((c) => c.kind === 'monster' && c.currentHp > 0);
     const aliveAll = combatants.filter((c) => c.currentHp > 0);
     const curSp = activeActor.currentSp ?? 100;
     const curMana = activeActor.currentMana ?? 50;
@@ -3147,7 +3147,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
     // 1) Try configured Skill Sequence (looping, skipping unaffordable steps)
     let chosenSkill: Skill | undefined;
-    let chosenRule: EnemyTargetRule = 'auto';
+    let chosenRule: MonsterTargetRule = 'auto';
     let nextSeqIndex: number | undefined;
 
     const seq = activeActor.skillSequence;
@@ -3199,7 +3199,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     }
 
     // 3) Smart Target Selection (respects skill.target + optional per-step targetRule)
-    const pickEnemyTarget = (skill: Skill, rule: EnemyTargetRule): CombatantState => {
+    const pickEnemyTarget = (skill: Skill, rule: MonsterTargetRule): CombatantState => {
       if (skill.target === 'random_all') {
         return aliveAll[Math.floor(Math.random() * aliveAll.length)] ?? activeActor;
       }
@@ -3247,7 +3247,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     };
 
     const target = pickEnemyTarget(chosenSkill, chosenRule);
-    const isAllyTargeted = target.kind === 'enemy';
+    const isAllyTargeted = target.kind === 'monster';
     const rawAtkType: SkillAttackType =
       chosenSkill.attackType ??
       (chosenSkill.target === 'single_hero' || chosenSkill.target === 'random_hero' || chosenSkill.target === 'all_heroes' || chosenSkill.target === 'random_all'
@@ -3361,7 +3361,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           setBanner(`${activeActor.name} used "${chosenSkill.name}" → ${summary}`);
           onLog({
             category: 'auto_skill',
-            title: `[Enemy] ${activeActor.name} used "${chosenSkill.name}" (${target.name})`,
+            title: `[Monster] ${activeActor.name} used "${chosenSkill.name}" (${target.name})`,
             details: res.logs.length > 0 ? res.logs : ['Executed.'],
           });
           if (cc) {
@@ -3397,9 +3397,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const bgEnc = Object.values(encounters).find((enc) => {
       if (enc.encounterId === localEncounterId || enc.victoryResult != null) return false;
       const actor = enc.combatants[enc.turnIndex];
-      const hasAliveHeroes = enc.combatants.some((c) => c.kind === 'character' && c.currentHp > 0);
-      const hasAliveEnemies = enc.combatants.some((c) => c.kind === 'enemy' && c.currentHp > 0);
-      return Boolean(actor && actor.kind === 'enemy' && actor.currentHp > 0 && hasAliveHeroes && hasAliveEnemies);
+      const hasAliveHeroes = enc.combatants.some((c) => c.kind === 'hero' && c.currentHp > 0);
+      const hasAliveEnemies = enc.combatants.some((c) => c.kind === 'monster' && c.currentHp > 0);
+      return Boolean(actor && actor.kind === 'monster' && actor.currentHp > 0 && hasAliveHeroes && hasAliveEnemies);
     });
     if (!bgEnc) return;
     const bgActor = bgEnc.combatants[bgEnc.turnIndex];
@@ -3409,8 +3409,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       const latestEnc = encountersRef.current[bgEnc.encounterId];
       if (!latestEnc) return;
       const actor = latestEnc.combatants[latestEnc.turnIndex];
-      if (!actor || actor.kind !== 'enemy' || actor.currentHp <= 0) return;
-      const aliveHeroes = latestEnc.combatants.filter((c) => c.kind === 'character' && c.currentHp > 0);
+      if (!actor || actor.kind !== 'monster' || actor.currentHp <= 0) return;
+      const aliveHeroes = latestEnc.combatants.filter((c) => c.kind === 'hero' && c.currentHp > 0);
       if (aliveHeroes.length === 0) return;
       if (actor.skills.length === 0) {
         runLifecycleAndAdvance(actor, latestEnc.combatants, globalVarsRef.current, latestEnc.encounterId);
@@ -3506,7 +3506,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   playLuckAnimationRef.current = playLuckAnimation;
 
   const executeHeroSkillOnTarget = (skill: Skill, explicitTargetId?: string) => {
-    if (!activeActor || activeActor.kind !== 'character' || battleAnim || luckAnim) return;
+    if (!activeActor || activeActor.kind !== 'hero' || battleAnim || luckAnim) return;
     if (!isLocalPlayersTurn) {
       setBanner(`Waiting for ${activeActor.name}'s player...`);
       return;
@@ -3605,7 +3605,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           details: res.logs.length > 0 ? res.logs : ['Executed.'],
         });
         if (cc) {
-          const nextHeroMap = new Map(res.updatedCombatants.filter((c) => c.kind === 'character').map((c) => [c.instanceId, c]));
+          const nextHeroMap = new Map(res.updatedCombatants.filter((c) => c.kind === 'hero').map((c) => [c.instanceId, c]));
           const merged = heroesRef.current.map((h) => nextHeroMap.get(h.instanceId) ?? h);
           heroesRef.current = merged;
           setHeroes(merged);
@@ -3624,7 +3624,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   };
 
   const handleHeroSkill = (skill: Skill) => {
-    if (!activeActor || activeActor.kind !== 'character' || battleAnim || luckAnim) return;
+    if (!activeActor || activeActor.kind !== 'hero' || battleAnim || luckAnim) return;
     const cdLeft = activeActor.skillCooldowns?.[skill.id] ?? 0;
     if (cdLeft > 0) {
       setBanner(`${skill.name} is on cooldown (${cdLeft}T remaining)!`);
@@ -3949,7 +3949,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     if (!explicitTargetId && !isAllScopeOnly && blocks.length > 0 && inCombat) {
       const side = isDamageItem ? 'enemy' : 'ally';
       setPendingTargetAction({ kind: 'item', awarded, targetSide: side });
-      setBanner(`Select ${side === 'enemy' ? 'an Enemy' : 'an Ally'} target for ${awarded.item.name}...`);
+      setBanner(`Select ${side === 'enemy' ? 'an Monster' : 'an Ally'} target for ${awarded.item.name}...`);
       return;
     }
 
@@ -4013,9 +4013,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const chosenUnit = resolvedExplicit ? pool.find((c) => c.instanceId === resolvedExplicit) : undefined;
     const actor =
       (!isDamageItem && chosenUnit) ||
-      (useInLocalCombat && activeActor && activeActor.kind === 'character' ? activeActor : undefined) ||
+      (useInLocalCombat && activeActor && activeActor.kind === 'hero' ? activeActor : undefined) ||
       ownerHero ||
-      pool.find((c) => c.kind === 'character' && c.currentHp > 0) ||
+      pool.find((c) => c.kind === 'hero' && c.currentHp > 0) ||
       pool[0];
     if (!actor) return;
 
@@ -4028,7 +4028,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     if (useInLocalCombat) spawnPopupsFromDiff(pool, res.updatedCombatants);
     const cc = consumeScriptResultTelemetry(
       res,
-      actor.kind === 'character' ? actor : undefined,
+      actor.kind === 'hero' ? actor : undefined,
       res.updatedCombatants
     );
     let latestBags = consumeRes.nextBags;
@@ -4040,7 +4040,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     let nextHeroesList = res.updatedCombatants;
     if (useInLocalCombat) {
       setCombatants(res.updatedCombatants);
-      nextHeroesList = res.updatedCombatants.filter((c) => c.kind === 'character');
+      nextHeroesList = res.updatedCombatants.filter((c) => c.kind === 'hero');
       heroesRef.current = nextHeroesList;
       setHeroes(nextHeroesList);
     } else {
@@ -4415,14 +4415,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     }
     if ((ct.damageOnTouch ?? 0) > 0) {
       const dmg = ct.damageOnTouch ?? 0;
-      const targetHero = heroesRef.current.find((c) => c.kind === 'character' && c.currentHp > 0);
+      const targetHero = heroesRef.current.find((c) => c.kind === 'hero' && c.currentHp > 0);
       if (targetHero) {
         recordDirectHeroDamage(runTelemetryRef.current, targetHero, Math.min(targetHero.currentHp, dmg), 0);
       }
       const hitFirst = (list: CombatantState[]) => {
         let applied = false;
         return list.map((c) => {
-          if (!applied && c.kind === 'character' && c.currentHp > 0) {
+          if (!applied && c.kind === 'hero' && c.currentHp > 0) {
             applied = true;
             return { ...c, currentHp: Math.max(0, c.currentHp - dmg) };
           }
@@ -4469,7 +4469,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       });
     } else {
       const dmg = randomInt(3, 5);
-      const targetHero = heroesRef.current.find((c) => c.kind === 'character' && c.currentHp > 0);
+      const targetHero = heroesRef.current.find((c) => c.kind === 'hero' && c.currentHp > 0);
       if (targetHero) {
         recordDirectHeroDamage(runTelemetryRef.current, targetHero, Math.min(targetHero.currentHp, dmg), 0);
       }
@@ -4477,7 +4477,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       const hitFirst = (list: CombatantState[]) => {
         let applied = false;
         return list.map((c) => {
-          if (!applied && c.kind === 'character' && c.currentHp > 0) {
+          if (!applied && c.kind === 'hero' && c.currentHp > 0) {
             applied = true;
             return { ...c, currentHp: Math.max(0, c.currentHp - dmg) };
           }
@@ -4567,7 +4567,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
       const updatedHeroMap = new Map(
         stepRes.updatedCombatants
-          .filter((c) => c.kind === 'character')
+          .filter((c) => c.kind === 'hero')
           .map((c) => [c.instanceId, c])
       );
       const nextHeroesList = heroesRef.current.map((h) => updatedHeroMap.get(h.instanceId) ?? h);
@@ -4944,7 +4944,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       getBagForController(actingControllerId)
     );
     playScriptSounds(res.soundTriggers);
-    const updatedHeroes = res.updatedCombatants.filter((c) => c.kind === 'character');
+    const updatedHeroes = res.updatedCombatants.filter((c) => c.kind === 'hero');
     const cc = consumeScriptResultTelemetry(res, actor, updatedHeroes);
     heroesRef.current = updatedHeroes;
     setHeroes(updatedHeroes);
@@ -5910,7 +5910,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     if (multiplayerRole === 'peer') return;
     const freshMaps: ScenarioMap[] = JSON.parse(JSON.stringify(baseMaps));
     setLiveMaps(freshMaps);
-    setLiveEnemiesCatalog(JSON.parse(JSON.stringify(scenario.enemies)));
+    setLiveEnemiesCatalog(JSON.parse(JSON.stringify(scenario.monsters)));
     setLiveChests(JSON.parse(JSON.stringify(scenario.chests)));
     setLiveCustomTerrains(JSON.parse(JSON.stringify(scenario.customTerrains ?? [])));
     setFloorItems([]);
@@ -6147,8 +6147,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const targetId = overrideActorId ?? aiSelectedActorId;
     const actor =
       heroes.find((h) => h.instanceId === targetId && h.currentHp > 0) ??
-      combatants.find((c) => c.instanceId === targetId && c.kind === 'character' && c.currentHp > 0) ??
-      (inCombat && activeActor?.kind === 'character' ? activeActor : undefined) ??
+      combatants.find((c) => c.instanceId === targetId && c.kind === 'hero' && c.currentHp > 0) ??
+      (inCombat && activeActor?.kind === 'hero' ? activeActor : undefined) ??
       livingHeroes[0] ??
       heroes[0];
     if (!actor) return;
@@ -6413,7 +6413,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           latestState.liveEnemiesCatalog,
           latestState.heroes
         );
-      } else if (inCombat && step2.consumeCombatTurn && activeActor?.kind === 'character') {
+      } else if (inCombat && step2.consumeCombatTurn && activeActor?.kind === 'hero') {
         runLifecycleAndAdvance(activeActor, latestState.combatants, latestState.globalVars);
       }
 
@@ -6445,7 +6445,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     localEncounter?.isBoss ||
     activeCombatPlacement?.ambushable === false ||
     combatants.some((c) => {
-      if (c.kind !== 'enemy') return false;
+      if (c.kind !== 'monster') return false;
       const tmpl = liveEnemiesCatalog.find((e) => e.id === c.sourceId);
       return tmpl?.tier === 'boss' || tmpl?.encounterBehavior === 'direct_fight';
     });
@@ -6550,12 +6550,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   const executeEscapeAttempt = (encId: string, escapingHeroId: string) => {
     const targetEnc = encountersRef.current[encId];
     if (!targetEnc) return;
-    const encHeroes = targetEnc.combatants.filter((c) => c.kind === 'character');
+    const encHeroes = targetEnc.combatants.filter((c) => c.kind === 'hero');
     const encLivingHeroes = encHeroes.filter((c) => c.currentHp > 0);
-    const encEnemies = targetEnc.combatants.filter((c) => c.kind === 'enemy');
+    const encEnemies = targetEnc.combatants.filter((c) => c.kind === 'monster');
     const encLivingEnemies = encEnemies.filter((c) => c.currentHp > 0);
     const escapingActor = targetEnc.combatants.find((c) => c.instanceId === escapingHeroId);
-    if (!escapingActor || escapingActor.kind !== 'character') return;
+    if (!escapingActor || escapingActor.kind !== 'hero') return;
 
     const encIsBoss =
       targetEnc.isBoss ||
@@ -6590,14 +6590,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
       if (succeeded) {
         const remainingHeroes = latestEnc.combatants.filter(
-          (c) => c.kind === 'character' && c.instanceId !== escapingHeroId
+          (c) => c.kind === 'hero' && c.instanceId !== escapingHeroId
         );
         const remainingLivingHeroes = remainingHeroes.filter((c) => c.currentHp > 0);
         const encEnded = remainingLivingHeroes.length === 0;
 
         const combatantHeroMap = new Map<string, CombatantState>();
         for (const c of latestEnc.combatants) {
-          if (c.kind === 'character') combatantHeroMap.set(c.instanceId, c);
+          if (c.kind === 'hero') combatantHeroMap.set(c.instanceId, c);
         }
 
         const nextHeroWorlds = { ...heroWorldsRef.current };
@@ -6725,7 +6725,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       luckAnim ||
       escapeBonusQueue ||
       !isLocalPlayersTurn ||
-      activeActor?.kind !== 'character'
+      activeActor?.kind !== 'hero'
     ) {
       return;
     }
@@ -7013,7 +7013,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           details: res.logs.length > 0 ? res.logs : ['Executed.'],
         });
         if (cc) {
-          const nextHeroMap = new Map(res.updatedCombatants.filter((c) => c.kind === 'character').map((c) => [c.instanceId, c]));
+          const nextHeroMap = new Map(res.updatedCombatants.filter((c) => c.kind === 'hero').map((c) => [c.instanceId, c]));
           const merged = heroesRef.current.map((h) => nextHeroMap.get(h.instanceId) ?? h);
           heroesRef.current = merged;
           setHeroes(merged);
@@ -7124,7 +7124,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         globalVarsRef.current = res.updatedGlobalVars;
         setGlobalVars(res.updatedGlobalVars);
         if (cc) {
-          const nextHeroMap = new Map(res.updatedCombatants.filter((c) => c.kind === 'character').map((c) => [c.instanceId, c]));
+          const nextHeroMap = new Map(res.updatedCombatants.filter((c) => c.kind === 'hero').map((c) => [c.instanceId, c]));
           const merged = heroesRef.current.map((h) => nextHeroMap.get(h.instanceId) ?? h);
           heroesRef.current = merged;
           setHeroes(merged);
@@ -7391,9 +7391,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   }, [onRegisterPeerIntentHandler]);
 
   const displayHeroes =
-    combatants.length > 0 ? combatants.filter((c) => c.kind === 'character') : heroes;
-  const battleHeroes = combatants.filter((c) => c.kind === 'character');
-  const battleEnemies = combatants.filter((c) => c.kind === 'enemy');
+    combatants.length > 0 ? combatants.filter((c) => c.kind === 'hero') : heroes;
+  const battleHeroes = combatants.filter((c) => c.kind === 'hero');
+  const battleEnemies = combatants.filter((c) => c.kind === 'monster');
   const hoveredCombatant = hoveredCombatantId
     ? combatants.find((c) => c.instanceId === hoveredCombatantId) ?? null
     : null;
@@ -8145,7 +8145,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       if (save.aiSession) {
                         setLiveMaps(save.aiSession.liveMaps ?? JSON.parse(JSON.stringify(baseMaps)));
                         setLiveEnemiesCatalog(
-                          save.aiSession.liveEnemiesCatalog ?? JSON.parse(JSON.stringify(scenario.enemies))
+                          save.aiSession.liveEnemiesCatalog ?? JSON.parse(JSON.stringify(scenario.monsters))
                         );
                         setLiveChests(save.aiSession.liveChests ?? JSON.parse(JSON.stringify(scenario.chests)));
                         setLiveCustomTerrains(
@@ -8158,7 +8158,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                         setAiMessages(save.aiSession.messages ?? []);
                       } else {
                         setLiveMaps(JSON.parse(JSON.stringify(baseMaps)));
-                        setLiveEnemiesCatalog(JSON.parse(JSON.stringify(scenario.enemies)));
+                        setLiveEnemiesCatalog(JSON.parse(JSON.stringify(scenario.monsters)));
                         setLiveChests(JSON.parse(JSON.stringify(scenario.chests)));
                         setLiveCustomTerrains(JSON.parse(JSON.stringify(scenario.customTerrains ?? [])));
                         setFloorItems([]);
@@ -8677,7 +8677,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             </div>
           </div>
 
-          {/* Center Arena: Left Party Tokens vs Right Enemy Tokens */}
+          {/* Center Arena: Left Party Tokens vs Right Monster Tokens */}
           <div
             ref={arenaRef}
             style={{
@@ -8900,7 +8900,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               />
             )}
 
-            {/* Right Side: Enemy Tokens */}
+            {/* Right Side: Monster Tokens */}
             <div
               style={
                 battleEnemies.length > 3
@@ -8978,7 +8978,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       transition: 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)',
                     }}
                   >
-                    {/* Red Enemy Circle */}
+                    {/* Red Monster Circle */}
                     <div
                       data-combatant-id={c.instanceId}
                       style={{
@@ -9240,11 +9240,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               }}
             >
               <strong style={{ color: '#fff', fontSize: isCompactMobile ? '0.76rem' : '0.92rem' }}>
-                {activeActor?.kind === 'character'
+                {activeActor?.kind === 'hero'
                   ? isLocalPlayersTurn
                     ? `${activeActor.name} — Ready`
                     : `Waiting for ${activeActor.name}'s player...`
-                  : `${activeActor?.name} — Enemy Turn`}
+                  : `${activeActor?.name} — Monster Turn`}
               </strong>
               {activeActor && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: isCompactMobile ? 10 : 14, fontSize: isCompactMobile ? '0.72rem' : '0.82rem', color: '#fff', fontWeight: 700 }}>
@@ -9267,11 +9267,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 <div style={{ padding: '10px 4px', textAlign: 'center', color: '#fde047', fontSize: '0.88rem', fontWeight: 600 }}>
                   ⏳ You stepped into this battle! Joining after the current action completes...
                 </div>
-              ) : activeActor?.kind === 'character' && !isLocalPlayersTurn ? (
+              ) : activeActor?.kind === 'hero' && !isLocalPlayersTurn ? (
                 <div style={{ padding: '10px 4px', textAlign: 'center', color: 'var(--muted)', fontSize: '0.86rem' }}>
                   Waiting for <strong style={{ color: 'var(--gold)' }}>{activeActor.name}</strong>&apos;s player to act...
                 </div>
-              ) : activeActor?.kind === 'character' ? (
+              ) : activeActor?.kind === 'hero' ? (
                 <>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: isCompactMobile ? 4 : 6, marginBottom: isCompactMobile ? 6 : 10 }}>
                     <button
@@ -9554,7 +9554,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             </div>
           </div>
 
-          {/* Animated Fake Mouse Cursor for Enemy AI (spans skill bar + battle stage) */}
+          {/* Animated Fake Mouse Cursor for Monster AI (spans skill bar + battle stage) */}
           {enemyAiPreview && (
             <div
               style={{
@@ -9673,7 +9673,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               ) : encDir === 'enemy_behind' ? (
                 <>
                   <strong>{ambushPrompt.enemyName}</strong> struck you from behind!{' '}
-                  <strong style={{ color: '#fca5a5' }}>Enemy Advantage — all enemies act first!</strong>
+                  <strong style={{ color: '#fca5a5' }}>Monster Advantage — all enemies act first!</strong>
                 </>
               ) : encDir === 'player_behind' ? (
                 <>
@@ -9683,7 +9683,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               ) : (
                 <>
                   Face-to-face clash with <strong>{ambushPrompt.enemyName}</strong> (Lv.{enemyLevel} vs your Lv.{heroLevel})! Coin Flip (
-                  <strong>{levelClashPct}% Heads</strong>): Heads = Hero Ambush, Tails = Enemy Advantage!
+                  <strong>{levelClashPct}% Heads</strong>): Heads = Hero Ambush, Tails = Monster Advantage!
                 </>
               )}
             </p>
@@ -9712,11 +9712,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   onClick={() => {
                     const p = ambushPrompt;
                     setAmbushPrompt(null);
-                    startCombatWithEnemyIds(p.enemyIds, `${p.enemyName} (Enemy Advantage!)`, 'enemy', p.placement.id);
+                    startCombatWithEnemyIds(p.enemyIds, `${p.enemyName} (Monster Advantage!)`, 'enemy', p.placement.id);
                   }}
                 >
                   <span>⚠️ Brace for Ambush! (All Enemies Act First)</span>
-                  <span className="badge badge-crimson">Enemy Advantage</span>
+                  <span className="badge badge-crimson">Monster Advantage</span>
                 </button>
               )}
 
@@ -9812,7 +9812,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                         flip.toUpperCase(),
                         ok
                           ? `HEADS (${levelClashPct}%)! Hero Ambush — All Heroes First + 3 Shield!`
-                          : `TAILS! Enemy Advantage — All Enemies Act First!`,
+                          : `TAILS! Monster Advantage — All Enemies Act First!`,
                         ok,
                         () => startCombatWithEnemyIds(p.enemyIds, p.enemyName, ok ? 'hero' : 'enemy', p.placement.id)
                       );
@@ -11100,7 +11100,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         selectedActorId={
           (livingHeroes.some((h) => h.instanceId === aiSelectedActorId)
             ? aiSelectedActorId
-            : inCombat && activeActor?.kind === 'character'
+            : inCombat && activeActor?.kind === 'hero'
             ? activeActor.instanceId
             : livingHeroes[0]?.instanceId ?? heroes[0]?.instanceId ?? '')
         }
@@ -11424,7 +11424,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       {inspectedCombatantId && (() => {
         const inspected = combatants.find((c) => c.instanceId === inspectedCombatantId);
         if (!inspected) return null;
-        const isHero = inspected.kind === 'character';
+        const isHero = inspected.kind === 'hero';
         const learnedIds = isHero ? null : new Set(revealedEnemySkills[inspected.sourceId] ?? []);
         const totalSkills = inspected.skills.length;
         const learnedCount = isHero

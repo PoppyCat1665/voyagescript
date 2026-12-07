@@ -13,7 +13,7 @@ interface VariablesEditorProps {
   globalCombatEnd: EffectBlock[];
   globalHeroAmbush?: EffectBlock[];
   globalEnemyDanger?: EffectBlock[];
-  globalEnemyDefeat?: EffectBlock[];
+  globalMonsterDefeat?: EffectBlock[];
   onChangeVariables: (vars: VariableDef[]) => void;
   onChangeRules: (rules: ScenarioRules) => void;
   onChangeGlobalTurnStart: (blocks: EffectBlock[]) => void;
@@ -35,7 +35,7 @@ export const VariablesEditor: React.FC<VariablesEditorProps> = ({
   globalCombatEnd,
   globalHeroAmbush = [],
   globalEnemyDanger = [],
-  globalEnemyDefeat = [],
+  globalMonsterDefeat = [],
   onChangeVariables,
   onChangeRules,
   onChangeGlobalTurnStart,
@@ -195,10 +195,10 @@ export const VariablesEditor: React.FC<VariablesEditorProps> = ({
                 checked={rules.enemySightConeEnabled ?? true}
                 onChange={(e) => onChangeRules({ ...rules, enemySightConeEnabled: e.target.checked })}
               />
-              <span>90° Enemy Sight Cone</span>
+              <span>90° Monster Sight Cone</span>
             </label>
             <div>
-              <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Enemy Sight Range (tiles)</label>
+              <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Monster Sight Range (tiles)</label>
               <input
                 type="number"
                 min={1}
@@ -237,7 +237,7 @@ export const VariablesEditor: React.FC<VariablesEditorProps> = ({
                   />
                 </div>
                 <div>
-                  <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Backstab d20 Enemy Adv (&lt;=)</label>
+                  <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Backstab d20 Monster Adv (&lt;=)</label>
                   <input
                     type="number"
                     min={0}
@@ -497,16 +497,16 @@ export const VariablesEditor: React.FC<VariablesEditorProps> = ({
             onChange={onChangeGlobalEnemyDanger}
             varNames={variables.map((v) => v.name).filter(Boolean)}
             variableDefs={variables}
-            title="Global On Enemy Danger (DANGER!!)"
+            title="Global On Monster Danger (DANGER!!)"
           />
         )}
         {onChangeGlobalEnemyDefeat && (
           <EffectBuilder
-            blocks={globalEnemyDefeat}
+            blocks={globalMonsterDefeat}
             onChange={onChangeGlobalEnemyDefeat}
             varNames={variables.map((v) => v.name).filter(Boolean)}
             variableDefs={variables}
-            title="Global On Enemy Defeat"
+            title="Global On Monster Defeat"
           />
         )}
       </div>

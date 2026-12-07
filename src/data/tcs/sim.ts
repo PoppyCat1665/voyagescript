@@ -5,8 +5,8 @@
 import { executeEffectBlocks } from '../../engine/scriptRunner';
 import type {
   CombatantState,
-  Enemy,
-  EnemySkillStep,
+  Monster,
+  MonsterSkillStep,
   Scenario,
   Skill,
   VariableState,
@@ -31,8 +31,8 @@ export interface SimEncounterSpec {
   heroLevel: number;
   batonBonus: number;
   extraSkills?: Skill[];
-  enemies: Enemy[];
-  sequences?: EnemySkillStep[][];
+  monsters: Monster[];
+  sequences?: MonsterSkillStep[][];
   ambush?: boolean;
   trials?: number;
 }
@@ -63,7 +63,7 @@ function makeHero(level: number, batonBonus: number, skills: Skill[]): Combatant
   return {
     instanceId: 'hero_0',
     sourceId: HERO_TRAINEE.id,
-    kind: 'character',
+    kind: 'hero',
     name: HERO_TRAINEE.name,
     level,
     currentHp: maxHp,
@@ -87,11 +87,11 @@ function makeHero(level: number, batonBonus: number, skills: Skill[]): Combatant
   };
 }
 
-function makeEnemy(e: Enemy, idx: number): CombatantState {
+function makeEnemy(e: Monster, idx: number): CombatantState {
   return {
     instanceId: `enemy_${idx}`,
     sourceId: e.id,
-    kind: 'enemy',
+    kind: 'monster',
     name: e.name,
     level: e.level ?? 1,
     currentHp: e.maxHp,
@@ -165,7 +165,7 @@ export function simulateEncounter(scenario: Scenario, spec: SimEncounterSpec): S
   for (let t = 0; t < trials; t++) {
     let combatants: CombatantState[] = [
       makeHero(spec.heroLevel, spec.batonBonus, skills),
-      ...spec.enemies.map((e, i) => makeEnemy(e, i)),
+      ...spec.monsters.map((e, i) => makeEnemy(e, i)),
     ];
     let globalVars: Record<string, VariableState> = {
       Wing: { mode: 'single', value: spec.wing - 1, dict: {} },
@@ -185,12 +185,12 @@ export function simulateEncounter(scenario: Scenario, spec: SimEncounterSpec): S
     }
 
     const cds: Record<string, number> = {};
-    const seqIdx = spec.enemies.map(() => 0);
+    const seqIdx = spec.monsters.map(() => 0);
     let heroTurns = 0;
 
     for (let round = 0; round < 25; round++) {
       const hero = combatants.find((c) => c.instanceId === 'hero_0')!;
-      const aliveEnemies = combatants.filter((c) => c.kind === 'enemy' && c.currentHp > 0);
+      const aliveEnemies = combatants.filter((c) => c.kind === 'monster' && c.currentHp > 0);
       if (hero.currentHp <= 0 || aliveEnemies.length === 0) break;
 
       heroTurns++;
@@ -222,16 +222,16 @@ export function simulateEncounter(scenario: Scenario, spec: SimEncounterSpec): S
         globalVars = hk.updatedGlobalVars;
       }
 
-      if (combatants.every((c) => c.kind === 'character' || c.currentHp <= 0)) break;
+      if (combatants.every((c) => c.kind === 'hero' || c.currentHp <= 0)) break;
 
-      for (let ei = 0; ei < spec.enemies.length; ei++) {
+      for (let ei = 0; ei < spec.monsters.length; ei++) {
         const enState = combatants.find((c) => c.instanceId === `enemy_${ei}`);
         if (!enState || enState.currentHp <= 0) continue;
         if ((enState.skipTurns ?? 0) > 0) {
           enState.skipTurns = (enState.skipTurns ?? 1) - 1;
           continue;
         }
-        const tmpl = spec.enemies[ei];
+        const tmpl = spec.monsters[ei];
         const seq = spec.sequences?.[ei];
         let eSkill: Skill;
         if (seq && seq.length > 0) {
@@ -270,7 +270,7 @@ export function simulateEncounter(scenario: Scenario, spec: SimEncounterSpec): S
 
     const won =
       (combatants.find((c) => c.instanceId === 'hero_0')?.currentHp ?? 0) > 0 &&
-      combatants.every((c) => c.kind === 'character' || c.currentHp <= 0);
+      combatants.every((c) => c.kind === 'hero' || c.currentHp <= 0);
     if (won) wins++;
     totalTurns += heroTurns;
   }

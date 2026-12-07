@@ -3,7 +3,7 @@ import type {
   Chest,
   CombatantState,
   CustomTerrainDef,
-  Enemy,
+  Monster,
   LootItem,
   MapPlacement,
   MediaAsset,
@@ -287,7 +287,7 @@ export function executeAiDmCheck(
 
 export interface ScaledEntityStats {
   level: number;
-  tier: Enemy['tier'];
+  tier: Monster['tier'];
   maxHp: number;
   ac: number;
   dmgMin: number;
@@ -299,14 +299,14 @@ export interface ScaledEntityStats {
 
 export function computeScaledEntityStats(
   rawLevel: number,
-  tier: Enemy['tier'],
+  tier: Monster['tier'],
   rules?: ScenarioRules
 ): ScaledEntityStats {
   const level = clamp(Math.round(rawLevel || 1), 1, 30);
   const syntheticUnit: CombatantState = {
     instanceId: 'scale_ref',
     sourceId: 'scale_ref',
-    kind: 'enemy',
+    kind: 'monster',
     name: 'scale_ref',
     level,
     maxHp: 20,
@@ -334,7 +334,7 @@ export function computeScaledEntityStats(
   const baseHp = 16 + (level - 1) * hpStep;
   const baseDmg = Math.max(4, (dmgFormulaRes.error ? level * 2 : dmgFormulaRes.value) + 3);
 
-  const tierCfg: Record<Enemy['tier'], { hpMult: number; dmgMult: number; acBase: number; acScale: number; xpMult: number }> = {
+  const tierCfg: Record<Monster['tier'], { hpMult: number; dmgMult: number; acBase: number; acScale: number; xpMult: number }> = {
     minion: { hpMult: 0.65, dmgMult: 0.75, acBase: 10, acScale: 0.34, xpMult: 0.7 },
     standard: { hpMult: 1.0, dmgMult: 1.0, acBase: 12, acScale: 0.4, xpMult: 1.0 },
     elite: { hpMult: 1.75, dmgMult: 1.35, acBase: 13, acScale: 0.5, xpMult: 1.8 },
@@ -357,17 +357,17 @@ export function computeScaledEntityStats(
 export function buildScaledEnemyTemplate(
   id: string,
   name: string,
-  tier: Enemy['tier'],
+  tier: Monster['tier'],
   level: number,
   description: string | undefined,
   customSkills: Array<{ name: string; description?: string; attackType?: SkillAttackType }> | undefined,
   rules?: ScenarioRules
-): Enemy {
+): Monster {
   const stats = computeScaledEntityStats(level, tier, rules);
   const primarySkill = customSkills?.[0];
   const secondarySkill = customSkills?.[1];
 
-  const combatSkills: Enemy['combatSkills'] = [
+  const combatSkills: Monster['combatSkills'] = [
     {
       id: `${id}_sk_1`,
       name: primarySkill?.name || (tier === 'boss' ? 'Devastating Blow' : 'Vicious Strike'),
@@ -429,7 +429,7 @@ export function buildScaledEnemyTemplate(
 
 export interface MutableAiWorldState {
   liveMaps: ScenarioMap[];
-  liveEnemiesCatalog: Enemy[];
+  liveEnemiesCatalog: Monster[];
   liveChests: Chest[];
   liveCustomTerrains: CustomTerrainDef[];
   liveEnemies: AiLiveEnemyInstance[];
@@ -544,7 +544,7 @@ export function applyAiDmMutations(
           }
         } else {
           const eIdx = findHeroOrCombatantIndex(next.combatants, mut.targetId, mut.targetName);
-          if (eIdx >= 0 && next.combatants[eIdx].kind === 'enemy') {
+          if (eIdx >= 0 && next.combatants[eIdx].kind === 'monster') {
             applyHpToUnit(next.combatants[eIdx]);
             const u = next.combatants[eIdx];
             logs.push(

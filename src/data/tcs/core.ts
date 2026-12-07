@@ -212,7 +212,7 @@ export interface TcsHooks {
   globalCombatEnd: EffectBlock[];
   globalHeroAmbush: EffectBlock[];
   globalEnemyDanger: EffectBlock[];
-  globalEnemyDefeat: EffectBlock[];
+  globalMonsterDefeat: EffectBlock[];
 }
 
 export function buildTcsHooks(): TcsHooks {
@@ -265,12 +265,12 @@ export function buildTcsHooks(): TcsHooks {
       'globalEnemyDanger'
     ),
     // When an enemy falls, surviving enemies suffer Sorrow (-3 SP at turn start for 3 turns).
-    globalEnemyDefeat: S(
+    globalMonsterDefeat: S(
       `
-      var_apply("local", "Sorrow", { sp: 3, count: 3 }, "add", all_enemies)
-      log("An enemy fell — surviving foes are afflicted with Sorrow (-3 SP/turn for 3 turns)!")
+      var_apply("local", "Sorrow", { sp: 3, count: 3 }, "add", all_monsters)
+      log("A monster fell — surviving monsters are afflicted with Sorrow (-3 SP/turn for 3 turns)!")
       `,
-      'globalEnemyDefeat'
+      'globalMonsterDefeat'
     ),
   };
 }

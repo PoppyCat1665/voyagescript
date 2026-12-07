@@ -6,7 +6,7 @@ describe('scriptRunner', () => {
   const actor: CombatantState = {
     instanceId: 'a1',
     sourceId: 'c1',
-    kind: 'character',
+    kind: 'hero',
     name: 'Kaelen',
     maxHp: 30,
     currentHp: 25,
@@ -20,7 +20,7 @@ describe('scriptRunner', () => {
   const enemy: CombatantState = {
     instanceId: 'e1',
     sourceId: 'en1',
-    kind: 'enemy',
+    kind: 'monster',
     name: 'Goblin',
     maxHp: 20,
     currentHp: 8,

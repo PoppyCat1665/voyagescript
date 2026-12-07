@@ -11,7 +11,7 @@ function computeSpHeadsChancePct(spCur: number, spMax: number): number {
 }
 
 describe('characterScriptHooks & M1 schemas', () => {
-  it('preserves Character.onCombatEnter, Character.onAmbush, ScenarioRules.aggroRadius, and MapPlacement.aggroRadius across .vss ZIP and JSON round-trips', async () => {
+  it('preserves Hero.onCombatEnter, Hero.onAmbush, ScenarioRules.aggroRadius, and MapPlacement.aggroRadius across .vss ZIP and JSON round-trips', async () => {
     const onCombatEnter: EffectBlock[] = [
       { id: 'ce_1', type: 'shield', min: 4, max: 4, scope: 'self' },
       { id: 'ce_2', type: 'log', message: 'Entered combat!' },
@@ -31,7 +31,7 @@ describe('characterScriptHooks & M1 schemas', () => {
 
     const scenario: Scenario = {
       ...structuredClone(STARTER_SCENARIO),
-      characters: STARTER_SCENARIO.characters.map((ch, idx) =>
+      heroes: STARTER_SCENARIO.heroes.map((ch, idx) =>
         idx === 0 ? { ...ch, onCombatEnter, onAmbush } : ch
       ),
       rules: {
@@ -46,8 +46,8 @@ describe('characterScriptHooks & M1 schemas', () => {
     const zipBuf = await zipBlob.arrayBuffer();
     const fromZip = await importScenarioZip(zipBuf);
 
-    expect(fromZip.characters[0].onCombatEnter).toEqual(onCombatEnter);
-    expect(fromZip.characters[0].onAmbush).toEqual(onAmbush);
+    expect(fromZip.heroes[0].onCombatEnter).toEqual(onCombatEnter);
+    expect(fromZip.heroes[0].onAmbush).toEqual(onAmbush);
     expect(fromZip.rules?.aggroRadius).toBe(2.5);
     if (baseMaps.length > 0 && baseMaps[0].placements.length > 0) {
       expect(fromZip.maps?.[0].placements[0].aggroRadius).toBe(3.5);
@@ -57,8 +57,8 @@ describe('characterScriptHooks & M1 schemas', () => {
     const jsonFile = new File([JSON.stringify(scenario)], 'scenario.json', { type: 'application/json' });
     const fromJson = await importScenarioFile(jsonFile);
 
-    expect(fromJson.characters[0].onCombatEnter).toEqual(onCombatEnter);
-    expect(fromJson.characters[0].onAmbush).toEqual(onAmbush);
+    expect(fromJson.heroes[0].onCombatEnter).toEqual(onCombatEnter);
+    expect(fromJson.heroes[0].onAmbush).toEqual(onAmbush);
     expect(fromJson.rules?.aggroRadius).toBe(2.5);
     if (baseMaps.length > 0 && baseMaps[0].placements.length > 0) {
       expect(fromJson.maps?.[0].placements[0].aggroRadius).toBe(3.5);
@@ -69,7 +69,7 @@ describe('characterScriptHooks & M1 schemas', () => {
     const hero: CombatantState = {
       instanceId: 'hero_1',
       sourceId: 'c1',
-      kind: 'character',
+      kind: 'hero',
       name: 'Veyra',
       maxHp: 30,
       currentHp: 30,
@@ -84,7 +84,7 @@ describe('characterScriptHooks & M1 schemas', () => {
     const enemyA: CombatantState = {
       instanceId: 'enemy_1',
       sourceId: 'e1',
-      kind: 'enemy',
+      kind: 'monster',
       name: 'Goblin Scout',
       maxHp: 20,
       currentHp: 20,
@@ -98,7 +98,7 @@ describe('characterScriptHooks & M1 schemas', () => {
     const enemyB: CombatantState = {
       instanceId: 'enemy_2',
       sourceId: 'e2',
-      kind: 'enemy',
+      kind: 'monster',
       name: 'Goblin Brute',
       maxHp: 25,
       currentHp: 25,
@@ -126,7 +126,7 @@ describe('characterScriptHooks & M1 schemas', () => {
     const joiningHero: CombatantState = {
       instanceId: 'hero_joiner',
       sourceId: 'c2',
-      kind: 'character',
+      kind: 'hero',
       name: 'Kaelen',
       maxHp: 30,
       currentHp: 30,
@@ -152,7 +152,7 @@ describe('characterScriptHooks & M1 schemas', () => {
     const livingEnemy: CombatantState = {
       instanceId: 'enemy_1',
       sourceId: 'e1',
-      kind: 'enemy',
+      kind: 'monster',
       name: 'Skeleton',
       maxHp: 15,
       currentHp: 15,

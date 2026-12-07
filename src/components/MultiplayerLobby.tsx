@@ -22,7 +22,7 @@ import { useRef } from 'react';
 import { buildInviteUrl, finalizeLobbyStart } from '../engine/p2pTransport';
 import { summarizeOutcomeRange } from '../engine/scriptCodec';
 import type { LobbyState } from '../types/multiplayer';
-import type { Character, Scenario } from '../types/scenario';
+import type { Hero, Scenario } from '../types/scenario';
 
 export interface MultiplayerLobbyProps {
   scenario: Scenario;
@@ -33,7 +33,7 @@ export interface MultiplayerLobbyProps {
   onUpdateDisplayName?: (nextName: string) => void;
   onStartMatch: (
     lobbyState: LobbyState,
-    claimedHeroes: Array<Character & { controllerId: string }>,
+    claimedHeroes: Array<Hero & { controllerId: string }>,
   ) => void;
   onLeaveLobby?: () => void;
   onLoadSaveFile?: (file: File) => void;
@@ -272,7 +272,7 @@ export function MultiplayerLobby({
             {lobbyState.players.map((player) => {
               const isLocal = player.controllerId === localControllerId;
               const claimedHero = player.claimedHeroId
-                ? scenario.characters.find((c) => c.id === player.claimedHeroId)
+                ? scenario.heroes.find((c) => c.id === player.claimedHeroId)
                 : undefined;
 
               return (
@@ -368,7 +368,7 @@ export function MultiplayerLobby({
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {scenario.characters.length === 0 ? (
+          {scenario.heroes.length === 0 ? (
             <div className="card" style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>
               No playable heroes are defined in this scenario&apos;s roster.
             </div>
@@ -380,7 +380,7 @@ export function MultiplayerLobby({
                 gap: 12,
               }}
             >
-              {scenario.characters.map((character) => {
+              {scenario.heroes.map((character) => {
               const ownerControllerId = lobbyState.heroClaims[character.id];
               const ownerPlayer = ownerControllerId
                 ? playerByControllerId.get(ownerControllerId)
@@ -628,7 +628,7 @@ export function MultiplayerLobby({
             <div style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
               {claimedCount === 0
                 ? 'At least 1 hero must be claimed before starting the match.'
-                : `${claimedCount} of ${scenario.characters.length} heroes claimed.`}
+                : `${claimedCount} of ${scenario.heroes.length} heroes claimed.`}
             </div>
 
             {isHost ? (

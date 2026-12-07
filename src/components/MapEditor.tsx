@@ -1,16 +1,16 @@
 import React, { useState } from 'react';
 import { BookmarkCheck, Compass, DoorOpen, Eraser, GitBranch, GripVertical, Lock, Map as MapIcon, MessageSquare, MessageSquareWarning, Music, Package, Plus, Shield, ShoppingBag, Skull, Swords, Trash2 } from 'lucide-react';
 import type {
-  Character,
+  Hero,
   Chest,
   CompareOp,
   CustomBgmPlaylist,
   CustomTerrainDef,
   DialogueTree,
   DoorCondition,
-  Enemy,
-  EnemySkillStep,
-  EnemyTargetRule,
+  Monster,
+  MonsterSkillStep,
+  MonsterTargetRule,
   ItemRarity,
   ItemType,
   MapPlacement,
@@ -37,8 +37,8 @@ import {
 
 interface MapEditorProps {
   maps: ScenarioMap[];
-  characters: Character[];
-  enemies: Enemy[];
+  heroes: Hero[];
+  enemies: Monster[];
   chests: Chest[];
   customTerrains?: CustomTerrainDef[];
   mediaPool?: MediaAsset[];
@@ -85,7 +85,7 @@ type BrushMode =
 
 export const MapEditor: React.FC<MapEditorProps> = ({
   maps,
-  characters,
+  heroes,
   enemies,
   chests,
   customTerrains = [],
@@ -652,7 +652,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
             <>
               <strong style={{ fontSize: '0.85rem', marginTop: 4 }}>Place Tokens</strong>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-            {characters.map((ch) => {
+            {heroes.map((ch) => {
               const active = brush.kind === 'place' && brush.refId === ch.id;
               return (
                 <button
@@ -692,11 +692,11 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                   kind: 'place',
                   placementKind: 'enemy',
                   refId: enemies[0]?.id ?? '',
-                  label: 'Enemy',
+                  label: 'Monster',
                 })
               }
             >
-              <Skull size={12} color="var(--crimson)" /> Enemy Node
+              <Skull size={12} color="var(--crimson)" /> Monster Node
             </button>
             <button
               type="button"
@@ -766,11 +766,11 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                   kind: 'place',
                   placementKind: 'spawn_zone',
                   refId: enemies[0]?.id ?? '',
-                  label: 'Enemy Spawn Zone',
+                  label: 'Monster Spawn Zone',
                 })
               }
             >
-              <Compass size={12} color="#c084fc" /> Enemy Spawn Zone
+              <Compass size={12} color="#c084fc" /> Monster Spawn Zone
             </button>
 
             <button
@@ -1271,7 +1271,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                     checked={Boolean(ct.blocksSight)}
                     onChange={(e) => updateCt({ ...ct, blocksSight: e.target.checked })}
                   />
-                  <span>Blocks Enemy Sight</span>
+                  <span>Blocks Monster Sight</span>
                 </label>
               </div>
             </div>
@@ -1303,7 +1303,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
         );
       })()}
 
-      {/* Selected Enemy Node Editor (Multi-Enemy + Ambushable) */}
+      {/* Selected Monster Node Editor (Multi-Monster + Ambushable) */}
       {(() => {
         const enemyNode = map.placements.find((p) => p.id === selectedEnemyId && p.kind === 'enemy');
         if (!enemyNode) return null;
@@ -1325,7 +1325,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Skull size={16} color="var(--crimson)" />
-                <strong>Enemy Node at ({enemyNode.x}, {enemyNode.y})</strong>
+                <strong>Monster Node at ({enemyNode.x}, {enemyNode.y})</strong>
               </div>
               <button type="button" className="btn btn-sm" onClick={() => setSelectedEnemyId(null)}>
                 Close
@@ -1392,11 +1392,11 @@ export const MapEditor: React.FC<MapEditorProps> = ({
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {currentIds.map((eid, idx) => {
                   const tmpl = enemies.find((e) => e.id === eid);
-                  const allSeqs: EnemySkillStep[][] = currentIds.map(
+                  const allSeqs: MonsterSkillStep[][] = currentIds.map(
                     (_, sIdx) => enemyNode.enemySkillSequences?.[sIdx] ?? []
                   );
                   const seq = allSeqs[idx] ?? [];
-                  const updateSlotSeq = (nextSeq: EnemySkillStep[]) => {
+                  const updateSlotSeq = (nextSeq: MonsterSkillStep[]) => {
                     const nextAll = allSeqs.map((s, sIdx) => (sIdx === idx ? nextSeq : s));
                     updateEnemyNode({ enemySkillSequences: nextAll });
                   };
@@ -1535,7 +1535,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                                 value={step.targetRule ?? 'auto'}
                                 onChange={(e) => {
                                   const nextSeq = seq.map((s, i) =>
-                                    i === stepIdx ? { ...s, targetRule: e.target.value as EnemyTargetRule } : s
+                                    i === stepIdx ? { ...s, targetRule: e.target.value as MonsterTargetRule } : s
                                   );
                                   updateSlotSeq(nextSeq);
                                 }}
@@ -1614,7 +1614,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                                 `add-seq-skill-${enemyNode.id}-${idx}`
                               ) as HTMLSelectElement | null;
                               const pickedSkillId = sel?.value || skills[0].id;
-                              const nextStep: EnemySkillStep = {
+                              const nextStep: MonsterSkillStep = {
                                 id: `seq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
                                 skillId: pickedSkillId,
                                 targetRule: 'auto',
@@ -1667,7 +1667,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                       });
                     }}
                   >
-                    + Add Enemy
+                    + Add Monster
                   </button>
                 </div>
               )}
@@ -1891,7 +1891,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                         updateEvt({ enemyIds: [...evtEnemyIds, picked] });
                       }}
                     >
-                      + Add Enemy
+                      + Add Monster
                     </button>
                   </>
                 )}
@@ -2151,7 +2151,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                   checked={deco.blocksSight ?? false}
                   onChange={(e) => updateDeco({ blocksSight: e.target.checked })}
                 />
-                <span>Blocks Enemy Sight</span>
+                <span>Blocks Monster Sight</span>
               </label>
               <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', cursor: 'pointer' }}>
                 <input
@@ -2335,7 +2335,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
         const allEnemiesOnMaps = maps.flatMap((m) =>
           m.placements
             .filter((p) => p.kind === 'enemy')
-            .map((p) => ({ id: p.id, label: `${m.name} • ${p.label ?? 'Enemy'} (${p.x},${p.y})` }))
+            .map((p) => ({ id: p.id, label: `${m.name} • ${p.label ?? 'Monster'} (${p.x},${p.y})` }))
         );
         const allEventsOnMaps = maps.flatMap((m) =>
           m.placements
@@ -2381,7 +2381,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                 }}
               >
                 <option value="has_item">Requires Key / Item</option>
-                <option value="enemy_defeated">Enemy / Boss Defeated</option>
+                <option value="enemy_defeated">Monster / Boss Defeated</option>
                 <option value="event_resolved">Event Resolved</option>
                 <option value="global_var">Global Variable / Dict</option>
               </select>
@@ -2428,7 +2428,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                     ))}
                   </select>
                 ) : (
-                  <span className="muted" style={{ fontSize: '0.8rem' }}>Place an Enemy Node on a map first.</span>
+                  <span className="muted" style={{ fontSize: '0.8rem' }}>Place an Monster Node on a map first.</span>
                 )}
               </div>
             )}
@@ -2656,7 +2656,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
         );
       })()}
 
-      {/* Selected Enemy Spawn Zone Editor */}
+      {/* Selected Monster Spawn Zone Editor */}
       {(() => {
         const zone = map.placements.find((p) => p.id === selectedSpawnId && p.kind === 'spawn_zone');
         if (!zone) return null;
@@ -2671,7 +2671,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
           <div className="card" style={{ borderColor: '#a855f7' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <h4 style={{ margin: 0, color: '#d8b4fe', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Compass size={15} /> Enemy Spawn Zone at ({zone.x}, {zone.y})
+                <Compass size={15} /> Monster Spawn Zone at ({zone.x}, {zone.y})
               </h4>
               <button type="button" className="btn btn-sm" onClick={() => setSelectedSpawnId(null)}>
                 Close
@@ -2715,7 +2715,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div>
                 <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#d8b4fe', marginBottom: 4 }}>
-                  Spawn Groups (Multi-Enemy Encounters — optional; overrides single pool)
+                  Spawn Groups (Multi-Monster Encounters — optional; overrides single pool)
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                   {(zone.spawnGroups ?? []).map((grp, gIdx) => (
@@ -2787,7 +2787,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                         className="btn btn-sm"
                         onClick={() => updateZone({ spawnGroups: [...(zone.spawnGroups ?? []), [enemies[0].id]] })}
                       >
-                        + New Enemy Group
+                        + New Monster Group
                       </button>
                     </div>
                   )}
@@ -2795,7 +2795,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
               </div>
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-                <span style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>Single-Enemy Pool:</span>
+                <span style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>Single-Monster Pool:</span>
                 {poolIds.map((eid, idx) => {
                   const tmpl = enemies.find((e) => e.id === eid);
                   return (
@@ -2990,8 +2990,8 @@ export const MapEditor: React.FC<MapEditorProps> = ({
           scenario={{
             meta: { id: 'map_edit', name: 'Scenario', author: '', version: '', summary: '' },
             worldMarkdown: '',
-            characters,
-            enemies,
+            heroes,
+            monsters: enemies,
             chests,
             maps,
             mediaPool,

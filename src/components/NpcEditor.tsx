@@ -647,11 +647,11 @@ export const NpcEditor: React.FC<NpcEditorProps> = ({ scenario, onChangeScenario
                               onChange={(e) =>
                                 updateRule({ requiredDefeatedPlacementId: e.target.value || undefined })
                               }
-                              placeholder="Enemy/Boss placement ID"
+                              placeholder="Monster/Boss placement ID"
                             />
                           </label>
                           <label style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
-                            When Enemy Template Defeated:
+                            When Monster Template Defeated:
                             <select
                               style={{ width: '100%', marginTop: 2 }}
                               value={rule.requiredDefeatedEnemyId ?? ''}
@@ -660,7 +660,7 @@ export const NpcEditor: React.FC<NpcEditorProps> = ({ scenario, onChangeScenario
                               }
                             >
                               <option value="">(Any)</option>
-                              {scenario.enemies.map((en) => (
+                              {scenario.monsters.map((en) => (
                                 <option key={en.id} value={en.id}>
                                   {en.name} ({en.id})
                                 </option>

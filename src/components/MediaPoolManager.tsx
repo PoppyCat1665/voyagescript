@@ -886,7 +886,7 @@ export const MediaPoolManager: React.FC<MediaPoolManagerProps> = ({
               </div>
             </div>
 
-            {/* Custom Playlists (Selectable in Maps & Enemy Battles) */}
+            {/* Custom Playlists (Selectable in Maps & Monster Battles) */}
             <div className="card">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
                 <div>
@@ -894,7 +894,7 @@ export const MediaPoolManager: React.FC<MediaPoolManagerProps> = ({
                     <Music size={15} /> Custom Playlists ({customPlaylists.length})
                   </strong>
                   <div style={{ fontSize: '0.74rem', color: 'var(--muted)', marginTop: 2 }}>
-                    Assign a playlist to any Map or Enemy Battle in Map Editor — picks 1 track at random to loop.
+                    Assign a playlist to any Map or Monster Battle in Map Editor — picks 1 track at random to loop.
                   </div>
                 </div>
                 <button type="button" className="btn btn-sm btn-primary" onClick={addNewPlaylist}>

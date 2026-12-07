@@ -28,7 +28,7 @@ function makeHero(id = 'hero_1', controllerId = 'ctrl_1', overrides: Partial<Com
   return {
     instanceId: id,
     sourceId: 'char_knight',
-    kind: 'character',
+    kind: 'hero',
     name: 'Alden',
     level: 3,
     maxHp: 35,
@@ -191,8 +191,8 @@ function makeScenario(): Scenario {
   return {
     meta: { id: 'scn_npc_test', name: 'NPC Test Scenario', author: 'Test', version: '1.0.0', summary: '' },
     worldMarkdown: '# World',
-    characters: [],
-    enemies: [],
+    heroes: [],
+    monsters: [],
     chests: [],
     maps: [
       { id: 'map_town', name: 'Town', width: 10, height: 10, tiles: Array(100).fill('stone'), placements: [] },

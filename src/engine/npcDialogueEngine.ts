@@ -92,7 +92,7 @@ export interface DialogueStepResult {
 const FALLBACK_ACTOR: CombatantState = {
   instanceId: 'npc_eval_actor',
   sourceId: 'npc_eval_actor',
-  kind: 'character',
+  kind: 'hero',
   name: 'Party',
   level: 1,
   maxHp: 20,

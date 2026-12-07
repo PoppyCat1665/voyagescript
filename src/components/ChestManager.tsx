@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Coins, Lock, PackageOpen, Plus, Sparkles, Trash2, Unlock } from 'lucide-react';
-import type { AwardedItem, Character, Chest, ItemRarity, ItemType, LootItem, SessionLogEntry, Skill, SkillAttackType, SkillTarget } from '../types/scenario';
+import type { AwardedItem, Hero, Chest, ItemRarity, ItemType, LootItem, SessionLogEntry, Skill, SkillAttackType, SkillTarget } from '../types/scenario';
 import { openChest } from '../engine/loot';
 import { rollDice } from '../engine/dice';
 import { EffectBuilder } from './EffectBuilder';
@@ -8,7 +8,7 @@ import { nextBlockId } from '../engine/scriptCodec';
 
 interface ChestManagerProps {
   chests: Chest[];
-  characters?: Character[];
+  heroes?: Hero[];
   partyGold: number;
   inventory: AwardedItem[];
   onChangeChests: (chests: Chest[]) => void;
@@ -45,7 +45,7 @@ function makeDefaultScrollSkill(): Skill {
 
 export const ChestManager: React.FC<ChestManagerProps> = ({
   chests,
-  characters = [],
+  heroes = [],
   partyGold,
   inventory,
   onChangeChests,
@@ -370,7 +370,7 @@ export const ChestManager: React.FC<ChestManagerProps> = ({
                     const sk = item.teachesSkill ?? makeDefaultScrollSkill();
                     const updateScrollSkill = (nextSk: Skill) =>
                       updateItem({ ...item, teachesSkill: nextSk });
-                    const allHeroSkills = characters.flatMap((ch) =>
+                    const allHeroSkills = heroes.flatMap((ch) =>
                       ch.skills.map((s) => ({ heroName: ch.name, skill: s }))
                     );
                     const allowed = item.allowedHeroIds ?? [];
@@ -470,12 +470,12 @@ export const ChestManager: React.FC<ChestManagerProps> = ({
                           placeholder="Skill description..."
                         />
 
-                        {characters.length > 0 && (
+                        {heroes.length > 0 && (
                           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
                             <span style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
                               Hero Restriction ({allowed.length === 0 ? 'Any Hero' : `${allowed.length} selected`}):
                             </span>
-                            {characters.map((ch) => {
+                            {heroes.map((ch) => {
                               const checked = allowed.includes(ch.id);
                               return (
                                 <label key={ch.id} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.76rem', cursor: 'pointer' }}>

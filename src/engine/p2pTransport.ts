@@ -6,7 +6,7 @@ import type {
   PeerIntent,
   RoomPlayer,
 } from '../types/multiplayer';
-import type { CampaignResultsPayload, Character, Scenario } from '../types/scenario';
+import type { CampaignResultsPayload, Hero, Scenario } from '../types/scenario';
 
 export const TRYSTERO_APP_ID = 'voyagescript-p2p-v1';
 export const SCENARIO_CHUNK_SIZE = 16384;
@@ -469,7 +469,7 @@ export function applyLobbyIntent(
   state: LobbyState,
   intent: PeerIntent,
   peerId: string,
-  availableCharacters: Character[],
+  availableCharacters: Hero[],
 ): LobbyIntentResult {
   if (intent.type === 'JoinLobbyIntent') {
     const existingIdx = state.players.findIndex((p) => p.controllerId === intent.controllerId);
@@ -719,15 +719,15 @@ export function markLobbyPeerDisconnected(state: LobbyState, peerId: string): Lo
 
 export interface FinalizedLobbyMatch {
   lobbyState: LobbyState;
-  claimedHeroes: Array<Character & { controllerId: string }>;
+  claimedHeroes: Array<Hero & { controllerId: string }>;
   benchedHeroIds: string[];
 }
 
 export function finalizeLobbyStart(state: LobbyState, scenario: Scenario): FinalizedLobbyMatch {
-  const claimedHeroes: Array<Character & { controllerId: string }> = [];
+  const claimedHeroes: Array<Hero & { controllerId: string }> = [];
   const benchedHeroIds: string[] = [];
 
-  for (const character of scenario.characters) {
+  for (const character of scenario.heroes) {
     const controllerId = state.heroClaims[character.id];
     if (controllerId) {
       claimedHeroes.push({

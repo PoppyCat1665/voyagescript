@@ -1427,7 +1427,7 @@ export const DialogueNodeGraphModal: React.FC<DialogueNodeGraphModalProps> = ({
                       Trigger Encounter Mid-Conversation (optional):
                     </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                      {scenario.enemies.map((en) => {
+                      {scenario.monsters.map((en) => {
                         const checked = (selectedNode.triggerEnemyIds ?? []).includes(en.id);
                         return (
                           <label

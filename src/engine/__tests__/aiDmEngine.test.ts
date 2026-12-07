@@ -20,7 +20,7 @@ function makeDummyHero(overrides: Partial<CombatantState> = {}): CombatantState 
   return {
     instanceId: 'hero_1',
     sourceId: 'char_1',
-    kind: 'character',
+    kind: 'hero',
     name: 'Alden',
     level: 4,
     atkBonus: 4,
@@ -44,7 +44,7 @@ function makeWorldState(): MutableAiWorldState {
   const hero = makeDummyHero();
   return {
     liveMaps: JSON.parse(JSON.stringify(STARTER_SCENARIO.maps ?? [])),
-    liveEnemiesCatalog: JSON.parse(JSON.stringify(STARTER_SCENARIO.enemies)),
+    liveEnemiesCatalog: JSON.parse(JSON.stringify(STARTER_SCENARIO.monsters)),
     liveChests: JSON.parse(JSON.stringify(STARTER_SCENARIO.chests)),
     liveCustomTerrains: [],
     liveEnemies: [
@@ -52,7 +52,7 @@ function makeWorldState(): MutableAiWorldState {
         id: 'en_live_1',
         x: 5,
         y: 3,
-        enemyIds: [STARTER_SCENARIO.enemies[0]?.id ?? 'goblin'],
+        enemyIds: [STARTER_SCENARIO.monsters[0]?.id ?? 'goblin'],
         label: 'Goblin Scout',
         ambushable: true,
         roamMode: 'wander_chase',

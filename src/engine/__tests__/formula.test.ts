@@ -8,7 +8,7 @@ describe('formula & live validation', () => {
   const actor: CombatantState = {
     instanceId: 'a1',
     sourceId: 'c1',
-    kind: 'character',
+    kind: 'hero',
     name: 'Hero',
     maxHp: 30,
     currentHp: 30,
@@ -25,7 +25,7 @@ describe('formula & live validation', () => {
   const target: CombatantState = {
     instanceId: 'e1',
     sourceId: 'en1',
-    kind: 'enemy',
+    kind: 'monster',
     name: 'Raider',
     maxHp: 40,
     currentHp: 40,

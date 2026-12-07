@@ -1117,8 +1117,8 @@ const BlockListEditor: React.FC<BlockListEditorProps> = ({
                       >
                         <option value="target">to target</option>
                         <option value="self">to self</option>
-                        <option value="all_enemies">to all enemies</option>
-                        <option value="all_allies">to all allies</option>
+                        <option value="all_monsters">to all monsters</option>
+                        <option value="all_heroes">to all heroes</option>
                         <option value="lowest_hp_ally">to lowest HP ally</option>
                         <option value="lowest_sp_ally">to lowest SP ally</option>
                         <option value="lowest_mana_ally">to lowest Mana ally</option>
@@ -1155,8 +1155,8 @@ const BlockListEditor: React.FC<BlockListEditorProps> = ({
                   >
                     <option value="self">on self</option>
                     <option value="target">on target</option>
-                    <option value="all_enemies">on all enemies</option>
-                    <option value="all_allies">on all allies</option>
+                    <option value="all_monsters">on all monsters</option>
+                    <option value="all_heroes">on all heroes</option>
                     <option value="lowest_hp_ally">on lowest HP ally</option>
                     <option value="lowest_sp_ally">on lowest SP ally</option>
                     <option value="lowest_mana_ally">on lowest Mana ally</option>
@@ -2129,7 +2129,7 @@ export const EffectBuilder: React.FC<EffectBuilderProps> = ({
     const dummyActor: CombatantState = {
       instanceId: 'test_actor',
       sourceId: 'test',
-      kind: 'character',
+      kind: 'hero',
       name: 'Hero (Test)',
       maxHp: 30,
       currentHp: 20,
@@ -2142,7 +2142,7 @@ export const EffectBuilder: React.FC<EffectBuilderProps> = ({
     const dummyTarget: CombatantState = {
       instanceId: 'test_target',
       sourceId: 'test_e',
-      kind: 'enemy',
+      kind: 'monster',
       name: 'Goblin (Test)',
       maxHp: 20,
       currentHp: 8,

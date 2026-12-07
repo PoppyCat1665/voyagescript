@@ -269,8 +269,8 @@ export const FileManager: React.FC<FileManagerProps> = ({
                       {scn.meta.summary || 'No summary provided.'}
                     </p>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      <span className="badge badge-emerald">{scn.characters.length} Heroes</span>
-                      <span className="badge badge-crimson">{scn.enemies.length} Enemies</span>
+                      <span className="badge badge-emerald">{scn.heroes.length} Heroes</span>
+                      <span className="badge badge-crimson">{scn.monsters.length} Enemies</span>
                       <span className="badge badge-purple">{areaCount} Map Area(s)</span>
                       <span className="badge badge-cyan">{scn.chests.length} Chests</span>
                     </div>
@@ -409,8 +409,8 @@ export const FileManager: React.FC<FileManagerProps> = ({
                           {scn.meta.summary || 'No summary provided.'}
                         </p>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                          <span className="badge badge-emerald">{scn.characters.length} Heroes</span>
-                          <span className="badge badge-crimson">{scn.enemies.length} Enemies</span>
+                          <span className="badge badge-emerald">{scn.heroes.length} Heroes</span>
+                          <span className="badge badge-crimson">{scn.monsters.length} Enemies</span>
                           <span className="badge badge-purple">{areaCount} Map Area(s)</span>
                           <span className="badge badge-cyan">{scn.chests.length} Chests</span>
                         </div>

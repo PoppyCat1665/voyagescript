@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
-import type { Character, Chest, Enemy, Scenario, ScenarioMeta, VoyageScriptSave } from '../types/scenario';
+import type { Hero, Chest, Monster, Scenario, ScenarioMeta, VoyageScriptSave } from '../types/scenario';
+import { migrateLegacySave, migrateLegacyScenario } from './scenarioMigration';
 
 function slugify(name: string): string {
   return name
@@ -17,12 +18,12 @@ export async function scenarioToZipBlob(scenario: Scenario): Promise<Blob> {
   root.file('world.md', scenario.worldMarkdown);
 
   const charsDir = root.folder('characters')!;
-  for (const ch of scenario.characters) {
+  for (const ch of scenario.heroes) {
     charsDir.file(`${slugify(ch.name || ch.id)}.json`, JSON.stringify(ch, null, 2));
   }
 
   const enemiesDir = root.folder('enemies')!;
-  for (const en of scenario.enemies) {
+  for (const en of scenario.monsters) {
     enemiesDir.file(`${slugify(en.name || en.id)}.json`, JSON.stringify(en, null, 2));
   }
 
@@ -125,8 +126,8 @@ function parseScenarioEntries(entries: RawFileEntry[], fallbackName = 'Imported 
     summary: '',
   };
   let worldMarkdown = '# World Background\n\nDescribe your world here.';
-  const characters: Character[] = [];
-  const enemies: Enemy[] = [];
+  const heroes: Hero[] = [];
+  const monsters: Monster[] = [];
   const chests: Chest[] = [];
   let scenes: Scenario['scenes'] = undefined;
   let map: Scenario['map'] = undefined;
@@ -202,20 +203,20 @@ function parseScenarioEntries(entries: RawFileEntry[], fallbackName = 'Imported 
       globalCombatEnd = parsed.globalCombatEnd;
       globalHeroAmbush = parsed.globalHeroAmbush;
       globalEnemyDanger = parsed.globalEnemyDanger;
-    } else if (rel[0] === 'characters' && joined.endsWith('.json')) {
-      characters.push(JSON.parse(entry.text));
-    } else if (rel[0] === 'enemies' && joined.endsWith('.json')) {
-      enemies.push(JSON.parse(entry.text));
+    } else if ((rel[0] === 'heroes' || rel[0] === 'characters') && joined.endsWith('.json')) {
+      heroes.push(JSON.parse(entry.text));
+    } else if ((rel[0] === 'monsters' || rel[0] === 'enemies') && joined.endsWith('.json')) {
+      monsters.push(JSON.parse(entry.text));
     } else if (rel[0] === 'chests' && joined.endsWith('.json')) {
       chests.push(JSON.parse(entry.text));
     }
   }
 
-  return {
+  return migrateLegacyScenario({
     meta,
     worldMarkdown,
-    characters,
-    enemies,
+    heroes,
+    monsters,
     chests,
     scenes,
     map,
@@ -233,7 +234,7 @@ function parseScenarioEntries(entries: RawFileEntry[], fallbackName = 'Imported 
     globalCombatEnd,
     globalHeroAmbush,
     globalEnemyDanger,
-  };
+  });
 }
 
 export async function importScenarioZip(data: Blob | ArrayBuffer | Uint8Array): Promise<Scenario> {
@@ -262,12 +263,13 @@ export async function importScenarioFile(file: File): Promise<Scenario> {
     if (!parsed || typeof parsed !== 'object' || !parsed.meta) {
       throw new Error('Invalid JSON scenario file (missing meta).');
     }
+    const migrated = migrateLegacyScenario(parsed);
     return {
-      ...parsed,
-      worldMarkdown: parsed.worldMarkdown ?? '# World Background\n\nDescribe your world here.',
-      characters: Array.isArray(parsed.characters) ? parsed.characters : [],
-      enemies: Array.isArray(parsed.enemies) ? parsed.enemies : [],
-      chests: Array.isArray(parsed.chests) ? parsed.chests : [],
+      ...migrated,
+      worldMarkdown: migrated.worldMarkdown ?? '# World Background\n\nDescribe your world here.',
+      heroes: Array.isArray(migrated.heroes) ? migrated.heroes : [],
+      monsters: Array.isArray(migrated.monsters) ? migrated.monsters : [],
+      chests: Array.isArray(migrated.chests) ? migrated.chests : [],
     };
   }
   return importScenarioZip(file);
@@ -302,5 +304,5 @@ export async function importSaveVsp(file: File): Promise<VoyageScriptSave> {
   if (!parsed || parsed.format !== 'voyagescript-save' || !parsed.scenarioId || !parsed.currentMapId) {
     throw new Error('Invalid .vsp VoyageScript Save file.');
   }
-  return parsed;
+  return migrateLegacySave(parsed);
 }

@@ -47,7 +47,7 @@ describe('TCS Campaign structural & balance validation', () => {
     const chestIds = scenario.chests.map((c) => c.id);
     expect(new Set(chestIds).size).toBe(chestIds.length);
 
-    const enemyIds = scenario.enemies.map((e) => e.id);
+    const enemyIds = scenario.monsters.map((e) => e.id);
     expect(new Set(enemyIds).size).toBe(enemyIds.length);
 
     const npcIds = (scenario.npcs ?? []).map((n) => n.id);
@@ -125,7 +125,7 @@ describe('TCS Campaign structural & balance validation', () => {
       expect(bossPl?.battleBgmId).toBe(BOSS_BGM[w]);
     }
 
-    const p5Boss = scenario.enemies.find((e) => e.id === 'en_p5_boss')!;
+    const p5Boss = scenario.monsters.find((e) => e.id === 'en_p5_boss')!;
     expect(BOSS_BGM[5]).toBe(BGM.finalboss);
     expect(p5Boss.onCombatEnd?.some((b) => b.type === 'complete_campaign')).toBe(true);
   });
@@ -138,7 +138,7 @@ describe('TCS Campaign structural & balance validation', () => {
     }
 
     // Standard enemies have 2-4 skills, minibosses 3-5, bosses 5-7
-    for (const e of scenario.enemies) {
+    for (const e of scenario.monsters) {
       if (e.tier === 'standard') {
         expect(e.combatSkills.length).toBeGreaterThanOrEqual(2);
         expect(e.combatSkills.length).toBeLessThanOrEqual(4);
@@ -153,7 +153,7 @@ describe('TCS Campaign structural & balance validation', () => {
   });
 
   it('simulates encounters within target turn & SP bounds', () => {
-    const enemyById = new Map(scenario.enemies.map((e) => [e.id, e]));
+    const enemyById = new Map(scenario.monsters.map((e) => [e.id, e]));
     const cases = [
       { wing: 1 as const, mapId: PORTAL_META[1].mapId, lvl: 1, baton: BATON_BONUSES.none, extra: [] },
       { wing: 2 as const, mapId: PORTAL_META[2].mapId, lvl: 3, baton: BATON_BONUSES.reinforced, extra: [ALL_SCROLLS[0].teachesSkill!] },
@@ -175,7 +175,7 @@ describe('TCS Campaign structural & balance validation', () => {
         heroLevel: c.lvl,
         batonBonus: c.baton,
         extraSkills: c.extra,
-        enemies: patEnemyIds.map((id) => enemyById.get(id)!),
+        monsters: patEnemyIds.map((id) => enemyById.get(id)!),
         ambush: true,
       });
       const rMini = simulateEncounter(scenario, {
@@ -184,7 +184,7 @@ describe('TCS Campaign structural & balance validation', () => {
         heroLevel: c.lvl,
         batonBonus: c.baton,
         extraSkills: c.extra,
-        enemies: (mini.enemyIds ?? []).map((id) => enemyById.get(id)!),
+        monsters: (mini.enemyIds ?? []).map((id) => enemyById.get(id)!),
         sequences: mini.enemySkillSequences,
       });
       const rBoss = simulateEncounter(scenario, {
@@ -193,7 +193,7 @@ describe('TCS Campaign structural & balance validation', () => {
         heroLevel: c.lvl + 1,
         batonBonus: c.baton,
         extraSkills: c.extra,
-        enemies: (boss.enemyIds ?? []).map((id) => enemyById.get(id)!),
+        monsters: (boss.enemyIds ?? []).map((id) => enemyById.get(id)!),
         sequences: boss.enemySkillSequences,
       });
 
@@ -211,11 +211,11 @@ describe('TCS Campaign structural & balance validation', () => {
 
   it('provides a 2-hero Co-op Squad variant with Attacker & Support heroes and 2 Hub spawns', async () => {
     const { TCS_COOP_CAMPAIGN } = await import('./index');
-    expect(TCS_COOP_CAMPAIGN.characters.map((c) => c.id)).toEqual(['ch_vanguard', 'ch_support']);
+    expect(TCS_COOP_CAMPAIGN.heroes.map((c) => c.id)).toEqual(['ch_vanguard', 'ch_support']);
     const hub = TCS_COOP_CAMPAIGN.maps!.find((m) => m.id === HUB_ID)!;
     const heroSpawns = hub.placements.filter((p) => p.kind === 'hero');
     expect(heroSpawns.length).toBe(2);
-    for (const ch of TCS_COOP_CAMPAIGN.characters) {
+    for (const ch of TCS_COOP_CAMPAIGN.heroes) {
       expect(ch.skills.length).toBe(4);
       expect((ch.levelUpRewards ?? []).length).toBe(3);
       expect(ch.minSp).toBe(SP_MIN);

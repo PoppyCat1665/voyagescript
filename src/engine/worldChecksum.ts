@@ -15,7 +15,7 @@ export function computeWorldChecksum(scenario: Scenario): string {
   const signature = JSON.stringify({
     id: scenario.meta.id,
     maps: maps.map((m) => ({ id: m.id, w: m.width, h: m.height })),
-    characters: scenario.characters.map((c) => c.id),
+    heroes: scenario.heroes.map((c) => c.id),
   });
   let hash = 0x811c9dc5;
   for (let i = 0; i < signature.length; i += 1) {

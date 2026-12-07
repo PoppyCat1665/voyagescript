@@ -1,0 +1,185 @@
+import type {
+  CombatantState,
+  EffectBlock,
+  Hero,
+  Monster,
+  Scenario,
+  Skill,
+  VoyageScriptSave,
+} from '../types/scenario';
+
+const SCOPE_MAP: Record<string, string> = {
+  all_enemies: 'all_monsters',
+  all_allies: 'all_heroes',
+  ran_enemy: 'ran_monster',
+  ran_ally: 'ran_hero',
+};
+
+const SKILL_TARGET_MAP: Record<string, Skill['target']> = {
+  single_enemy: 'single_monster',
+  single_ally: 'single_hero',
+};
+
+export function migrateLegacyScope(scope: string | undefined): string | undefined {
+  if (!scope) return scope;
+  return SCOPE_MAP[scope] ?? scope;
+}
+
+export function migrateEffectBlocks(blocks: EffectBlock[] | undefined): EffectBlock[] | undefined {
+  if (!Array.isArray(blocks)) return blocks;
+  return blocks.map((b) => {
+    const next = { ...b } as Record<string, unknown>;
+    if (typeof next.scope === 'string') {
+      next.scope = migrateLegacyScope(next.scope);
+    }
+    if (typeof next.targetScope === 'string') {
+      next.targetScope = migrateLegacyScope(next.targetScope);
+    }
+    if (Array.isArray(next.onHeads)) {
+      next.onHeads = migrateEffectBlocks(next.onHeads as EffectBlock[]);
+    }
+    if (Array.isArray(next.onTails)) {
+      next.onTails = migrateEffectBlocks(next.onTails as EffectBlock[]);
+    }
+    if (Array.isArray(next.children)) {
+      next.children = migrateEffectBlocks(next.children as EffectBlock[]);
+    }
+    if (Array.isArray(next.thenBlocks)) {
+      next.thenBlocks = migrateEffectBlocks(next.thenBlocks as EffectBlock[]);
+    }
+    if (Array.isArray(next.elseBlocks)) {
+      next.elseBlocks = migrateEffectBlocks(next.elseBlocks as EffectBlock[]);
+    }
+    if (Array.isArray(next.elifBranches)) {
+      next.elifBranches = (next.elifBranches as Array<{ condition: unknown; blocks: EffectBlock[] }>).map((br) => ({
+        ...br,
+        blocks: migrateEffectBlocks(br.blocks) ?? [],
+      }));
+    }
+    return next as EffectBlock;
+  });
+}
+
+export function migrateSkill(skill: Skill): Skill {
+  const rawTarget = skill.target as string;
+  const target = SKILL_TARGET_MAP[rawTarget] ?? skill.target;
+  return {
+    ...skill,
+    target,
+    blocks: migrateEffectBlocks(skill.blocks) ?? [],
+  };
+}
+
+function migrateHero(rawHero: Record<string, unknown>): Hero {
+  const h = rawHero as unknown as Hero & { onEnemyDefeat?: EffectBlock[] };
+  const { onEnemyDefeat, ...rest } = h;
+  const onMonsterDefeat = migrateEffectBlocks(h.onMonsterDefeat ?? onEnemyDefeat);
+  return {
+    ...rest,
+    skills: Array.isArray(h.skills) ? h.skills.map(migrateSkill) : [],
+    levelUpRewards: Array.isArray(h.levelUpRewards)
+      ? h.levelUpRewards.map((r) => ({
+          ...r,
+          skill: r.skill ? migrateSkill(r.skill) : r.skill,
+        }))
+      : h.levelUpRewards,
+    onTurnStart: migrateEffectBlocks(h.onTurnStart),
+    onTurnEnd: migrateEffectBlocks(h.onTurnEnd),
+    onCombatStart: migrateEffectBlocks(h.onCombatStart),
+    onCombatEnd: migrateEffectBlocks(h.onCombatEnd),
+    onCombatEnter: migrateEffectBlocks(h.onCombatEnter),
+    onAmbush: migrateEffectBlocks(h.onAmbush),
+    ...(onMonsterDefeat ? { onMonsterDefeat } : {}),
+  };
+}
+
+function migrateMonster(rawMonster: Record<string, unknown>): Monster {
+  const m = rawMonster as unknown as Monster;
+  return {
+    ...m,
+    combatSkills: Array.isArray(m.combatSkills) ? m.combatSkills.map(migrateSkill) : [],
+    onTurnStart: migrateEffectBlocks(m.onTurnStart),
+    onTurnEnd: migrateEffectBlocks(m.onTurnEnd),
+    onCombatStart: migrateEffectBlocks(m.onCombatStart),
+    onCombatEnd: migrateEffectBlocks(m.onCombatEnd),
+    onDefeat: migrateEffectBlocks(m.onDefeat),
+  };
+}
+
+export function migrateLegacyScenario(raw: unknown): Scenario {
+  const obj = (raw ?? {}) as Record<string, unknown>;
+  const rawHeroes = Array.isArray(obj.heroes)
+    ? obj.heroes
+    : Array.isArray(obj.characters)
+      ? obj.characters
+      : [];
+  const rawMonsters = Array.isArray(obj.monsters)
+    ? obj.monsters
+    : Array.isArray(obj.enemies)
+      ? obj.enemies
+      : [];
+
+  const {
+    characters: _legacyChars,
+    enemies: _legacyEnemies,
+    globalEnemyDefeat: legacyGlobalEnemyDefeat,
+    ...rest
+  } = obj;
+
+  const globalMonsterDefeat = migrateEffectBlocks(
+    (obj.globalMonsterDefeat ?? legacyGlobalEnemyDefeat) as EffectBlock[] | undefined
+  );
+
+  return {
+    ...(rest as unknown as Scenario),
+    heroes: rawHeroes.map((h) => migrateHero(h as Record<string, unknown>)),
+    monsters: rawMonsters.map((m) => migrateMonster(m as Record<string, unknown>)),
+    globalTurnStart: migrateEffectBlocks(obj.globalTurnStart as EffectBlock[] | undefined),
+    globalTurnEnd: migrateEffectBlocks(obj.globalTurnEnd as EffectBlock[] | undefined),
+    globalCombatStart: migrateEffectBlocks(obj.globalCombatStart as EffectBlock[] | undefined),
+    globalCombatEnd: migrateEffectBlocks(obj.globalCombatEnd as EffectBlock[] | undefined),
+    globalHeroAmbush: migrateEffectBlocks(obj.globalHeroAmbush as EffectBlock[] | undefined),
+    globalEnemyDanger: migrateEffectBlocks(obj.globalEnemyDanger as EffectBlock[] | undefined),
+    ...(globalMonsterDefeat ? { globalMonsterDefeat } : {}),
+  };
+}
+
+export function migrateCombatantState(raw: CombatantState): CombatantState {
+  const legacy = raw as CombatantState & { onEnemyDefeat?: EffectBlock[] };
+  const rawKind = legacy.kind as string;
+  const kind: CombatantState['kind'] =
+    rawKind === 'character' || rawKind === 'hero' ? 'hero' : 'monster';
+  const { onEnemyDefeat, ...rest } = legacy;
+  const onMonsterDefeat = migrateEffectBlocks(legacy.onMonsterDefeat ?? onEnemyDefeat);
+  return {
+    ...rest,
+    kind,
+    skills: Array.isArray(legacy.skills) ? legacy.skills.map(migrateSkill) : [],
+    onTurnStart: migrateEffectBlocks(legacy.onTurnStart),
+    onTurnEnd: migrateEffectBlocks(legacy.onTurnEnd),
+    onCombatStart: migrateEffectBlocks(legacy.onCombatStart),
+    onCombatEnd: migrateEffectBlocks(legacy.onCombatEnd),
+    onCombatEnter: migrateEffectBlocks(legacy.onCombatEnter),
+    onAmbush: migrateEffectBlocks(legacy.onAmbush),
+    onDefeat: migrateEffectBlocks(legacy.onDefeat),
+    ...(onMonsterDefeat ? { onMonsterDefeat } : {}),
+  };
+}
+
+export function migrateLegacySave(raw: unknown): VoyageScriptSave {
+  const save = (raw ?? {}) as VoyageScriptSave;
+  return {
+    ...save,
+    heroes: Array.isArray(save.heroes) ? save.heroes.map(migrateCombatantState) : [],
+    ...(save.aiSession?.liveEnemiesCatalog
+      ? {
+          aiSession: {
+            ...save.aiSession,
+            liveEnemiesCatalog: save.aiSession.liveEnemiesCatalog.map((m) =>
+              migrateMonster(m as unknown as Record<string, unknown>)
+            ),
+          },
+        }
+      : {}),
+  };
+}
