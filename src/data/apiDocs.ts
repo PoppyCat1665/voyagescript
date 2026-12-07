@@ -228,6 +228,20 @@ export const API_DOCS: ApiEntry[] = [
     ],
   },
   {
+    id: 'clear_shield',
+    name: 'clear_shield',
+    category: 'Combat & Actions',
+    signature: 'clear_shield(scope: Scope)',
+    summary: 'Resets temporary Shield to 0 on the target(s). Useful in Global On Combat End hooks so shields expire after each battle.',
+    params: [
+      { name: 'scope', type: 'Scope', description: 'self, target, all_heroes, all_monsters, ran_hero, ran_monster, ran_all, or a var target' },
+    ],
+    examples: [
+      'clear_shield(self)',
+      'clear_shield(all_heroes)',
+    ],
+  },
+  {
     id: 'revive',
     name: 'revive',
     category: 'Combat & Actions',
@@ -371,13 +385,13 @@ export const API_DOCS: ApiEntry[] = [
     id: 'hooks_overview',
     name: 'Lifecycle Hooks (Combat & Turn)',
     category: 'Formulas & Hooks',
-    signature: 'On Combat Start | On Combat End | On Turn Start | On Turn End | On Combat Enter | On Ambush',
+    signature: 'On Combat Start | On Combat End | On Turn Start | On Turn End | On Combat Enter | On Ambush | On Defeat | On Enemy Defeat',
     summary:
-      'Attach scripts to Characters, Enemies, or Global Rules to run automatically when combat starts/ends or at the start/end of every turn. Characters also support On Combat Enter (fires on initial combat start and mid-combat join-in) and On Ambush (fires on a mid-combat join-in when the SP-weighted coin flip lands Heads, targeting a random living enemy).',
+      'Attach scripts to Characters, Enemies, or Global Rules to run automatically when combat starts/ends or at the start/end of every turn. Characters also support On Combat Enter, On Ambush, and On Enemy Defeat. Enemies support On Defeat (fires when that enemy drops to 0 HP, with target = killer). Global Rules also support Global On Enemy Defeat (fires whenever any enemy is defeated in combat).',
     examples: [
       '# Example Global On Turn End (Burn tick):\nif actor.Burn["turns"] > 0:\n  dmg(actor.Burn["dmg"], self)\n  self.Burn["turns"] -= 1',
       '# Example Character On Combat Enter:\nshield(4, self)\nlog("Entered the fray!")',
-      '# Example Character On Ambush (target = random living enemy):\ndmg(8, target)\nlog("Ambush strike!")',
+      '# Example Enemy On Defeat (target = killer) & Global On Enemy Defeat:\nvar_apply("local", "Sorrow", { sp: 3, count: 3 }, "add", all_enemies)',
     ],
   },
   {
