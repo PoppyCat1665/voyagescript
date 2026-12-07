@@ -111,7 +111,7 @@ export type PeerIntent =
       type: 'FreeRoamInteractIntent';
       controllerId: string;
       heroId: string;
-      interactKind: 'chest' | 'floor_item' | 'door' | 'portal' | 'event_choice' | 'savepoint' | 'shop_buy' | 'ai_dm_prompt';
+      interactKind: 'chest' | 'floor_item' | 'door' | 'portal' | 'event_choice' | 'savepoint' | 'shop_buy' | 'shop_sell' | 'ai_dm_prompt';
       placementId?: string;
       choiceId?: string;
       shopItemId?: string;

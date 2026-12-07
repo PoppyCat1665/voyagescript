@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.1.2';
+export const APP_VERSION = 'v3.2.0-dev1';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.2.0-dev1',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Shop Buy / Sell / Both Mode, Landing Screen & Card Grid UI',
+    highlights: [
+      '**Shop Mode Toggle (`shopMode`):** Shops in `MapEditor.tsx` can now be set to **Buy Only**, **Sell Only**, or **Both**.',
+      '**Two-Step Buy / Sell Flow & Card Grid:** Opening a **Both** shop shows a **Buy Items** / **Sell Items** choice screen first before entering the responsive **Card Grid** listing, with full P2P `shop_sell` host validation & sync.',
+    ],
+  },
   {
     version: 'v3.1.2',
     date: '2026-12-06',

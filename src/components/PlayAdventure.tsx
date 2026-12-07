@@ -42,6 +42,7 @@ import type {
   ScenarioMap,
   SceneChoice,
   SessionLogEntry,
+  ShopItem,
   Skill,
   SkillAttackType,
   VariableDef,
@@ -624,6 +625,33 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   bossReadyCheckRef.current = bossReadyCheck;
   const [activeEvent, setActiveEvent] = useState<MapPlacement | null>(null);
   const [activeShop, setActiveShop] = useState<MapPlacement | null>(null);
+  const [shopScreen, setShopScreen] = useState<'menu' | 'buy' | 'sell'>('buy');
+
+  const openShop = (plc: MapPlacement) => {
+    setActiveShop(plc);
+    setShopScreen(plc.shopMode === 'both' ? 'menu' : plc.shopMode === 'sell' ? 'sell' : 'buy');
+  };
+
+  const getItemSellPrice = (item: LootItem, shopItems?: ShopItem[]): number => {
+    if (typeof item.sellPrice === 'number' && Number.isFinite(item.sellPrice)) {
+      return Math.max(0, Math.floor(item.sellPrice));
+    }
+    const matched = shopItems?.find((si) => si.item.id === item.id || si.item.name === item.name);
+    if (matched) return Math.max(1, Math.floor(matched.price * 0.5));
+    switch (item.rarity) {
+      case 'uncommon':
+        return 12;
+      case 'rare':
+        return 28;
+      case 'epic':
+        return 60;
+      case 'legendary':
+        return 120;
+      case 'common':
+      default:
+        return 5;
+    }
+  };
   const [activeSavepoint, setActiveSavepoint] = useState<MapPlacement | null>(null);
   const vspInputRef = useRef<HTMLInputElement>(null);
   const [liveEnemies, setLiveEnemies] = useState<AiLiveEnemyInstance[]>([]);
@@ -4801,7 +4829,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     if (multiplayerRole === 'peer') {
       if (!p2pSession) return;
       if (p.kind === 'shop') {
-        setActiveShop(p);
+        openShop(p);
         return;
       }
       if (p.kind === 'event' && !resolvedEventIds.includes(p.id)) {
@@ -4847,7 +4875,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     if (p.kind === 'chest' && !openedChestIds.includes(p.refId)) {
       openSpecificChest(p.refId, false, actingControllerId, onReject);
     } else if (p.kind === 'shop') {
-      setActiveShop(p);
+      openShop(p);
     } else if (p.kind === 'savepoint') {
       setActiveSavepoint(p);
     } else if (p.kind === 'event' && !isEventOrDecoGone(p)) {
@@ -7072,6 +7100,38 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         } else {
           reject('Not enough gold or item unavailable');
         }
+        return;
+      }
+      if (intent.interactKind === 'shop_sell' && plc && intent.shopItemId) {
+        if ((plc.shopMode ?? 'buy') === 'buy') {
+          reject('This shop does not buy items');
+          return;
+        }
+        const bag = getBagForController(intent.controllerId);
+        const entry = bag.find((e) => e.item.id === intent.shopItemId && e.quantity > 0);
+        if (!entry || entry.item.type === 'quest') {
+          reject('Item unavailable or cannot be sold');
+          return;
+        }
+        const sellPrice = getItemSellPrice(entry.item, plc.shopItems);
+        const consumedRes = consumeForController(intent.controllerId, entry.item.id, 1);
+        if (!consumedRes.consumed) {
+          reject('Failed to remove item from bag');
+          return;
+        }
+        const nextBags = awardForController(intent.controllerId, sellPrice, []);
+        emitLootToast(
+          buildLootToast({
+            targetControllerId: intent.controllerId,
+            sourceLabel: plc.shopName ?? plc.label ?? 'Shop',
+            gold: sellPrice,
+            items: [],
+          })
+        );
+        broadcastWorldSnapshot({
+          playerInventories: nextBags?.inventories,
+          playerGold: nextBags?.gold,
+        });
       }
       return;
     }
@@ -10015,13 +10075,20 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             alignItems: 'center',
             justifyContent: 'center',
             zIndex: 55,
-            padding: 20,
+            padding: 16,
           }}
         >
-          <div className="card" style={{ maxWidth: 540, width: '100%', borderColor: '#14b8a6' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span className="badge badge-cyan">SHOP</span>
+          <div className="card" style={{ maxWidth: 680, width: '100%', borderColor: '#14b8a6' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                {activeShop.shopMode === 'both' && shopScreen !== 'menu' && (
+                  <button type="button" className="btn btn-sm" onClick={() => setShopScreen('menu')}>
+                    ← Back
+                  </button>
+                )}
+                <span className="badge badge-cyan">
+                  {shopScreen === 'sell' ? 'SELL' : shopScreen === 'buy' ? 'BUY' : 'SHOP'}
+                </span>
                 <h3 style={{ margin: 0 }}>{activeShop.shopName ?? activeShop.label ?? 'Merchant'}</h3>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -10031,84 +10098,256 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 </button>
               </div>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: '60vh', overflowY: 'auto' }}>
-              {(activeShop.shopItems ?? []).length === 0 ? (
-                <p className="muted">This merchant has nothing in stock.</p>
-              ) : (
-                (activeShop.shopItems ?? []).map((si) => {
-                  const canAfford = activeGold >= si.price;
-                  return (
-                    <div
-                      key={si.id}
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: 10,
-                        padding: '8px 10px',
-                        borderRadius: 8,
-                        background: 'var(--surface-2)',
-                        border: '1px solid var(--border)',
-                      }}
-                    >
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>
-                          {si.item.name}
-                          {si.item.type === 'weapon' && (
-                            <span className="badge badge-crimson" style={{ marginLeft: 6, fontSize: '0.66rem' }}>
-                              +{si.item.atkBonus ?? 3} Atk
-                            </span>
-                          )}
-                          {si.item.type === 'armor' && (
-                            <span className="badge badge-cyan" style={{ marginLeft: 6, fontSize: '0.66rem' }}>
-                              +{si.item.acBonus ?? 2} AC
-                            </span>
-                          )}
+
+            {shopScreen === 'menu' ? (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
+                  gap: 12,
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setShopScreen('buy')}
+                  className="card"
+                  style={{
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    background: 'var(--surface-2)',
+                    borderColor: 'rgba(250, 204, 21, 0.45)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                    padding: 16,
+                  }}
+                >
+                  <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--gold)' }}>Buy Items</div>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
+                    Browse merchant stock ({(activeShop.shopItems ?? []).length} item{(activeShop.shopItems ?? []).length === 1 ? '' : 's'} available).
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShopScreen('sell')}
+                  className="card"
+                  style={{
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    background: 'var(--surface-2)',
+                    borderColor: 'rgba(45, 212, 191, 0.45)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                    padding: 16,
+                  }}
+                >
+                  <div style={{ fontSize: '1.05rem', fontWeight: 700, color: '#2dd4bf' }}>Sell Items</div>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
+                    Sell items from your bag ({activeInventory.filter((e) => e.quantity > 0).length} stack{activeInventory.filter((e) => e.quantity > 0).length === 1 ? '' : 's'} in bag).
+                  </div>
+                </button>
+              </div>
+            ) : shopScreen === 'buy' ? (
+              <div style={{ maxHeight: '62vh', overflowY: 'auto' }}>
+                {(activeShop.shopItems ?? []).length === 0 ? (
+                  <p className="muted">This merchant has nothing in stock.</p>
+                ) : (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 200px), 1fr))',
+                      gap: 10,
+                    }}
+                  >
+                    {(activeShop.shopItems ?? []).map((si) => {
+                      const canAfford = activeGold >= si.price;
+                      return (
+                        <div
+                          key={si.id}
+                          style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            justifyContent: 'space-between',
+                            gap: 10,
+                            padding: 12,
+                            borderRadius: 10,
+                            background: 'var(--surface-2)',
+                            border: '1px solid var(--border)',
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: 4 }}>
+                              {si.item.name}
+                            </div>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 6 }}>
+                              <span className="badge" style={{ fontSize: '0.65rem', textTransform: 'capitalize' }}>
+                                {si.item.type}
+                              </span>
+                              {si.item.type === 'weapon' && (
+                                <span className="badge badge-crimson" style={{ fontSize: '0.65rem' }}>
+                                  +{si.item.atkBonus ?? 3} Atk
+                                </span>
+                              )}
+                              {si.item.type === 'armor' && (
+                                <span className="badge badge-cyan" style={{ fontSize: '0.65rem' }}>
+                                  +{si.item.acBonus ?? 2} AC
+                                </span>
+                              )}
+                            </div>
+                            <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>{si.item.description}</div>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-primary"
+                            style={{ width: '100%', justifyContent: 'center' }}
+                            disabled={!canAfford}
+                            onClick={() => {
+                              if (!canAfford) return;
+                              if (multiplayerRole === 'peer') {
+                                void p2pSession?.sendIntent({
+                                  type: 'FreeRoamInteractIntent',
+                                  controllerId: localControllerId,
+                                  heroId: localHeroId,
+                                  interactKind: 'shop_buy',
+                                  placementId: activeShop.id,
+                                  shopItemId: si.item.id,
+                                });
+                                return;
+                              }
+                              const bought: AwardedItem = { item: si.item, quantity: 1 };
+                              const nextBags = awardForController(localControllerId, -si.price, [bought]);
+                              emitLootToast(
+                                buildLootToast({
+                                  targetControllerId: localControllerId,
+                                  sourceLabel: activeShop.shopName ?? activeShop.label ?? 'Shop',
+                                  items: [bought],
+                                })
+                              );
+                              setBanner(`Bought ${si.item.name} for ${si.price}g!`);
+                              if (multiplayerRole === 'host') {
+                                broadcastWorldSnapshot({
+                                  playerInventories: nextBags?.inventories,
+                                  playerGold: nextBags?.gold,
+                                });
+                              }
+                            }}
+                          >
+                            Buy ({si.price}g)
+                          </button>
                         </div>
-                        <div style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>{si.item.description}</div>
-                      </div>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-primary"
-                        disabled={!canAfford}
-                        onClick={() => {
-                          if (!canAfford) return;
-                          if (multiplayerRole === 'peer') {
-                            void p2pSession?.sendIntent({
-                              type: 'FreeRoamInteractIntent',
-                              controllerId: localControllerId,
-                              heroId: localHeroId,
-                              interactKind: 'shop_buy',
-                              placementId: activeShop.id,
-                              shopItemId: si.item.id,
-                            });
-                            return;
-                          }
-                          const bought: AwardedItem = { item: si.item, quantity: 1 };
-                          const nextBags = awardForController(localControllerId, -si.price, [bought]);
-                          emitLootToast(
-                            buildLootToast({
-                              targetControllerId: localControllerId,
-                              sourceLabel: activeShop.shopName ?? activeShop.label ?? 'Shop',
-                              items: [bought],
-                            })
-                          );
-                          setBanner(`Bought ${si.item.name} for ${si.price}g!`);
-                          if (multiplayerRole === 'host') {
-                            broadcastWorldSnapshot({
-                              playerInventories: nextBags?.inventories,
-                              playerGold: nextBags?.gold,
-                            });
-                          }
-                        }}
-                      >
-                        Buy ({si.price}g)
-                      </button>
-                    </div>
-                  );
-                })
-              )}
-            </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div style={{ maxHeight: '62vh', overflowY: 'auto' }}>
+                {activeInventory.filter((e) => e.quantity > 0).length === 0 ? (
+                  <p className="muted">Your bag is empty.</p>
+                ) : (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 200px), 1fr))',
+                      gap: 10,
+                    }}
+                  >
+                    {activeInventory
+                      .filter((e) => e.quantity > 0)
+                      .map((entry) => {
+                        const isQuest = entry.item.type === 'quest';
+                        const sellPrice = getItemSellPrice(entry.item, activeShop.shopItems);
+                        return (
+                          <div
+                            key={entry.item.id}
+                            style={{
+                              display: 'flex',
+                              flexDirection: 'column',
+                              justifyContent: 'space-between',
+                              gap: 10,
+                              padding: 12,
+                              borderRadius: 10,
+                              background: 'var(--surface-2)',
+                              border: '1px solid var(--border)',
+                            }}
+                          >
+                            <div>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6, marginBottom: 4 }}>
+                                <span style={{ fontWeight: 700, fontSize: '0.88rem' }}>{entry.item.name}</span>
+                                <span className="badge badge-gold" style={{ fontSize: '0.68rem', flexShrink: 0 }}>
+                                  x{entry.quantity}
+                                </span>
+                              </div>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 6 }}>
+                                <span className="badge" style={{ fontSize: '0.65rem', textTransform: 'capitalize' }}>
+                                  {entry.item.type}
+                                </span>
+                                {entry.item.type === 'weapon' && (
+                                  <span className="badge badge-crimson" style={{ fontSize: '0.65rem' }}>
+                                    +{entry.item.atkBonus ?? 3} Atk
+                                  </span>
+                                )}
+                                {entry.item.type === 'armor' && (
+                                  <span className="badge badge-cyan" style={{ fontSize: '0.65rem' }}>
+                                    +{entry.item.acBonus ?? 2} AC
+                                  </span>
+                                )}
+                              </div>
+                              <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>{entry.item.description}</div>
+                            </div>
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              style={{
+                                width: '100%',
+                                justifyContent: 'center',
+                                borderColor: isQuest ? undefined : 'rgba(45, 212, 191, 0.5)',
+                                color: isQuest ? 'var(--muted)' : '#2dd4bf',
+                              }}
+                              disabled={isQuest}
+                              onClick={() => {
+                                if (isQuest) return;
+                                if (multiplayerRole === 'peer') {
+                                  void p2pSession?.sendIntent({
+                                    type: 'FreeRoamInteractIntent',
+                                    controllerId: localControllerId,
+                                    heroId: localHeroId,
+                                    interactKind: 'shop_sell',
+                                    placementId: activeShop.id,
+                                    shopItemId: entry.item.id,
+                                  });
+                                  return;
+                                }
+                                const consumedRes = consumeForController(localControllerId, entry.item.id, 1);
+                                if (!consumedRes.consumed) return;
+                                const nextBags = awardForController(localControllerId, sellPrice, []);
+                                emitLootToast(
+                                  buildLootToast({
+                                    targetControllerId: localControllerId,
+                                    sourceLabel: activeShop.shopName ?? activeShop.label ?? 'Shop',
+                                    gold: sellPrice,
+                                    items: [],
+                                  })
+                                );
+                                setBanner(`Sold ${entry.item.name} for +${sellPrice}g!`);
+                                if (multiplayerRole === 'host') {
+                                  broadcastWorldSnapshot({
+                                    playerInventories: nextBags?.inventories,
+                                    playerGold: nextBags?.gold,
+                                  });
+                                }
+                              }}
+                            >
+                              {isQuest ? 'Key Item' : `Sell (+${sellPrice}g)`}
+                            </button>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

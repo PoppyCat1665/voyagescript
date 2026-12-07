@@ -2512,8 +2512,40 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                 value={shop.shopName ?? ''}
                 onChange={(e) => updateShop({ shopName: e.target.value, label: e.target.value || 'Shop' })}
                 placeholder="Shop Name"
-                style={{ minWidth: 200, flex: 1 }}
+                style={{ minWidth: 180, flex: 1 }}
               />
+              <div
+                style={{
+                  display: 'inline-flex',
+                  background: '#0d1117',
+                  border: '1px solid var(--border)',
+                  borderRadius: 8,
+                  padding: 2,
+                  gap: 2,
+                }}
+                title="Shop Mode"
+              >
+                {(
+                  [
+                    { id: 'buy', label: 'Buy Only' },
+                    { id: 'sell', label: 'Sell Only' },
+                    { id: 'both', label: 'Both' },
+                  ] as const
+                ).map((m) => {
+                  const active = (shop.shopMode ?? 'buy') === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      className={`btn btn-sm ${active ? 'btn-primary' : ''}`}
+                      onClick={() => updateShop({ shopMode: m.id })}
+                      style={{ fontSize: '0.74rem', padding: '3px 8px' }}
+                    >
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
               <button
                 type="button"
                 className="btn btn-sm btn-primary"

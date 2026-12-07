@@ -163,6 +163,7 @@ export interface MapPlacement {
   eventChoices?: SceneChoice[];
   doorCondition?: DoorCondition;
   shopName?: string;
+  shopMode?: 'buy' | 'sell' | 'both';
   shopItems?: ShopItem[];
   particleRef?: ParticleEmitterRef;
 }
@@ -474,6 +475,7 @@ export interface LootItem {
   useBlocks?: EffectBlock[];
   teachesSkill?: Skill;
   allowedHeroIds?: string[];
+  sellPrice?: number;
 }
 
 export interface Chest {
