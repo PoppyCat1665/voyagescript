@@ -1,19 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { ClipboardPaste, Copy, GripVertical, Package, Plus, Skull, Sparkles, Swords, Trash2, User } from 'lucide-react';
-import type { Character, EffectBlock, Enemy, ItemRarity, ItemType, LevelUpReward, LootItem, ParticleEmitterConfig, Skill, SkillAttackType, VariableDef } from '../types/scenario';
+import type { Hero, EffectBlock, Monster, ItemRarity, ItemType, LevelUpReward, LootItem, ParticleEmitterConfig, Skill, SkillAttackType, VariableDef } from '../types/scenario';
 import { EffectBuilder } from './EffectBuilder';
 import { nextBlockId } from '../engine/scriptCodec';
 
 interface EntityCreatorProps {
-  characters: Character[];
-  enemies: Enemy[];
+  heroes: Hero[];
+  enemies: Monster[];
   advancedMode?: boolean;
   varNames?: string[];
   variableDefs?: VariableDef[];
   itemNames?: string[];
   particles?: Record<string, ParticleEmitterConfig>;
-  onChangeCharacters: (chars: Character[]) => void;
-  onChangeEnemies: (enemies: Enemy[]) => void;
+  onChangeCharacters: (chars: Hero[]) => void;
+  onChangeEnemies: (enemies: Monster[]) => void;
   onOpenParticleEditor?: (emitterId?: string) => void;
 }
 
@@ -28,7 +28,7 @@ function makeBlankSkill(): Skill {
 }
 
 export const EntityCreator: React.FC<EntityCreatorProps> = ({
-  characters,
+  heroes,
   enemies,
   advancedMode = true,
   varNames = [],
@@ -39,17 +39,17 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
   onChangeEnemies,
   onOpenParticleEditor,
 }) => {
-  const [subTab, setSubTab] = useState<'characters' | 'enemies'>('characters');
-  const [selectedCharId, setSelectedCharId] = useState<string>(characters[0]?.id ?? '');
+  const [subTab, setSubTab] = useState<'heroes' | 'enemies'>('heroes');
+  const [selectedCharId, setSelectedCharId] = useState<string>(heroes[0]?.id ?? '');
   const [selectedEnemyId, setSelectedEnemyId] = useState<string>(enemies[0]?.id ?? '');
   const [scriptDropId, setScriptDropId] = useState<string | null>(null);
 
-  const activeChar = characters.find((c) => c.id === selectedCharId) ?? characters[0];
+  const activeChar = heroes.find((c) => c.id === selectedCharId) ?? heroes[0];
   const activeEnemy = enemies.find((e) => e.id === selectedEnemyId) ?? enemies[0];
 
   const addCharacter = () => {
     const id = `char_${Date.now().toString(36)}`;
-    const next: Character = {
+    const next: Hero = {
       id,
       name: 'New Adventurer',
       role: 'Fighter',
@@ -60,23 +60,23 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
       backstory: '',
       skills: [makeBlankSkill()],
     };
-    onChangeCharacters([...characters, next]);
+    onChangeCharacters([...heroes, next]);
     setSelectedCharId(id);
   };
 
-  const updateChar = (updated: Character) => {
-    onChangeCharacters(characters.map((c) => (c.id === updated.id ? updated : c)));
+  const updateChar = (updated: Hero) => {
+    onChangeCharacters(heroes.map((c) => (c.id === updated.id ? updated : c)));
   };
 
   const deleteChar = (id: string) => {
-    const filtered = characters.filter((c) => c.id !== id);
+    const filtered = heroes.filter((c) => c.id !== id);
     onChangeCharacters(filtered);
     setSelectedCharId(filtered[0]?.id ?? '');
   };
 
   const addEnemy = () => {
     const id = `en_${Date.now().toString(36)}`;
-    const next: Enemy = {
+    const next: Monster = {
       id,
       name: 'New Monster',
       tier: 'standard',
@@ -94,7 +94,7 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
     setSelectedEnemyId(id);
   };
 
-  const updateEnemy = (updated: Enemy) => {
+  const updateEnemy = (updated: Monster) => {
     onChangeEnemies(enemies.map((e) => (e.id === updated.id ? updated : e)));
   };
 
@@ -109,10 +109,10 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
       <div style={{ display: 'flex', gap: 8 }}>
         <button
           type="button"
-          className={`btn ${subTab === 'characters' ? 'btn-primary' : ''}`}
-          onClick={() => setSubTab('characters')}
+          className={`btn ${subTab === 'heroes' ? 'btn-primary' : ''}`}
+          onClick={() => setSubTab('heroes')}
         >
-          <User size={15} /> Heroes ({characters.length})
+          <User size={15} /> Heroes ({heroes.length})
         </button>
         <button
           type="button"
@@ -123,13 +123,13 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
         </button>
       </div>
 
-      {subTab === 'characters' && (
+      {subTab === 'heroes' && (
         <div className="split-layout">
           <div className="card split-sidebar-list">
             <button type="button" className="btn btn-primary btn-sm" onClick={addCharacter}>
               <Plus size={14} /> Add Hero
             </button>
-            {characters.map((ch) => (
+            {heroes.map((ch) => (
               <button
                 key={ch.id}
                 type="button"
@@ -267,7 +267,7 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
               </div>
 
               <SkillListEditor
-                title="Character Skills (Auto-Execute)"
+                title="Hero Skills (Auto-Execute)"
                 skills={activeChar.skills}
                 advancedMode={advancedMode}
                 varNames={varNames}
@@ -538,7 +538,7 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
                 variableDefs={variableDefs}
                     itemNames={itemNames}
                     onChange={(onCombatStart) => updateChar({ ...activeChar, onCombatStart })}
-                    title="Character On Combat Start Script"
+                    title="Hero On Combat Start Script"
                   />
                   <EffectBuilder
                     blocks={activeChar.onCombatEnd ?? []}
@@ -547,16 +547,16 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
                 variableDefs={variableDefs}
                     itemNames={itemNames}
                     onChange={(onCombatEnd) => updateChar({ ...activeChar, onCombatEnd })}
-                    title="Character On Combat End Script"
+                    title="Hero On Combat End Script"
                   />
                   <EffectBuilder
-                    blocks={activeChar.onEnemyDefeat ?? []}
+                    blocks={activeChar.onMonsterDefeat ?? []}
                     advancedMode={advancedMode}
                     varNames={varNames}
                     variableDefs={variableDefs}
                     itemNames={itemNames}
-                    onChange={(onEnemyDefeat) => updateChar({ ...activeChar, onEnemyDefeat })}
-                    title="Character On Enemy Defeat Script"
+                    onChange={(onMonsterDefeat) => updateChar({ ...activeChar, onMonsterDefeat })}
+                    title="Hero On Monster Defeat Script"
                   />
                   <EffectBuilder
                     blocks={activeChar.onTurnStart ?? []}
@@ -565,7 +565,7 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
                 variableDefs={variableDefs}
                     itemNames={itemNames}
                     onChange={(onTurnStart) => updateChar({ ...activeChar, onTurnStart })}
-                    title="Character On Turn Start Script"
+                    title="Hero On Turn Start Script"
                   />
                   <EffectBuilder
                     blocks={activeChar.onTurnEnd ?? []}
@@ -574,7 +574,7 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
                 variableDefs={variableDefs}
                     itemNames={itemNames}
                     onChange={(onTurnEnd) => updateChar({ ...activeChar, onTurnEnd })}
-                    title="Character On Turn End Script"
+                    title="Hero On Turn End Script"
                   />
                   <EffectBuilder
                     blocks={activeChar.onCombatEnter ?? []}
@@ -582,7 +582,7 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
                     varNames={varNames}
                     itemNames={itemNames}
                     onChange={(onCombatEnter) => updateChar({ ...activeChar, onCombatEnter })}
-                    title="Character On Combat Enter Script"
+                    title="Hero On Combat Enter Script"
                   />
                   <EffectBuilder
                     blocks={activeChar.onAmbush ?? []}
@@ -590,13 +590,13 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
                     varNames={varNames}
                     itemNames={itemNames}
                     onChange={(onAmbush) => updateChar({ ...activeChar, onAmbush })}
-                    title="Character On Ambush Script"
+                    title="Hero On Ambush Script"
                   />
                 </>
               )}
             </div>
           ) : (
-            <div className="card">No characters yet. Click "Add Character" to create one.</div>
+            <div className="card">No heroes yet. Click "Add Hero" to create one.</div>
           )}
         </div>
       )}
@@ -650,7 +650,7 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
                   <select
                     style={{ width: '100%' }}
                     value={activeEnemy.tier}
-                    onChange={(e) => updateEnemy({ ...activeEnemy, tier: e.target.value as Enemy['tier'] })}
+                    onChange={(e) => updateEnemy({ ...activeEnemy, tier: e.target.value as Monster['tier'] })}
                   >
                     <option value="minion">Minion</option>
                     <option value="standard">Standard</option>
@@ -666,7 +666,7 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
                     onChange={(e) =>
                       updateEnemy({
                         ...activeEnemy,
-                        encounterBehavior: e.target.value as Enemy['encounterBehavior'],
+                        encounterBehavior: e.target.value as Monster['encounterBehavior'],
                       })
                     }
                   >
@@ -763,7 +763,7 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
                 </div>
               </div>
 
-              {/* Enemy Loot Drops */}
+              {/* Monster Loot Drops */}
               <div className="card" style={{ background: 'var(--surface-2)', padding: 10 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                   <strong style={{ fontSize: '0.84rem', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -878,7 +878,7 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
               </div>
 
               <SkillListEditor
-                title="Enemy Combat Skills (Auto-Execute)"
+                title="Monster Combat Skills (Auto-Execute)"
                 skills={activeEnemy.combatSkills}
                 advancedMode={advancedMode}
                 varNames={varNames}
@@ -898,7 +898,7 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
                 variableDefs={variableDefs}
                     itemNames={itemNames}
                     onChange={(onCombatStart) => updateEnemy({ ...activeEnemy, onCombatStart })}
-                    title="Enemy On Combat Start Script"
+                    title="Monster On Combat Start Script"
                   />
                   <EffectBuilder
                     blocks={activeEnemy.onCombatEnd ?? []}
@@ -907,7 +907,7 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
                 variableDefs={variableDefs}
                     itemNames={itemNames}
                     onChange={(onCombatEnd) => updateEnemy({ ...activeEnemy, onCombatEnd })}
-                    title="Enemy On Combat End Script"
+                    title="Monster On Combat End Script"
                   />
                   <EffectBuilder
                     blocks={activeEnemy.onDefeat ?? []}
@@ -916,7 +916,7 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
                     variableDefs={variableDefs}
                     itemNames={itemNames}
                     onChange={(onDefeat) => updateEnemy({ ...activeEnemy, onDefeat })}
-                    title="Enemy On Defeat Script"
+                    title="Monster On Defeat Script"
                   />
                   <EffectBuilder
                     blocks={activeEnemy.onTurnStart ?? []}
@@ -925,7 +925,7 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
                 variableDefs={variableDefs}
                     itemNames={itemNames}
                     onChange={(onTurnStart) => updateEnemy({ ...activeEnemy, onTurnStart })}
-                    title="Enemy On Turn Start Script"
+                    title="Monster On Turn Start Script"
                   />
                   <EffectBuilder
                     blocks={activeEnemy.onTurnEnd ?? []}
@@ -934,13 +934,13 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
                 variableDefs={variableDefs}
                     itemNames={itemNames}
                     onChange={(onTurnEnd) => updateEnemy({ ...activeEnemy, onTurnEnd })}
-                    title="Enemy On Turn End Script"
+                    title="Monster On Turn End Script"
                   />
                 </>
               )}
             </div>
           ) : (
-            <div className="card">No enemies yet. Click "Add Enemy" to create one.</div>
+            <div className="card">No enemies yet. Click "Add Monster" to create one.</div>
           )}
         </div>
       )}
@@ -1254,7 +1254,7 @@ const SkillListEditor: React.FC<{
                 type="button"
                 className="btn btn-sm"
                 onClick={() => handleCopySkill(skill)}
-                title="Copy skill (can be pasted onto any Hero or Enemy)"
+                title="Copy skill (can be pasted onto any Hero or Monster)"
               >
                 <Copy size={13} />
                 {justCopiedId === skill.id ? ' Copied!' : ''}

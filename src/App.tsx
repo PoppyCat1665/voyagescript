@@ -79,7 +79,7 @@ function createBlankScenario(): Scenario {
       summary: 'A fresh blank VoyageScript scenario.',
     },
     worldMarkdown: '# New World\n\nDescribe your world background, factions, and rules here.',
-    characters: [
+    heroes: [
       {
         id: `char_${Date.now().toString(36)}`,
         name: 'Adventurer',
@@ -100,7 +100,7 @@ function createBlankScenario(): Scenario {
         ],
       },
     ],
-    enemies: [],
+    monsters: [],
     chests: [],
     maps: [
       {
@@ -1234,8 +1234,8 @@ export function App() {
                       },
                     ]
               }
-              characters={scenario.characters}
-              enemies={scenario.enemies}
+              heroes={scenario.heroes}
+              enemies={scenario.monsters}
               chests={scenario.chests}
               customTerrains={scenario.customTerrains ?? []}
               mediaPool={scenario.mediaPool ?? []}
@@ -1278,7 +1278,7 @@ export function App() {
               globalCombatEnd={scenario.globalCombatEnd ?? []}
               globalHeroAmbush={scenario.globalHeroAmbush ?? []}
               globalEnemyDanger={scenario.globalEnemyDanger ?? []}
-              globalEnemyDefeat={scenario.globalEnemyDefeat ?? []}
+              globalMonsterDefeat={scenario.globalMonsterDefeat ?? []}
               onChangeVariables={(variables) => setScenario((s) => ({ ...s, variables }))}
               onChangeRules={(rules) => setScenario((s) => ({ ...s, rules }))}
               onChangeGlobalTurnStart={(globalTurnStart) => setScenario((s) => ({ ...s, globalTurnStart }))}
@@ -1287,14 +1287,14 @@ export function App() {
               onChangeGlobalCombatEnd={(globalCombatEnd) => setScenario((s) => ({ ...s, globalCombatEnd }))}
               onChangeGlobalHeroAmbush={(globalHeroAmbush) => setScenario((s) => ({ ...s, globalHeroAmbush }))}
               onChangeGlobalEnemyDanger={(globalEnemyDanger) => setScenario((s) => ({ ...s, globalEnemyDanger }))}
-              onChangeGlobalEnemyDefeat={(globalEnemyDefeat) => setScenario((s) => ({ ...s, globalEnemyDefeat }))}
+              onChangeGlobalEnemyDefeat={(globalMonsterDefeat) => setScenario((s) => ({ ...s, globalMonsterDefeat }))}
             />
           )}
 
           {tab === 'encounter' && (
             <EncounterRunner
-              characters={scenario.characters}
-              enemies={scenario.enemies}
+              heroes={scenario.heroes}
+              enemies={scenario.monsters}
               inventory={inventory}
               onConsumeItem={handleConsumeItem}
               onLog={addLog}
@@ -1303,8 +1303,8 @@ export function App() {
 
           {tab === 'creator' && (
             <EntityCreator
-              characters={scenario.characters}
-              enemies={scenario.enemies}
+              heroes={scenario.heroes}
+              enemies={scenario.monsters}
               advancedMode={advancedMode}
               varNames={(scenario.variables ?? []).map((v) => v.name)}
               variableDefs={scenario.variables ?? []}
@@ -1322,7 +1322,7 @@ export function App() {
           {tab === 'chests' && (
             <ChestManager
               chests={scenario.chests}
-              characters={scenario.characters}
+              heroes={scenario.heroes}
               partyGold={partyGold}
               inventory={inventory}
               onChangeChests={(chests) => setScenario((s) => ({ ...s, chests }))}

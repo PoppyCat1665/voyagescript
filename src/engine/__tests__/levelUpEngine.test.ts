@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Character, CombatantState, Skill } from '../../types/scenario';
+import type { Hero, CombatantState, Skill } from '../../types/scenario';
 import { applyHeroLevelUpMilestones, replaceHeroSkillAtSlot } from '../levelUpEngine';
 
 const slashSkill: Skill = {
@@ -31,7 +31,7 @@ function makeHeroUnit(skills: Skill[] = [slashSkill]): CombatantState {
   return {
     instanceId: 'hero_1',
     sourceId: 'char_hero',
-    kind: 'character',
+    kind: 'hero',
     name: 'Joker',
     level: 4,
     maxHp: 40,
@@ -50,7 +50,7 @@ function makeHeroUnit(skills: Skill[] = [slashSkill]): CombatantState {
 
 describe('levelUpEngine', () => {
   it('learns new skills, upgrades existing skills, and applies bonus stats at milestone level', () => {
-    const charDef: Character = {
+    const charDef: Hero = {
       id: 'char_hero',
       name: 'Joker',
       role: 'Trickster',
@@ -102,7 +102,7 @@ describe('levelUpEngine', () => {
   });
 
   it('queues a Persona-style replacement choice when maxSkillSlots is full and replaces cleanly', () => {
-    const charDef: Character = {
+    const charDef: Hero = {
       id: 'char_hero',
       name: 'Joker',
       role: 'Trickster',

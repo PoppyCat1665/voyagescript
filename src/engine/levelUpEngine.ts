@@ -1,4 +1,4 @@
-import type { Character, CombatantState, LevelUpReward, Skill } from '../types/scenario';
+import type { Hero, CombatantState, LevelUpReward, Skill } from '../types/scenario';
 
 export interface PendingSkillChoice {
   heroInstanceId: string;
@@ -40,7 +40,7 @@ function hasSkill(skills: Skill[], candidate: Skill): boolean {
  */
 export function applyHeroLevelUpMilestones(
   unit: CombatantState,
-  character: Character | undefined,
+  character: Hero | undefined,
   newLevel: number
 ): { unit: CombatantState; summary: AppliedLevelRewardSummary } {
   const rewards: LevelUpReward[] = (character?.levelUpRewards ?? []).filter(

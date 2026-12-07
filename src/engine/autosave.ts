@@ -1,4 +1,5 @@
 import type { Scenario, VoyageScriptSave } from '../types/scenario';
+import { migrateLegacySave, migrateLegacyScenario } from './scenarioMigration';
 
 const DB_NAME = 'voyagescript_autosave_db';
 const DB_VERSION = 2;
@@ -57,7 +58,12 @@ export async function idbLoadAutosave(): Promise<AutosavePayload | null> {
     const req = store.get('autosave_v1');
     req.onsuccess = () => {
       db.close();
-      resolve((req.result as AutosavePayload | undefined) ?? null);
+      const payload = (req.result as AutosavePayload | undefined) ?? null;
+      if (payload && Array.isArray(payload.library)) {
+        resolve({ ...payload, library: payload.library.map(migrateLegacyScenario) });
+      } else {
+        resolve(payload);
+      }
     };
     req.onerror = () => {
       db.close();
@@ -91,7 +97,8 @@ export async function idbLoadPlaySave(scenarioId: string): Promise<VoyageScriptS
     const req = store.get(scenarioId);
     req.onsuccess = () => {
       db.close();
-      resolve((req.result as VoyageScriptSave | undefined) ?? null);
+      const raw = req.result as VoyageScriptSave | undefined;
+      resolve(raw ? migrateLegacySave(raw) : null);
     };
     req.onerror = () => {
       db.close();

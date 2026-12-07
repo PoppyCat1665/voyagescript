@@ -9,7 +9,7 @@ export interface ApiEntry {
   name: string;
   category:
     | 'Game: Movement & Controls'
-    | 'Game: Enemy AI & Spawns'
+    | 'Game: Monster AI & Spawns'
     | 'Game: Combat & Progression'
     | 'Game: Co-op & NPCs'
     | 'Game: Studio & Save Files'
@@ -30,7 +30,7 @@ export interface ApiEntry {
 
 export const API_CATEGORIES: ApiEntry['category'][] = [
   'Game: Movement & Controls',
-  'Game: Enemy AI & Spawns',
+  'Game: Monster AI & Spawns',
   'Game: Combat & Progression',
   'Game: Co-op & NPCs',
   'Game: Studio & Save Files',
@@ -385,13 +385,13 @@ export const API_DOCS: ApiEntry[] = [
     id: 'hooks_overview',
     name: 'Lifecycle Hooks (Combat & Turn)',
     category: 'Formulas & Hooks',
-    signature: 'On Combat Start | On Combat End | On Turn Start | On Turn End | On Combat Enter | On Ambush | On Defeat | On Enemy Defeat',
+    signature: 'On Combat Start | On Combat End | On Turn Start | On Turn End | On Combat Enter | On Ambush | On Defeat | On Monster Defeat',
     summary:
-      'Attach scripts to Characters, Enemies, or Global Rules to run automatically when combat starts/ends or at the start/end of every turn. Characters also support On Combat Enter, On Ambush, and On Enemy Defeat. Enemies support On Defeat (fires when that enemy drops to 0 HP, with target = killer). Global Rules also support Global On Enemy Defeat (fires whenever any enemy is defeated in combat).',
+      'Attach scripts to Characters, Enemies, or Global Rules to run automatically when combat starts/ends or at the start/end of every turn. Characters also support On Combat Enter, On Ambush, and On Monster Defeat. Enemies support On Defeat (fires when that enemy drops to 0 HP, with target = killer). Global Rules also support Global On Monster Defeat (fires whenever any enemy is defeated in combat).',
     examples: [
       '# Example Global On Turn End (Burn tick):\nif actor.Burn["turns"] > 0:\n  dmg(actor.Burn["dmg"], self)\n  self.Burn["turns"] -= 1',
-      '# Example Character On Combat Enter:\nshield(4, self)\nlog("Entered the fray!")',
-      '# Example Enemy On Defeat (target = killer) & Global On Enemy Defeat:\nvar_apply("local", "Sorrow", { sp: 3, count: 3 }, "add", all_enemies)',
+      '# Example Hero On Combat Enter:\nshield(4, self)\nlog("Entered the fray!")',
+      '# Example Monster On Defeat (target = killer) & Global On Monster Defeat:\nvar_apply("local", "Sorrow", { sp: 3, count: 3 }, "add", all_monsters)',
     ],
   },
   {
@@ -403,7 +403,7 @@ export const API_DOCS: ApiEntry[] = [
       'Placed in Map Editor via Locked Door (🔒). Blocks movement until its unlock condition is satisfied, toggling open (🔓) automatically or unlocked via [E] / Interact when holding a key.',
     params: [
       { name: 'has_item', type: 'itemName, minQty, consumeKey', description: 'Unlocks when party holds the key/item (optionally consumes it on interact)' },
-      { name: 'enemy_defeated', type: 'placementId', description: 'Unlocks when the linked Enemy Node is defeated' },
+      { name: 'enemy_defeated', type: 'placementId', description: 'Unlocks when the linked Monster Node is defeated' },
       { name: 'event_resolved', type: 'placementId', description: 'Unlocks when the linked Event Trigger is resolved' },
       { name: 'global_var', type: 'varName, field?, op, value', description: 'Unlocks when a global variable or dict key satisfies the comparison' },
     ],
@@ -434,8 +434,8 @@ export const API_DOCS: ApiEntry[] = [
     summary:
       'Play Mode runs at 60fps with smooth 2D movement (no grid stepping), [E] / Interact button for Chests, Shops, Events, Doors, and Portals, directional enemy sight cones, d20 Backstab rolls, and customizable rules in Variables & Rules.',
     examples: [
-      'Backstab (player_behind): d20 >= backstabSuccessMin -> Hero Ambush; <= backstabFumbleMax -> Enemy Advantage; else normal combat',
-      'Front Clash: Level-difference coin flip; Enemy from behind: immediate Enemy Advantage',
+      'Backstab (player_behind): d20 >= backstabSuccessMin -> Hero Ambush; <= backstabFumbleMax -> Monster Advantage; else normal combat',
+      'Front Clash: Level-difference coin flip; Monster from behind: immediate Monster Advantage',
     ],
   },
   {
@@ -464,11 +464,11 @@ export const API_DOCS: ApiEntry[] = [
   },
   {
     id: 'enemy_skill_sequence_api',
-    name: 'Enemy Skill Sequences & Smart Target Selection',
+    name: 'Monster Skill Sequences & Smart Target Selection',
     category: 'Map & Grid',
     signature: 'enemySkillSequences[slotIdx] = [{ skillId, targetRule }]',
     summary:
-      'Configure an ordered, looping Skill Sequence for each enemy slot in a Map Enemy Node, with optional per-step Target Rules (auto, lowest_hp, highest_hp, random, self, lowest_hp_ally, unbuffed_ally). Unconfigured slots or unaffordable sequences fall back to priority-based Smart AI (heal/shield injured allies, buff unbuffed allies/self, or attack heroes).',
+      'Configure an ordered, looping Skill Sequence for each enemy slot in a Map Monster Node, with optional per-step Target Rules (auto, lowest_hp, highest_hp, random, self, lowest_hp_ally, unbuffed_ally). Unconfigured slots or unaffordable sequences fall back to priority-based Smart AI (heal/shield injured allies, buff unbuffed allies/self, or attack heroes).',
     examples: [
       'Slot #1 (Shaman): #1 War Cry (unbuffed_ally) -> #2 Healing Mist (lowest_hp_ally) -> #3 Shadow Bolt (lowest_hp)',
       'Empty sequence -> Smart AI (heals < 60% HP allies, ~30% buff/shield, else tactical attack)',
@@ -480,7 +480,7 @@ export const API_DOCS: ApiEntry[] = [
     category: 'Map & Grid',
     signature: 'kind: "decoration" (passable, blocksSight, interactable, persistAfterResolve, onInteractBlocks)',
     summary:
-      'Place 50 categorized decorations (Nature, Dungeon & Ruins, Town & Interior, Magic & Shrines, Lighting & Utility) on any terrain tile. Configure per-prop Passable, Blocks Enemy Sight, Interactable ([E]) with Narrative/Choices/Script, and Stay on Map vs Disappear (also available on Event Triggers).',
+      'Place 50 categorized decorations (Nature, Dungeon & Ruins, Town & Interior, Magic & Shrines, Lighting & Utility) on any terrain tile. Configure per-prop Passable, Blocks Monster Sight, Interactable ([E]) with Narrative/Choices/Script, and Stay on Map vs Disappear (also available on Event Triggers).',
     examples: [
       'Wall Torch / Sewage Cover: passable = true, blocksSight = false',
       'Stone Fountain: passable = false, interactable = true, persistAfterResolve = true, onInteractBlocks = [heal(10, all_ally)]',
@@ -523,11 +523,11 @@ export const API_DOCS: ApiEntry[] = [
       'Stand near a Chest, Locked Door, Portal, Shop, Savepoint, or NPC -> press [E] / Interact.',
     ],
   },
-  // --- Game: Enemy AI & Spawns ---
+  // --- Game: Monster AI & Spawns ---
   {
     id: 'game_enemy_vision',
-    name: 'Enemy Facing, 90° Sight Cones & Line of Sight',
-    category: 'Game: Enemy AI & Spawns',
+    name: 'Monster Facing, 90° Sight Cones & Line of Sight',
+    category: 'Game: Monster AI & Spawns',
     signature: 'roamMode: "wander_chase" | "stationary" • sightRange (default 7) • 90° forward cone + LOS raycast',
     summary:
       'Roaming enemies display a directional arrow (▲ ▼ ◀ ▶) and wander organically until a free-roaming hero enters their forward 90° sight cone within sightRange with unobstructed Line of Sight (blocked by walls, water, closed doors, and blocksSight props). Once aggroed, they chase the nearest visible hero across the map until contact.',
@@ -538,8 +538,8 @@ export const API_DOCS: ApiEntry[] = [
   },
   {
     id: 'game_spawn_zones',
-    name: 'Enemy Spawn Zones, Respawns & Boss Clear',
-    category: 'Game: Enemy AI & Spawns',
+    name: 'Monster Spawn Zones, Respawns & Boss Clear',
+    category: 'Game: Monster AI & Spawns',
     signature: 'spawnCount • spawnRadius • minPlayerDist • spawnGroups • spawnRespawnSeconds • spawnDisabledWhenDefeatedId',
     summary:
       'Spawn Zones populate up to spawnCount solo or multi-enemy patrol packs spread evenly across passable tiles (avoiding walls, water, portals/doors, and staying outside minPlayerDist). If spawnRespawnSeconds > 0, defeated patrols respawn 1 slot every N seconds while exploring. When spawnDisabledWhenDefeatedId is linked to a Boss, defeating that Boss immediately clears all remaining enemies from that zone and stops future respawns.',
@@ -550,13 +550,13 @@ export const API_DOCS: ApiEntry[] = [
   },
   {
     id: 'game_enemy_combat_ai',
-    name: 'Enemy Combat AI & Skill Sequences',
-    category: 'Game: Enemy AI & Spawns',
+    name: 'Monster Combat AI & Skill Sequences',
+    category: 'Game: Monster AI & Spawns',
     signature: 'Per-slot enemySkillSequences[] -> fallback Smart AI (Heal < 60% HP, Buff/Shield, Tactical Attack)',
     summary:
       'During an enemy’s turn in combat, it first follows any configured Skill Sequence for its slot (with optional Target Rules like lowest_hp, highest_hp, unbuffed_ally, lowest_hp_ally). If no sequence is set or affordable, Smart AI heals injured allies (<60% HP), applies buffs/shields (~30%), or targets heroes tactically.',
     examples: [
-      'Enemy turns animate a two-step cursor preview (selecting skill -> selecting target) before impact.',
+      'Monster turns animate a two-step cursor preview (selecting skill -> selecting target) before impact.',
     ],
   },
   // --- Game: Combat & Progression ---
@@ -588,7 +588,7 @@ export const API_DOCS: ApiEntry[] = [
     id: 'game_escape_and_party',
     name: 'Escape Odds, Party Menu, Gear & Level-Ups',
     category: 'Game: Combat & Progression',
-    signature: 'Escape Chance = clamp(10..95, 50 + (Ally% - Enemy%)×0.35 + (AvgHeroLv - AvgEnemyLv)×6)',
+    signature: 'Escape Chance = clamp(10..95, 50 + (Ally% - Monster%)×0.35 + (AvgHeroLv - AvgEnemyLv)×6)',
     summary:
       'In non-Boss/non-Guardian battles, any player on their turn can press Escape to flip a coin: Heads escapes safely (in co-op, only the escaping player leaves while teammates keep fighting); Tails grants living enemies 1 bonus turn. Out of combat, open the Party Menu for Consumables, Skill Scrolls, Equipment (Weapon/Armor ATK & AC), and Gold/Item transfers. Leveling up awards custom stats, new skills, or skill upgrades.',
     examples: [

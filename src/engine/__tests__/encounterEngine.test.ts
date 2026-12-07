@@ -4,7 +4,7 @@ import type {
   CombatantState,
   CombatEncounter,
   EffectBlock,
-  Enemy,
+  Monster,
   HeroWorldState,
 } from '../../types/scenario';
 import {
@@ -30,7 +30,7 @@ function makeHero(
   return {
     instanceId: id,
     sourceId: `src_${id}`,
-    kind: 'character',
+    kind: 'hero',
     name: `Hero ${id}`,
     level: 2,
     maxHp: 30,
@@ -53,8 +53,8 @@ function makeEnemyCombatant(
   return {
     instanceId: id,
     sourceId: `src_${id}`,
-    kind: 'enemy',
-    name: `Enemy ${id}`,
+    kind: 'monster',
+    name: `Monster ${id}`,
     level: 1,
     maxHp: 20,
     currentHp: 20,
@@ -69,8 +69,8 @@ function makeEnemyCombatant(
 
 function makeEnemyTemplate(
   id: string,
-  overrides: Partial<Enemy> = {}
-): Enemy {
+  overrides: Partial<Monster> = {}
+): Monster {
   return {
     id,
     name: `Template ${id}`,
@@ -225,7 +225,7 @@ describe('encounterEngine', () => {
       // Combatants include only pulled hero & spawned enemy
       expect(res.encounter.combatants).toHaveLength(2);
       const heroInEnc = res.encounter.combatants.find((c) => c.instanceId === 'h_near')!;
-      const enemyInEnc = res.encounter.combatants.find((c) => c.kind === 'enemy')!;
+      const enemyInEnc = res.encounter.combatants.find((c) => c.kind === 'monster')!;
       expect(heroInEnc.encounterId).toBe('enc_1');
       expect(heroInEnc.shield).toBe(4); // onCombatEnter ran
       expect(heroInEnc.buffs).toHaveLength(1); // onCombatStart ran
@@ -260,9 +260,9 @@ describe('encounterEngine', () => {
 
       expect(advRes.encounter.isBoss).toBe(true);
       expect(advRes.encounter.combatants.map((c) => c.kind)).toEqual([
-        'character',
-        'character',
-        'enemy',
+        'hero',
+        'hero',
+        'monster',
       ]);
       expect(advRes.encounter.combatants[0].instanceId).toBe('h_high');
       expect(advRes.encounter.combatants[1].instanceId).toBe('h_low');
@@ -280,7 +280,7 @@ describe('encounterEngine', () => {
         rules: { turnOrderMode: 'fixed' },
         rng: () => 0.5,
       });
-      expect(disRes.encounter.combatants[0].kind).toBe('enemy');
+      expect(disRes.encounter.combatants[0].kind).toBe('monster');
       expect(disRes.encounter.combatants.slice(1).map((c) => c.instanceId)).toEqual([
         'h_low',
         'h_high',
@@ -347,7 +347,7 @@ describe('encounterEngine', () => {
     });
   });
 
-  describe('3. Free-Roam Enemy Patrol & Aggro Chase', () => {
+  describe('3. Free-Roam Monster Patrol & Aggro Chase', () => {
     it('selectFreeRoamChaseTarget ignores heroes locked inside an active encounter', () => {
       const enemy = makeLiveEnemy('e1', 5, 5, { facing: 'E' });
       const lockedHero = createHeroWorldState({
@@ -438,7 +438,7 @@ describe('encounterEngine', () => {
       expect(tick1.encounters.enc_1.pendingJoiners).toEqual([
         {
           id: 'join_enemy_e_chaser_3',
-          kind: 'enemy',
+          kind: 'monster',
           placementId: 'e_chaser',
           enemyIds: ['goblin'],
           enqueuedAtAction: 3,
@@ -535,7 +535,7 @@ describe('encounterEngine', () => {
         turnIndex: 0,
         actionSeq: 4,
         pendingJoiners: [
-          { id: 'j1', kind: 'character', heroId: 'h2', enqueuedAtAction: 4 },
+          { id: 'j1', kind: 'hero', heroId: 'h2', enqueuedAtAction: 4 },
         ],
         isBoss: false,
       };
@@ -597,8 +597,8 @@ describe('encounterEngine', () => {
         turnIndex: 0,
         actionSeq: 5,
         pendingJoiners: [
-          { id: 'j_hero', kind: 'character', heroId: 'h2', enqueuedAtAction: 5 },
-          { id: 'j_enemy', kind: 'enemy', placementId: 'e_walkin', enemyIds: ['goblin'], enqueuedAtAction: 5 },
+          { id: 'j_hero', kind: 'hero', heroId: 'h2', enqueuedAtAction: 5 },
+          { id: 'j_enemy', kind: 'monster', placementId: 'e_walkin', enemyIds: ['goblin'], enqueuedAtAction: 5 },
         ],
         isBoss: false,
       };
@@ -652,7 +652,7 @@ describe('encounterEngine', () => {
         turnIndex: 0,
         actionSeq: 2,
         pendingJoiners: [
-          { id: 'j_hero', kind: 'character', heroId: 'h2', enqueuedAtAction: 2 },
+          { id: 'j_hero', kind: 'hero', heroId: 'h2', enqueuedAtAction: 2 },
         ],
         isBoss: false,
       };
@@ -745,19 +745,19 @@ describe('encounterEngine', () => {
       expect(interleavedAdv.insertIndex).toBe(2);
       expect(interleavedAdv.turnIndex).toBe(0);
 
-      // Enemy joins with advantage when no enemies exist in queue -> fallback to clampedCurrent + 1
+      // Monster joins with advantage when no enemies exist in queue -> fallback to clampedCurrent + 1
       const noEnemyFallback = insertIntoTurnQueueByAdvantage([h1, h2], 5, eJoin, 'advantage');
       expect(noEnemyFallback.combatants.map((c) => c.instanceId)).toEqual(['h1', 'h2', 'e_join']);
       expect(noEnemyFallback.insertIndex).toBe(2);
       expect(noEnemyFallback.turnIndex).toBe(1);
 
-      // Enemy joins with normal
+      // Monster joins with normal
       const enemyNormal = insertIntoTurnQueueByAdvantage([h1, e1, h2], 1, eJoin, 'normal');
       expect(enemyNormal.combatants.map((c) => c.instanceId)).toEqual(['h1', 'e1', 'e_join', 'h2']);
       expect(enemyNormal.insertIndex).toBe(2);
       expect(enemyNormal.turnIndex).toBe(1);
 
-      // Enemy joins with disadvantage
+      // Monster joins with disadvantage
       const enemyDisadv = insertIntoTurnQueueByAdvantage([h1, e1, h2], 0, eJoin, 'disadvantage');
       expect(enemyDisadv.combatants.map((c) => c.instanceId)).toEqual(['h1', 'e1', 'h2', 'e_join']);
       expect(enemyDisadv.insertIndex).toBe(3);
@@ -829,7 +829,7 @@ describe('encounterEngine', () => {
       expect(res1.encounters.enc_1.pendingJoiners).toEqual([
         {
           id: 'join_hero_h_peer_6',
-          kind: 'character',
+          kind: 'hero',
           heroId: 'h_peer',
           enqueuedAtAction: 6,
         },
@@ -966,8 +966,8 @@ describe('encounterEngine', () => {
         encounter: {
           ...created.encounter,
           pendingJoiners: [
-            { id: 'j_dup', kind: 'enemy', placementId: 'e_secondary', enemyIds: ['goblin'], enqueuedAtAction: 1 },
-            { id: 'j_new', kind: 'enemy', placementId: 'e_walkin', enemyIds: ['goblin'], enqueuedAtAction: 2 },
+            { id: 'j_dup', kind: 'monster', placementId: 'e_secondary', enemyIds: ['goblin'], enqueuedAtAction: 1 },
+            { id: 'j_new', kind: 'monster', placementId: 'e_walkin', enemyIds: ['goblin'], enqueuedAtAction: 2 },
           ],
         },
         heroWorlds: created.heroWorlds,
@@ -1007,7 +1007,7 @@ describe('encounterEngine', () => {
         turnIndex: 0,
         actionSeq: 3,
         pendingJoiners: [
-          { id: 'j_dead', kind: 'character', heroId: 'h_dead', enqueuedAtAction: 3 },
+          { id: 'j_dead', kind: 'hero', heroId: 'h_dead', enqueuedAtAction: 3 },
         ],
         isBoss: false,
       };
@@ -1053,9 +1053,9 @@ describe('encounterEngine', () => {
         turnIndex: 0,
         actionSeq: 2,
         pendingJoiners: [
-          { id: 'j1', kind: 'character', heroId: 'h2', enqueuedAtAction: 2 },
-          { id: 'j2', kind: 'character', heroId: 'h3', enqueuedAtAction: 2 },
-          { id: 'j3', kind: 'enemy', placementId: 'e_walk', enemyIds: ['goblin'], enqueuedAtAction: 2 },
+          { id: 'j1', kind: 'hero', heroId: 'h2', enqueuedAtAction: 2 },
+          { id: 'j2', kind: 'hero', heroId: 'h3', enqueuedAtAction: 2 },
+          { id: 'j3', kind: 'monster', placementId: 'e_walk', enemyIds: ['goblin'], enqueuedAtAction: 2 },
         ],
         isBoss: false,
       };
@@ -1100,7 +1100,7 @@ describe('encounterEngine', () => {
         turnIndex: 0,
         actionSeq: 1,
         pendingJoiners: [
-          { id: 'j_boss', kind: 'enemy', placementId: 'p_boss', enemyIds: ['dragon_boss'], enqueuedAtAction: 1 },
+          { id: 'j_boss', kind: 'monster', placementId: 'p_boss', enemyIds: ['dragon_boss'], enqueuedAtAction: 1 },
         ],
         isBoss: false,
       };
@@ -1140,7 +1140,7 @@ describe('encounterEngine', () => {
         turnIndex: 0,
         actionSeq: 1,
         pendingJoiners: [
-          { id: 'j_h2', kind: 'character', heroId: 'h2', enqueuedAtAction: 1 },
+          { id: 'j_h2', kind: 'hero', heroId: 'h2', enqueuedAtAction: 1 },
         ],
         isBoss: false,
       };
@@ -1211,7 +1211,7 @@ describe('encounterEngine', () => {
         turnIndex: 2, // eOld is acting; removing hPeer (index 1) should shift turnIndex to 1
         actionSeq: 3,
         pendingJoiners: [
-          { id: 'j_ghost', kind: 'character', heroId: 'h_peer', enqueuedAtAction: 3 },
+          { id: 'j_ghost', kind: 'hero', heroId: 'h_peer', enqueuedAtAction: 3 },
         ],
         isBoss: false,
       };

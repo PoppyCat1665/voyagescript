@@ -6,7 +6,7 @@ import type {
   CampaignResultsPayload,
   CombatantState,
   EffectBlock,
-  Enemy,
+  Monster,
   HeroTelemetry,
   PartyMemberResult,
   RunTelemetry,
@@ -126,7 +126,7 @@ export function createInitialRunTelemetry(
   }
 
   for (const h of heroes) {
-    if (h.kind === 'character') {
+    if (h.kind === 'hero') {
       const ht = ensureHeroTelemetry(base, h);
       base.peakSp = Math.max(base.peakSp, ht.peakSp);
     }
@@ -137,7 +137,7 @@ export function createInitialRunTelemetry(
 
 export function recordPeakSp(telemetry: RunTelemetry, combatants: CombatantState[]): void {
   for (const c of combatants) {
-    if (c.kind !== 'character') continue;
+    if (c.kind !== 'hero') continue;
     const sp = c.currentSp ?? c.maxSp ?? 100;
     const ht = ensureHeroTelemetry(telemetry, c);
     ht.peakSp = Math.max(ht.peakSp, sp);
@@ -152,7 +152,7 @@ export function recordDirectHeroDamage(
   hpLost: number,
   mitigated = 0
 ): void {
-  if (hero.kind !== 'character') return;
+  if (hero.kind !== 'hero') return;
   const taken = Math.max(0, Math.round(hpLost));
   const blocked = Math.max(0, Math.round(mitigated));
   if (taken === 0 && blocked === 0) return;
@@ -170,7 +170,7 @@ export function recordCoinFlipTelemetry(
 ): void {
   telemetry.coinFlipsTotal += 1;
   if (result === 'Heads') telemetry.coinFlipsHeads += 1;
-  if (hero && hero.kind === 'character') {
+  if (hero && hero.kind === 'hero') {
     const ht = ensureHeroTelemetry(telemetry, hero);
     ht.coinFlipsTotal += 1;
     if (result === 'Heads') ht.coinFlipsHeads += 1;
@@ -194,7 +194,7 @@ export function recordScriptExecutionTelemetry(
       if (m.damageDealt <= 0) continue;
       telemetry.damageDealt += m.damageDealt;
       const unit = byId.get(actorId);
-      if (unit && unit.kind === 'character') {
+      if (unit && unit.kind === 'hero') {
         const ht = ensureHeroTelemetry(telemetry, unit);
         ht.damageDealt += m.damageDealt;
       } else if (telemetry.perHero[actorId]) {
@@ -206,7 +206,7 @@ export function recordScriptExecutionTelemetry(
       telemetry.damageTaken += m.damageTaken;
       telemetry.damageMitigated += m.damageMitigated;
       const unit = byId.get(targetId);
-      if (unit && unit.kind === 'character') {
+      if (unit && unit.kind === 'hero') {
         const ht = ensureHeroTelemetry(telemetry, unit);
         ht.damageTaken += m.damageTaken;
         ht.damageMitigated += m.damageMitigated;
@@ -223,7 +223,7 @@ export function recordScriptExecutionTelemetry(
         recordCoinFlipTelemetry(
           telemetry,
           ev.result,
-          actorHero && actorHero.kind === 'character' ? actorHero : undefined
+          actorHero && actorHero.kind === 'hero' ? actorHero : undefined
         );
       }
     }
@@ -254,7 +254,7 @@ function blocksContainCompleteCampaign(blocks: EffectBlock[] | undefined): boole
 
 export function computeQuestProgress(
   maps: ScenarioMap[],
-  enemiesCatalog: Enemy[],
+  enemiesCatalog: Monster[],
   resolvedEventIds: string[],
   defeatedPlacementIds: string[],
   completedByTrigger: boolean
@@ -432,7 +432,7 @@ export function assignPartyMvpTags(
 export function buildCampaignResultsPayload(params: {
   scenario: Scenario;
   maps: ScenarioMap[];
-  enemiesCatalog: Enemy[];
+  enemiesCatalog: Monster[];
   heroes: CombatantState[];
   telemetry: RunTelemetry;
   resolvedEventIds: string[];
@@ -484,7 +484,7 @@ export function buildCampaignResultsPayload(params: {
   }
 
   const rawParty: PartyMemberResult[] = heroes
-    .filter((h) => h.kind === 'character')
+    .filter((h) => h.kind === 'hero')
     .map((h) => {
       const ht = ensureHeroTelemetry(finalTelemetry, h);
       const ctrlId = h.controllerId ?? 'local';

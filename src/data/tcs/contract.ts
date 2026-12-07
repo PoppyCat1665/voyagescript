@@ -4,7 +4,7 @@
 import type {
   Chest,
   DialogueTree,
-  Enemy,
+  Monster,
   NpcDefinition,
   ScenarioMap,
 } from '../../types/scenario';
@@ -79,7 +79,7 @@ export const PORTAL_META: Record<1 | 2 | 3 | 4 | 5, PortalMeta> = {
 export interface PortalContent {
   wing: 1 | 2 | 3 | 4 | 5;
   map: ScenarioMap;
-  enemies: Enemy[];
+  enemies: Monster[];
   chests: Chest[];
   npcs: NpcDefinition[];
   dialogues: DialogueTree[];

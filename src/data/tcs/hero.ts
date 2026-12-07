@@ -2,7 +2,7 @@
  * Hero definition (`ch_trainee`), base skills, level-up progression (L2..L8),
  * and the 8 Skill Scrolls distributed across the 5 pocket-dimension portals.
  */
-import type { Character, LevelUpReward, LootItem, Skill } from '../../types/scenario';
+import type { Hero, LevelUpReward, LootItem, Skill } from '../../types/scenario';
 import { COIN, PX, SP_MAX, SP_MIN } from './core';
 import { item, skill } from './lib';
 
@@ -474,10 +474,10 @@ export const ALL_SCROLLS: LootItem[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Hero Character
+// Hero Hero
 // ---------------------------------------------------------------------------
 
-export const HERO_TRAINEE: Character = {
+export const HERO_TRAINEE: Hero = {
   id: 'ch_trainee',
   name: 'Field Trainee',
   role: 'TCS Containment Agent',

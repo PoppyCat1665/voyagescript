@@ -6,7 +6,7 @@ import type {
   CombatantState,
   CombatEncounter,
   CustomTerrainDef,
-  Enemy,
+  Monster,
   FacingDir,
   HeroWorldState,
   ItemRarity,
@@ -183,7 +183,7 @@ export interface WorldSnapshot {
   unlockedDoorIds: string[];
   floorItems: FloorItem[];
   liveMaps?: ScenarioMap[];
-  liveEnemiesCatalog?: Enemy[];
+  liveEnemiesCatalog?: Monster[];
   liveChests?: Chest[];
   liveCustomTerrains?: CustomTerrainDef[];
   logs: SessionLogEntry[];

@@ -1,20 +1,20 @@
 import React, { useState } from 'react';
 import { Dices, Play, Plus, RotateCcw, Shield, SkipForward, Sparkles, Swords, Zap } from 'lucide-react';
-import type { AwardedItem, Character, CombatantState, Enemy, SessionLogEntry, Skill } from '../types/scenario';
+import type { AwardedItem, Hero, CombatantState, Monster, SessionLogEntry, Skill } from '../types/scenario';
 import { executeEffectBlocks } from '../engine/scriptRunner';
 import { summarizeOutcomeRange } from '../engine/scriptCodec';
 import { rollDice } from '../engine/dice';
 
 interface EncounterRunnerProps {
-  characters: Character[];
-  enemies: Enemy[];
+  heroes: Hero[];
+  enemies: Monster[];
   inventory: AwardedItem[];
   onConsumeItem: (itemId: string) => void;
   onLog: (entry: Omit<SessionLogEntry, 'id' | 'timestamp'>) => void;
 }
 
 export const EncounterRunner: React.FC<EncounterRunnerProps> = ({
-  characters,
+  heroes,
   enemies,
   inventory,
   onConsumeItem,
@@ -24,12 +24,12 @@ export const EncounterRunner: React.FC<EncounterRunnerProps> = ({
   const [turnIndex, setTurnIndex] = useState(0);
   const [selectedTargetId, setSelectedTargetId] = useState<string>('');
 
-  const spawnCharacter = (ch: Character) => {
+  const spawnCharacter = (ch: Hero) => {
     const init = rollDice(20, 1, ch.level).total;
     const next: CombatantState = {
       instanceId: `c_${ch.id}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 4)}`,
       sourceId: ch.id,
-      kind: 'character',
+      kind: 'hero',
       name: ch.name,
       level: ch.level,
       maxHp: ch.maxHp,
@@ -43,13 +43,13 @@ export const EncounterRunner: React.FC<EncounterRunnerProps> = ({
     setCombatants((prev) => [...prev, next].sort((a, b) => b.initiative - a.initiative));
   };
 
-  const spawnEnemy = (en: Enemy) => {
+  const spawnEnemy = (en: Monster) => {
     const init = rollDice(20, 1, en.initiativeBonus).total;
     const count = combatants.filter((c) => c.sourceId === en.id).length + 1;
     const next: CombatantState = {
       instanceId: `e_${en.id}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 4)}`,
       sourceId: en.id,
-      kind: 'enemy',
+      kind: 'monster',
       name: count > 1 ? `${en.name} #${count}` : en.name,
       level: en.level ?? 1,
       maxHp: en.maxHp,
@@ -65,11 +65,11 @@ export const EncounterRunner: React.FC<EncounterRunnerProps> = ({
 
   const loadStarterEncounter = () => {
     const list: CombatantState[] = [];
-    characters.forEach((ch) => {
+    heroes.forEach((ch) => {
       list.push({
         instanceId: `c_${ch.id}_${Math.random().toString(36).slice(2, 5)}`,
         sourceId: ch.id,
-        kind: 'character',
+        kind: 'hero',
         name: ch.name,
         level: ch.level,
         maxHp: ch.maxHp,
@@ -85,7 +85,7 @@ export const EncounterRunner: React.FC<EncounterRunnerProps> = ({
       list.push({
         instanceId: `e_${en.id}_${Math.random().toString(36).slice(2, 5)}`,
         sourceId: en.id,
-        kind: 'enemy',
+        kind: 'monster',
         name: en.name,
         maxHp: en.maxHp,
         currentHp: en.maxHp,
@@ -113,8 +113,8 @@ export const EncounterRunner: React.FC<EncounterRunnerProps> = ({
     combatants[0];
 
   const handleAutoExecuteSkill = (actor: CombatantState, skill: Skill) => {
-    const aliveMonsters = combatants.filter((c) => c.kind === 'enemy' && c.currentHp > 0);
-    const aliveHeroes = combatants.filter((c) => c.kind === 'character' && c.currentHp > 0);
+    const aliveMonsters = combatants.filter((c) => c.kind === 'monster' && c.currentHp > 0);
+    const aliveHeroes = combatants.filter((c) => c.kind === 'hero' && c.currentHp > 0);
     const aliveAll = combatants.filter((c) => c.currentHp > 0);
     let resolvedTarget = validTarget;
     if (skill.target === 'self') {
@@ -197,7 +197,7 @@ export const EncounterRunner: React.FC<EncounterRunnerProps> = ({
         </div>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-          {characters.map((ch) => (
+          {heroes.map((ch) => (
             <button key={ch.id} type="button" className="btn btn-sm" onClick={() => spawnCharacter(ch)}>
               <Plus size={12} /> {ch.name}
             </button>
@@ -212,7 +212,7 @@ export const EncounterRunner: React.FC<EncounterRunnerProps> = ({
 
       {combatants.length === 0 ? (
         <div className="card" style={{ textAlign: 'center', padding: 30, color: 'var(--muted)' }}>
-          Click <strong>Load All Scenario Units</strong> or add individual characters/enemies above to start an encounter.
+          Click <strong>Load All Scenario Units</strong> or add individual heroes/enemies above to start an encounter.
         </div>
       ) : (
         <div className="split-layout-equal">
@@ -238,8 +238,8 @@ export const EncounterRunner: React.FC<EncounterRunnerProps> = ({
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <span className={`badge ${c.kind === 'character' ? 'badge-emerald' : 'badge-crimson'}`}>
-                        {c.kind === 'character' ? 'HERO' : 'ENEMY'}
+                      <span className={`badge ${c.kind === 'hero' ? 'badge-emerald' : 'badge-crimson'}`}>
+                        {c.kind === 'hero' ? 'HERO' : 'ENEMY'}
                       </span>
                       <strong>{c.name}</strong>
                       {isTurn && <span className="badge badge-gold">ACTIVE</span>}
@@ -255,7 +255,7 @@ export const EncounterRunner: React.FC<EncounterRunnerProps> = ({
                       className="hp-bar-fill"
                       style={{
                         width: `${hpPct}%`,
-                        background: c.kind === 'character' ? 'var(--emerald)' : 'var(--crimson)',
+                        background: c.kind === 'hero' ? 'var(--emerald)' : 'var(--crimson)',
                       }}
                     />
                   </div>

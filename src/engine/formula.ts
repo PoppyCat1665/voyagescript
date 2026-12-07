@@ -230,7 +230,7 @@ export function validateFormula(expr: string): string | null {
   const dummy: CombatantState = {
     instanceId: 'v',
     sourceId: 'v',
-    kind: 'character',
+    kind: 'hero',
     name: 'v',
     maxHp: 10,
     currentHp: 10,

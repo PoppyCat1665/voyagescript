@@ -44,7 +44,7 @@ describe('2D Particle System & .vss Serialization', () => {
   });
 });
 
-describe('Lobby .vsp Savepoint Matching & Character Lock', () => {
+describe('Lobby .vsp Savepoint Matching & Hero Lock', () => {
   it('validates matching scenarioId + worldChecksum and rejects mismatched worlds', () => {
     const checksum = computeWorldChecksum(STARTER_SCENARIO);
     const validSave: VoyageScriptSave = {
@@ -93,7 +93,7 @@ describe('Lobby .vsp Savepoint Matching & Character Lock', () => {
       hostDisplayName: 'Host',
       scenario: STARTER_SCENARIO,
     });
-    const savedHeroIds = STARTER_SCENARIO.characters.map((c) => c.id);
+    const savedHeroIds = STARTER_SCENARIO.heroes.map((c) => c.id);
     const lockedLobby = {
       ...baseLobby,
       players: baseLobby.players.map((p) => ({ ...p, claimedHeroId: savedHeroIds[0] })),
@@ -113,7 +113,7 @@ describe('Lobby .vsp Savepoint Matching & Character Lock', () => {
       lockedLobby,
       { type: 'JoinLobbyIntent', controllerId: 'ctrl_p2', displayName: 'Peer2' },
       'peer_2',
-      STARTER_SCENARIO.characters
+      STARTER_SCENARIO.heroes
     );
     expect(joinRes.accepted).toBe(true);
     const peer2 = joinRes.state.players.find((p) => p.controllerId === 'ctrl_p2');
@@ -123,7 +123,7 @@ describe('Lobby .vsp Savepoint Matching & Character Lock', () => {
       joinRes.state,
       { type: 'ClaimHeroIntent', controllerId: 'ctrl_p2', characterId: null },
       'peer_2',
-      STARTER_SCENARIO.characters
+      STARTER_SCENARIO.heroes
     );
     expect(claimRes.accepted).toBe(false);
     expect(claimRes.reason).toContain('Savepoint Loaded');

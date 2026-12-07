@@ -3,7 +3,7 @@
  *  - `ch_vanguard` (Attacker): multi-coin melee/burst damage, Burn/Bleed pressure, Resonance discharge.
  *  - `ch_support`  (Support):  ally/party healing, shields, SP restoration, status cures, enemy debuffs.
  */
-import type { Character, LevelUpReward, Skill } from '../../types/scenario';
+import type { Hero, LevelUpReward, Skill } from '../../types/scenario';
 import { COIN, PX, SP_MAX, SP_MIN } from './core';
 import { skill } from './lib';
 
@@ -207,7 +207,7 @@ const VG_REWARDS: LevelUpReward[] = [
   { id: 'vg_l7', level: 7, kind: 'upgrade_skill', replacesSkillId: VG_KINETIC.id, skill: VG_OVERDRIVE, note: 'Milestone (L7): Kinetic Breaker -> Overdrive Combo (4 coins).' },
 ];
 
-export const HERO_VANGUARD: Character = {
+export const HERO_VANGUARD: Hero = {
   id: 'ch_vanguard',
   name: 'Breach Vanguard',
   role: 'TCS Frontline Attacker',
@@ -419,7 +419,7 @@ const SP_REWARDS: LevelUpReward[] = [
   { id: 'sp_l7', level: 7, kind: 'upgrade_skill', replacesSkillId: SP_BARRIER.id, skill: SP_BASTION, note: 'Milestone (L7): Resonant Barrier -> Threshold Bastion.' },
 ];
 
-export const HERO_SUPPORT: Character = {
+export const HERO_SUPPORT: Hero = {
   id: 'ch_support',
   name: 'Threshold Medic',
   role: 'TCS Field Support',

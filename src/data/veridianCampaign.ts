@@ -55,8 +55,8 @@ Deep beneath the Starfall Mountains lies the **Astral Labyrinth**—a sprawling 
 
 ## Key Mechanics Featured
 - **Directional Facing & 90° Sight Cones:** Roaming enemies patrol the corridors with directional arrows (\`▲ ▼ ◀ ▶\`). They only spot you inside their forward 90° sight cone (within 7 tiles)—duck behind **walls**, **closed doors**, or **sneak behind them**!
-- **Backstab (d20) & Directional Advantage:** Strike from behind for a **d20 Backstab Roll** (12–20 = **Hero Ambush**, 2–11 = **Normal Combat**, 1 = **Enemy Advantage**). Face-to-face clashes use a **Level-Difference Coin Flip**; getting caught from behind grants immediate **Enemy Advantage**!
-- **Safe Spawn Zones:** Enemy Spawn Zones populate rooms dynamically while keeping a safe buffer away from your starting position.
+- **Backstab (d20) & Directional Advantage:** Strike from behind for a **d20 Backstab Roll** (12–20 = **Hero Ambush**, 2–11 = **Normal Combat**, 1 = **Monster Advantage**). Face-to-face clashes use a **Level-Difference Coin Flip**; getting caught from behind grants immediate **Monster Advantage**!
+- **Safe Spawn Zones:** Monster Spawn Zones populate rooms dynamically while keeping a safe buffer away from your starting position.
 - **Guardians vs Normal Foes:** Guardians block gates and let you choose **"I'm not ready (Step Back)"**; normal enemies resolve encounters immediately on contact!
 - **Merchant Shops & Scripted Items:** Spend Gold from defeated enemies at Shops to buy **Weapons (+Atk)**, **Armor (+AC)**, and **Scripted Consumables**.`,
 
@@ -115,7 +115,7 @@ Deep beneath the Starfall Mountains lies the **Astral Labyrinth**—a sprawling 
   globalCombatStart: [],
   globalCombatEnd: [],
 
-  characters: [
+  heroes: [
     {
       id: 'vc_knight',
       name: 'Aldric Starward',
@@ -230,7 +230,7 @@ Deep beneath the Starfall Mountains lies the **Astral Labyrinth**—a sprawling 
     },
   ],
 
-  enemies: [
+  monsters: [
     {
       id: 'ven_stalker',
       name: 'Labyrinth Stalker',

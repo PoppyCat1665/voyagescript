@@ -151,7 +151,7 @@ For three centuries, the **Shattered Crown** bound the elemental ley-lines of Ae
   ],
   globalCombatEnd: [],
 
-  characters: [
+  heroes: [
     {
       id: 'hero_kaelen',
       name: 'Kaelen Ironheart',
@@ -366,7 +366,7 @@ For three centuries, the **Shattered Crown** bound the elemental ley-lines of Ae
     },
   ],
 
-  enemies: [
+  monsters: [
     {
       id: 'en_mire_goblin',
       name: 'Mire Cutthroat',

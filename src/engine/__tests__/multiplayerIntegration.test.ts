@@ -111,7 +111,7 @@ function makeTestScenario(largePayload = false): Scenario {
       summary: largePayload ? 'X'.repeat(20000) : 'Compact test scenario',
     },
     worldMarkdown: '# Ruins',
-    characters: [
+    heroes: [
       {
         id: 'char_host',
         name: 'Aldric',
@@ -173,7 +173,7 @@ function makeTestScenario(largePayload = false): Scenario {
         skills: [],
       },
     ],
-    enemies: [
+    monsters: [
       {
         id: 'enemy_goblin',
         name: 'Goblin Raider',
@@ -203,11 +203,11 @@ function makeTestScenario(largePayload = false): Scenario {
   };
 }
 
-function toCombatants(chars: Array<Scenario['characters'][number] & { controllerId: string }>): CombatantState[] {
+function toCombatants(chars: Array<Scenario['heroes'][number] & { controllerId: string }>): CombatantState[] {
   return chars.map((ch) => ({
     instanceId: `hero_${ch.id}`,
     sourceId: ch.id,
-    kind: 'character',
+    kind: 'hero',
     name: ch.name,
     level: ch.level,
     maxHp: ch.maxHp,
@@ -252,7 +252,7 @@ describe('M4 Multiplayer & Split-World Integration', () => {
         void hostSessionRef?.sendScenario(scenario, peerId);
       },
       onIntent: (intent, peerId) => {
-        const res = applyLobbyIntent(hostLobby, intent, peerId, scenario.characters);
+        const res = applyLobbyIntent(hostLobby, intent, peerId, scenario.heroes);
         if (!res.accepted) {
           void hostSessionRef?.sendBroadcast(
             {
@@ -295,7 +295,7 @@ describe('M4 Multiplayer & Split-World Integration', () => {
       hostLobby,
       { type: 'ClaimHeroIntent', controllerId: 'ctrl_host', characterId: 'char_host' },
       'host-peer',
-      scenario.characters
+      scenario.heroes
     );
     expect(hostClaim.accepted).toBe(true);
     hostLobby = hostClaim.state;
@@ -334,8 +334,8 @@ describe('M4 Multiplayer & Split-World Integration', () => {
   it('runs split-world proximity pull, free-roam isolation, mid-combat join-in + SP coin flip onAmbush/onCombatEnter, and reconnect sync', () => {
     const scenario = makeTestScenario(false);
     const claimed = [
-      { ...scenario.characters[0], controllerId: 'ctrl_host' },
-      { ...scenario.characters[1], controllerId: 'ctrl_peer1' },
+      { ...scenario.heroes[0], controllerId: 'ctrl_host' },
+      { ...scenario.heroes[1], controllerId: 'ctrl_peer1' },
     ];
     const baseHeroes = toCombatants(claimed);
     const init = initializeHeroWorldStates(baseHeroes, {
@@ -354,7 +354,7 @@ describe('M4 Multiplayer & Split-World Integration', () => {
 
     // Singleplayer parity check
     const spInit = initializeHeroWorldStates(
-      toCombatants([{ ...scenario.characters[0], controllerId: 'local' }]),
+      toCombatants([{ ...scenario.heroes[0], controllerId: 'local' }]),
       { mapId: 'map_1', x: 1, y: 1 }
     );
     expect(spInit.heroWorlds['hero_char_host'].controllerId).toBe('local');
@@ -393,7 +393,7 @@ describe('M4 Multiplayer & Split-World Integration', () => {
           facing: 'W',
         },
       ],
-      enemyCatalog: scenario.enemies,
+      enemyCatalog: scenario.monsters,
       triggerHeroId: 'hero_char_host',
       triggerPlacementId: 'plc_gob_1',
     });
@@ -420,14 +420,14 @@ describe('M4 Multiplayer & Split-World Integration', () => {
       mapId: 'map_1',
       dtSeconds: 0.016,
     });
-    expect(tickRes.encounters.enc_1.pendingJoiners.some((j) => j.kind === 'character')).toBe(true);
+    expect(tickRes.encounters.enc_1.pendingJoiners.some((j) => j.kind === 'hero')).toBe(true);
 
     // Drain pending joiners post-action with deterministic Heads (rng = 0.05)
     const drainRes = drainPendingJoinersPostAction({
       encounter: tickRes.encounters.enc_1,
       heroWorlds: nextHeroWorlds,
       heroes: prox.heroes,
-      enemyCatalog: scenario.enemies,
+      enemyCatalog: scenario.monsters,
       rng: () => 0.05,
     });
 
@@ -437,7 +437,7 @@ describe('M4 Multiplayer & Split-World Integration', () => {
 
     // Lyra received onCombatEnter (+3 shield) and dealt 7 ambush damage to goblin
     const lyra = drainRes.encounter.combatants.find((c) => c.instanceId === 'hero_char_peer1');
-    const gob = drainRes.encounter.combatants.find((c) => c.kind === 'enemy');
+    const gob = drainRes.encounter.combatants.find((c) => c.kind === 'monster');
     expect(lyra?.shield).toBe(3);
     expect(gob?.currentHp).toBe(13);
 
@@ -453,13 +453,13 @@ describe('M4 Multiplayer & Split-World Integration', () => {
       lobby,
       { type: 'JoinLobbyIntent', controllerId: 'ctrl_peer1', displayName: 'Lyra' },
       'peer-old',
-      scenario.characters
+      scenario.heroes
     ).state;
     lobby = applyLobbyIntent(
       lobby,
       { type: 'ClaimHeroIntent', controllerId: 'ctrl_peer1', characterId: 'char_peer1' },
       'peer-old',
-      scenario.characters
+      scenario.heroes
     ).state;
     lobby = { ...lobby, phase: 'playing' };
     lobby = markLobbyPeerDisconnected(lobby, 'peer-old');
@@ -468,7 +468,7 @@ describe('M4 Multiplayer & Split-World Integration', () => {
       lobby,
       { type: 'RequestReconnectSyncIntent', controllerId: 'ctrl_peer1', displayName: 'Lyra' },
       'peer-new',
-      scenario.characters
+      scenario.heroes
     );
     expect(reconIntent.accepted).toBe(true);
     expect(reconIntent.state.players.find((p) => p.controllerId === 'ctrl_peer1')?.peerId).toBe('peer-new');
@@ -600,7 +600,7 @@ describe('M4 Multiplayer & Split-World Integration', () => {
     const rejectedReasons: string[] = [];
     let hostSessionRef: ReturnType<typeof createP2PRoomSession> | null = null;
     const heroWorlds = initializeHeroWorldStates(
-      toCombatants([{ ...scenario.characters[1], controllerId: 'ctrl_peer1' }]),
+      toCombatants([{ ...scenario.heroes[1], controllerId: 'ctrl_peer1' }]),
       { mapId: 'map_1', x: 2, y: 2 }
     ).heroWorlds;
 
@@ -612,7 +612,7 @@ describe('M4 Multiplayer & Split-World Integration', () => {
       transportFactory: mesh.factory,
       onIntent: (intent, senderPeerId) => {
         if (intent.type === 'JoinLobbyIntent') {
-          lobby = applyLobbyIntent(lobby, intent, senderPeerId, scenario.characters).state;
+          lobby = applyLobbyIntent(lobby, intent, senderPeerId, scenario.heroes).state;
           return;
         }
         if (intent.type === 'MoveIntent') {
@@ -733,7 +733,7 @@ describe('M4 Multiplayer & Split-World Integration', () => {
   it('keeps singleplayer multi-hero heroWorlds synchronized and clears encounterId on KO heroes after victory', () => {
     const scenario = makeTestScenario(false);
     const spHeroes = toCombatants(
-      scenario.characters.slice(0, 2).map((ch) => ({ ...ch, controllerId: 'local' }))
+      scenario.heroes.slice(0, 2).map((ch) => ({ ...ch, controllerId: 'local' }))
     );
     const init = initializeHeroWorldStates(spHeroes, {
       mapId: 'map_1',
@@ -770,7 +770,7 @@ describe('M4 Multiplayer & Split-World Integration', () => {
           facing: 'N',
         },
       ],
-      enemyCatalog: scenario.enemies,
+      enemyCatalog: scenario.monsters,
       triggerHeroId: 'hero_char_host',
       triggerPlacementId: 'plc_sp_gob',
     });
@@ -783,9 +783,9 @@ describe('M4 Multiplayer & Split-World Integration', () => {
     const postVictoryCombatants = prox.encounter.combatants.map((unit) => {
       if (unit.instanceId === 'hero_char_peer1') {
         const koUnit = { ...unit, currentHp: 0 };
-        return koUnit.kind === 'character' ? { ...koUnit, encounterId: null } : koUnit;
+        return koUnit.kind === 'hero' ? { ...koUnit, encounterId: null } : koUnit;
       }
-      if (unit.kind === 'character') {
+      if (unit.kind === 'hero') {
         return { ...unit, encounterId: null };
       }
       return unit;

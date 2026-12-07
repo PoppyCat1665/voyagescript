@@ -38,7 +38,7 @@ function makeHero(overrides: Partial<CombatantState> = {}): CombatantState {
   return {
     instanceId: 'hero_inst_1',
     sourceId: 'char_rowan',
-    kind: 'character',
+    kind: 'hero',
     name: 'Rowan',
     level: 3,
     atkBonus: 4,

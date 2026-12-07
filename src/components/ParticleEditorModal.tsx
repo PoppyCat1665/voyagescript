@@ -125,7 +125,7 @@ export const ParticleEditorModal: React.FC<ParticleEditorModalProps> = ({
           ctx.textAlign = 'center';
           ctx.fillText('HERO', hx, hy + 3);
 
-          // Dummy Enemy Token (tile 5, 2)
+          // Dummy Monster Token (tile 5, 2)
           const ex = 5.5 * tileSize;
           const ey = 2.5 * tileSize;
           ctx.fillStyle = '#991b1b';

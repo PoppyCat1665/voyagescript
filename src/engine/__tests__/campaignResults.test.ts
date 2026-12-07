@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type {
   CombatantState,
   EffectBlock,
-  Enemy,
+  Monster,
   Scenario,
   ScenarioMap,
   VoyageScriptSave,
@@ -27,7 +27,7 @@ function makeHero(id: string, name: string, controllerId = 'local'): CombatantSt
   return {
     instanceId: id,
     sourceId: id.replace(/^hero_/, ''),
-    kind: 'character',
+    kind: 'hero',
     name,
     level: 5,
     xp: 0,
@@ -50,7 +50,7 @@ function makeEnemy(id: string, name: string): CombatantState {
   return {
     instanceId: id,
     sourceId: 'goblin',
-    kind: 'enemy',
+    kind: 'monster',
     name,
     level: 3,
     maxHp: 50,
@@ -168,7 +168,7 @@ describe('Campaign Results, Telemetry, Scripting & P2P Sync', () => {
         ],
       },
     ];
-    const catalog: Enemy[] = [
+    const catalog: Monster[] = [
       {
         id: 'boss_1',
         name: 'Lich',
@@ -260,8 +260,8 @@ describe('Campaign Results, Telemetry, Scripting & P2P Sync', () => {
     const scenario: Scenario = {
       meta: { id: 'scn_1', name: 'Crownfall', author: 'Dev', version: '1.0', summary: '' },
       worldMarkdown: '',
-      characters: [],
-      enemies: catalog,
+      heroes: [],
+      monsters: catalog,
       chests: [],
       maps,
     };
@@ -358,8 +358,8 @@ describe('Campaign Results, Telemetry, Scripting & P2P Sync', () => {
       scenario: {
         meta: { id: 'scn_test', name: 'Test World', author: 'A', version: '1.0', summary: '' },
         worldMarkdown: '',
-        characters: [],
-        enemies: [],
+        heroes: [],
+        monsters: [],
         chests: [],
       },
       maps: [],

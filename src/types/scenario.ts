@@ -8,8 +8,6 @@ export type BuiltinTargetScope =
   | 'ran_monster'
   | 'ran_hero'
   | 'ran_all'
-  | 'all_enemies'
-  | 'all_allies'
   | 'lowest_hp_ally'
   | 'lowest_sp_ally'
   | 'lowest_mana_ally';
@@ -114,7 +112,7 @@ export interface ShopItem {
   item: LootItem;
 }
 
-export type EnemyTargetRule =
+export type MonsterTargetRule =
   | 'auto'
   | 'lowest_hp'
   | 'highest_hp'
@@ -123,10 +121,10 @@ export type EnemyTargetRule =
   | 'lowest_hp_ally'
   | 'unbuffed_ally';
 
-export interface EnemySkillStep {
+export interface MonsterSkillStep {
   id: string;
   skillId: string;
-  targetRule?: EnemyTargetRule;
+  targetRule?: MonsterTargetRule;
 }
 
 export interface MapPlacement {
@@ -141,7 +139,7 @@ export interface MapPlacement {
   persistAfterResolve?: boolean;
   onInteractBlocks?: EffectBlock[];
   enemyIds?: string[];
-  enemySkillSequences?: EnemySkillStep[][];
+  enemySkillSequences?: MonsterSkillStep[][];
   ambushable?: boolean;
   roamMode?: 'stationary' | 'wander_chase';
   aggroRadius?: number;
@@ -409,7 +407,7 @@ export interface LevelUpReward {
   note?: string;
 }
 
-export interface Character {
+export interface Hero {
   id: string;
   name: string;
   role: string;
@@ -434,10 +432,10 @@ export interface Character {
   onCombatEnd?: EffectBlock[];
   onCombatEnter?: EffectBlock[];
   onAmbush?: EffectBlock[];
-  onEnemyDefeat?: EffectBlock[];
+  onMonsterDefeat?: EffectBlock[];
 }
 
-export interface Enemy {
+export interface Monster {
   id: string;
   name: string;
   tier: 'minion' | 'standard' | 'elite' | 'boss';
@@ -710,8 +708,8 @@ export interface ActiveNpcDialogueSession {
 export interface Scenario {
   meta: ScenarioMeta;
   worldMarkdown: string;
-  characters: Character[];
-  enemies: Enemy[];
+  heroes: Hero[];
+  monsters: Monster[];
   chests: Chest[];
   scenes?: SceneNode[];
   map?: ScenarioMap;
@@ -729,7 +727,7 @@ export interface Scenario {
   globalCombatEnd?: EffectBlock[];
   globalHeroAmbush?: EffectBlock[];
   globalEnemyDanger?: EffectBlock[];
-  globalEnemyDefeat?: EffectBlock[];
+  globalMonsterDefeat?: EffectBlock[];
 }
 
 export interface CombatantBuff {
@@ -741,7 +739,7 @@ export interface CombatantBuff {
 export interface CombatantState {
   instanceId: string;
   sourceId: string;
-  kind: 'character' | 'enemy';
+  kind: 'hero' | 'monster';
   name: string;
   level?: number;
   xp?: number;
@@ -763,7 +761,7 @@ export interface CombatantState {
   initiative: number;
   buffs: CombatantBuff[];
   skills: Skill[];
-  skillSequence?: EnemySkillStep[];
+  skillSequence?: MonsterSkillStep[];
   skillSeqIndex?: number;
   onTurnStart?: EffectBlock[];
   onTurnEnd?: EffectBlock[];
@@ -772,7 +770,7 @@ export interface CombatantState {
   onCombatEnter?: EffectBlock[];
   onAmbush?: EffectBlock[];
   onDefeat?: EffectBlock[];
-  onEnemyDefeat?: EffectBlock[];
+  onMonsterDefeat?: EffectBlock[];
   controllerId?: string;
   encounterId?: string | null;
   localVars?: Record<string, VariableState>;
@@ -926,7 +924,7 @@ export interface HeroWorldState {
 
 export interface PendingJoiner {
   id: string;
-  kind: 'character' | 'enemy';
+  kind: 'hero' | 'monster';
   heroId?: string;
   placementId?: string;
   enemyIds?: string[];

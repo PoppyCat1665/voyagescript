@@ -74,6 +74,10 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.6.0 (2026-12-07)
+- **Standardized Hero & Monster Schema & Migration**: Renamed `Character` → `Hero`, `Enemy` → `Monster`, `characters`/`enemies` → `heroes`/`monsters`, `onEnemyDefeat`/`globalEnemyDefeat` → `onMonsterDefeat`/`globalMonsterDefeat`, and canonicalized script scopes (`all_monsters`, `all_heroes`, `ran_monster`, `ran_hero`), with automatic backward-compatible migration in `src/engine/scenarioMigration.ts` for legacy `.vss`/`.vsp`/IndexedDB files.
+- **UI & Docs Sync**: Standardized Studio, EffectBuilder, Play Mode, and `src/data/apiDocs.ts` to Hero & Monster terminology.
+
 ### v3.5.3 (2026-12-07)
 - **Full-Turn Skill Cooldown Fix**: Fixed `skillCooldowns` in `PlayAdventure.tsx` so an `N`-turn cooldown locks the skill for `N` full turns after the cast turn (`2T CD` cast on Turn 1 is locked on Turns 2 & 3 and usable on Turn 4).
 

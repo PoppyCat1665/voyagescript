@@ -2,7 +2,7 @@ import type {
   Chest,
   CombatantState,
   CustomTerrainDef,
-  Enemy,
+  Monster,
   LootItem,
   ScenarioMap,
   SkillAttackType,
@@ -118,7 +118,7 @@ export type AiDmMutation =
       x: number;
       y: number;
       name: string;
-      tier: Enemy['tier'];
+      tier: Monster['tier'];
       level: number;
       description?: string;
       roamMode?: 'stationary' | 'wander_chase';
@@ -140,7 +140,7 @@ export type AiDmMutation =
       locked?: boolean;
       lockDc?: number;
       level?: number;
-      tier?: Enemy['tier'];
+      tier?: Monster['tier'];
       items?: Array<Partial<LootItem>>;
     }
   | {
@@ -217,7 +217,7 @@ export interface AiDmChatMessage {
 
 export interface AiDmSessionData {
   liveMaps: ScenarioMap[];
-  liveEnemiesCatalog: Enemy[];
+  liveEnemiesCatalog: Monster[];
   liveChests: Chest[];
   liveCustomTerrains: CustomTerrainDef[];
   floorItems: FloorItem[];
@@ -254,7 +254,7 @@ export interface AiWorldSnapshot {
   label: string;
   createdAt: string;
   liveMaps: ScenarioMap[];
-  liveEnemiesCatalog: Enemy[];
+  liveEnemiesCatalog: Monster[];
   liveChests: Chest[];
   liveCustomTerrains: CustomTerrainDef[];
   liveEnemies: AiLiveEnemyInstance[];

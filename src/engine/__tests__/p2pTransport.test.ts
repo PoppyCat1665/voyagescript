@@ -19,9 +19,9 @@ import {
   type StorageLike,
 } from '../p2pTransport';
 import type { HostBroadcast, PeerIntent } from '../../types/multiplayer';
-import type { Character, Scenario } from '../../types/scenario';
+import type { Hero, Scenario } from '../../types/scenario';
 
-function makeTestCharacters(): Character[] {
+function makeTestCharacters(): Hero[] {
   return [
     {
       id: 'hero-1',
@@ -83,8 +83,8 @@ function makeTestScenario(mediaPayloadBytes = 0): Scenario {
       summary: 'A test dungeon scenario.',
     },
     worldMarkdown: '# Crypt of Echoes',
-    characters: makeTestCharacters(),
-    enemies: [],
+    heroes: makeTestCharacters(),
+    monsters: [],
     chests: [],
     mediaPool,
   };
@@ -259,7 +259,7 @@ describe('lobby state machine', () => {
       lobby,
       { type: 'JoinLobbyIntent', controllerId: 'ctrl-p1', displayName: 'Bob' },
       'peer-1',
-      scenario.characters,
+      scenario.heroes,
     );
     expect(join1.accepted).toBe(true);
     lobby = join1.state;
@@ -270,7 +270,7 @@ describe('lobby state machine', () => {
       lobby,
       { type: 'ClaimHeroIntent', controllerId: 'ctrl-host', characterId: 'hero-1' },
       'host-peer',
-      scenario.characters,
+      scenario.heroes,
     );
     expect(hostClaim.accepted).toBe(true);
     lobby = hostClaim.state;
@@ -281,7 +281,7 @@ describe('lobby state machine', () => {
       lobby,
       { type: 'ClaimHeroIntent', controllerId: 'ctrl-p1', characterId: 'hero-1' },
       'peer-1',
-      scenario.characters,
+      scenario.heroes,
     );
     expect(conflictClaim.accepted).toBe(false);
     expect(conflictClaim.reason).toContain('already claimed');
@@ -291,7 +291,7 @@ describe('lobby state machine', () => {
       lobby,
       { type: 'ClaimHeroIntent', controllerId: 'ctrl-p1', characterId: 'hero-2' },
       'peer-1',
-      scenario.characters,
+      scenario.heroes,
     );
     expect(p1Claim2.accepted).toBe(true);
     lobby = p1Claim2.state;
@@ -301,7 +301,7 @@ describe('lobby state machine', () => {
       lobby,
       { type: 'ClaimHeroIntent', controllerId: 'ctrl-p1', characterId: 'hero-3' },
       'peer-1',
-      scenario.characters,
+      scenario.heroes,
     );
     expect(p1Switch3.accepted).toBe(true);
     lobby = p1Switch3.state;
@@ -313,7 +313,7 @@ describe('lobby state machine', () => {
       lobby,
       { type: 'ClaimHeroIntent', controllerId: 'ctrl-p1', characterId: null },
       'peer-1',
-      scenario.characters,
+      scenario.heroes,
     );
     expect(p1Unclaim.accepted).toBe(true);
     lobby = p1Unclaim.state;
@@ -324,7 +324,7 @@ describe('lobby state machine', () => {
       lobby,
       { type: 'ClaimHeroIntent', controllerId: 'ctrl-p1', characterId: 'hero-2' },
       'peer-1',
-      scenario.characters,
+      scenario.heroes,
     ).state;
 
     lobby = markLobbyPeerDisconnected(lobby, 'peer-1');
@@ -338,7 +338,7 @@ describe('lobby state machine', () => {
       lobby,
       { type: 'RequestReconnectSyncIntent', controllerId: 'ctrl-p1', displayName: 'Bob' },
       'peer-1-reconnected',
-      scenario.characters,
+      scenario.heroes,
     );
     expect(reconnect.accepted).toBe(true);
     lobby = reconnect.state;
@@ -361,7 +361,7 @@ describe('lobby state machine', () => {
       finalized.lobbyState,
       { type: 'ClaimHeroIntent', controllerId: 'ctrl-p1', characterId: 'hero-3' },
       'peer-1-reconnected',
-      scenario.characters,
+      scenario.heroes,
     );
     expect(lateClaim.accepted).toBe(false);
   });
@@ -380,14 +380,14 @@ describe('lobby state machine', () => {
       lobby,
       { type: 'JoinLobbyIntent', controllerId: 'ctrl-p1', displayName: 'Bob' },
       'peer-1',
-      scenario.characters,
+      scenario.heroes,
     ).state;
 
     lobby = applyLobbyIntent(
       lobby,
       { type: 'ClaimHeroIntent', controllerId: 'ctrl-host', characterId: 'hero-1' },
       'host-peer',
-      scenario.characters,
+      scenario.heroes,
     ).state;
 
     // Peer-1 tries to spoof host's controllerId to unclaim hero-1 -> rejected
@@ -395,7 +395,7 @@ describe('lobby state machine', () => {
       lobby,
       { type: 'ClaimHeroIntent', controllerId: 'ctrl-host', characterId: null },
       'peer-1',
-      scenario.characters,
+      scenario.heroes,
     );
     expect(spoofUnclaim.accepted).toBe(false);
     expect(spoofUnclaim.reason).toContain('peerId does not match');
@@ -406,7 +406,7 @@ describe('lobby state machine', () => {
       lobby,
       { type: 'JoinLobbyIntent', controllerId: 'ctrl-p1', displayName: 'Bob' },
       'peer-1-reconnected',
-      scenario.characters,
+      scenario.heroes,
     );
     expect(joinRace.accepted).toBe(true);
     expect(joinRace.state.players.find((p) => p.controllerId === 'ctrl-p1')).toMatchObject({
@@ -419,7 +419,7 @@ describe('lobby state machine', () => {
       joinRace.state,
       { type: 'ClaimHeroIntent', controllerId: 'ctrl-p1', characterId: 'hero-2' },
       'peer-1',
-      scenario.characters,
+      scenario.heroes,
     );
     expect(stalePeerClaim.accepted).toBe(false);
     expect(stalePeerClaim.reason).toContain('peerId does not match');
@@ -429,7 +429,7 @@ describe('lobby state machine', () => {
       joinRace.state,
       { type: 'RequestReconnectSyncIntent', controllerId: 'ctrl-p1', displayName: 'Bob' },
       'peer-1-reconnected-2',
-      scenario.characters,
+      scenario.heroes,
     );
     expect(syncRace.accepted).toBe(true);
     expect(syncRace.state.players.find((p) => p.controllerId === 'ctrl-p1')).toMatchObject({

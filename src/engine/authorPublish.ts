@@ -1,4 +1,5 @@
 import type { Scenario } from '../types/scenario';
+import { migrateLegacyScenario } from './scenarioMigration';
 
 const AUTHOR_UNLOCKED_KEY = 'vs_author_unlocked_v1';
 const AUTHOR_PAT_KEY = 'vs_author_pat_v1';
@@ -115,7 +116,7 @@ export async function idbLoadAllOfficialOverrides(): Promise<Record<string, Scen
         const out: Record<string, Scenario> = {};
         for (const row of req.result ?? []) {
           if (row && typeof row.id === 'string' && row.scenario) {
-            out[row.id] = row.scenario as Scenario;
+            out[row.id] = migrateLegacyScenario(row.scenario);
           }
         }
         resolve(out);
@@ -175,7 +176,7 @@ export async function fetchRemoteOfficialOverrides(
           cache: 'no-store',
         });
         if (!res.ok) return;
-        const data = (await res.json()) as Scenario;
+        const data = migrateLegacyScenario(await res.json());
         if (data?.meta?.id === id) {
           result[id] = data;
         }

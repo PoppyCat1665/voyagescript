@@ -7,10 +7,10 @@
 import { scriptToBlocks } from '../../engine/scriptCodec';
 import type {
   Chest,
-  Enemy,
+  Monster,
   EffectBlock,
-  EnemySkillStep,
-  EnemyTargetRule,
+  MonsterSkillStep,
+  MonsterTargetRule,
   ItemRarity,
   ItemType,
   LootItem,
@@ -122,8 +122,8 @@ export const GOLD_BY_KIND: Record<EnemyKind, number[]> = {
   boss: [60, 80, 100, 130, 170],
 };
 
-export function enemy(spec: EnemySpec): Enemy {
-  const tier: Enemy['tier'] =
+export function enemy(spec: EnemySpec): Monster {
+  const tier: Monster['tier'] =
     spec.kind === 'boss' ? 'boss' : spec.kind === 'miniboss' ? 'elite' : 'standard';
   const w = spec.wing - 1;
   const normalizedSkills = spec.skills.map((sk) => {
@@ -161,8 +161,8 @@ export function enemy(spec: EnemySpec): Enemy {
 /** Builds an ordered, looping skill sequence for one enemy slot in a map enemy placement. */
 export function seq(
   ownerKey: string,
-  steps: Array<string | [string, EnemyTargetRule]>
-): EnemySkillStep[] {
+  steps: Array<string | [string, MonsterTargetRule]>
+): MonsterSkillStep[] {
   return steps.map((st, i) => {
     const [skillId, rule] = typeof st === 'string' ? [st, undefined] : st;
     return { id: `${ownerKey}_s${i}`, skillId, targetRule: rule };
@@ -445,7 +445,7 @@ export const P = {
       spawnDisabledWhenDefeatedId: opts.disabledWhenDefeatedId,
       x,
       y,
-      label: opts.label ?? 'Enemy Spawn Zone',
+      label: opts.label ?? 'Monster Spawn Zone',
     };
   },
   /** Stationary guardian (miniboss / boss). Direct fight, no ambush. */

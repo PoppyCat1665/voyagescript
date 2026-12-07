@@ -172,7 +172,7 @@ From **Oakhaven Outpost**, three heroes venture into the **Whispering Woods**, t
     fumbleMax: 1,
     customDiceSides: [4, 6, 8, 10, 12, 20, 100],
   },
-  characters: [
+  heroes: [
     {
       id: 'char_rowan',
       name: 'Rowan Vance',
@@ -386,7 +386,7 @@ From **Oakhaven Outpost**, three heroes venture into the **Whispering Woods**, t
       ],
     },
   ],
-  enemies: [
+  monsters: [
     {
       id: 'en_imp',
       name: 'Cinder Imp',

@@ -396,7 +396,7 @@ export const CampaignResultsModal: React.FC<CampaignResultsModalProps> = ({
                 <Flame size={14} /> Ambush &amp; Fate Metrics
               </div>
               <StatRow label="Hero Ambushes (+SP)" value={String(t.ambushCount)} accent="#4ade80" />
-              <StatRow label="Enemy Dangers (-SP)" value={String(t.dangerCount)} accent="#f87171" />
+              <StatRow label="Monster Dangers (-SP)" value={String(t.dangerCount)} accent="#f87171" />
               <StatRow label="Peak Sanity (SP)" value={String(t.peakSp)} accent="#fde047" />
               <StatRow
                 label="Coin-Flip Heads Rate"
