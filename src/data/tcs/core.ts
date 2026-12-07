@@ -248,11 +248,11 @@ export function buildTcsHooks(): TcsHooks {
       `,
       'globalCombatEnd'
     ),
-    // Ambush: the lead hero strikes first and gains +SP.
+    // Ambush: all heroes strike first and gain +SP.
     globalHeroAmbush: S(
       `
-      heal_sp(${AMBUSH_SP}, self)
-      log("AMBUSH! The Trainee strikes first (+${AMBUSH_SP} SP)")
+      heal_sp(${AMBUSH_SP}, all_heroes)
+      log("AMBUSH! Heroes strike first (+${AMBUSH_SP} SP)")
       `,
       'globalHeroAmbush'
     ),

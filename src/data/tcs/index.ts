@@ -88,10 +88,18 @@ export function buildTcsScenario(base?: Partial<Scenario>): Scenario {
       id: base?.meta?.id || 'scn_tcs_field_trainee',
       name: 'Threshold Containment Services: Field Trainee',
       author: base?.meta?.author || 'TCS Operations',
-      version: '1.0.9',
+      version: '1.0.10',
       summary:
         'A 1–1.5 hour solo pocket-dimension dungeon campaign. Clear 5 progressive breaches from Sub-Level Zero to Ashen Hollow.',
       changelog: [
+        {
+          version: '1.0.10',
+          date: '2026-12-07',
+          title: 'All-Hero Ambush SP Boost',
+          changes: [
+            'Updated `globalHeroAmbush` so ambushing grants +SP to `all_heroes` instead of only the lead hero (`self`).',
+          ],
+        },
         {
           version: '1.0.9',
           date: '2026-12-07',
@@ -207,10 +215,18 @@ export function buildTcsCoopScenario(base?: Partial<Scenario>): Scenario {
       id: 'scn_tcs_coop_squad',
       name: 'Threshold Containment Services: Co-op Squad',
       author: solo.meta.author,
-      version: '1.0.7',
+      version: '1.0.8',
       summary:
         '2-Player Co-op edition of TCS! Team up as Breach Vanguard (Attacker) & Threshold Medic (Support) across all 5 pocket-dimension breaches.',
       changelog: [
+        {
+          version: '1.0.8',
+          date: '2026-12-07',
+          title: 'All-Hero Ambush SP Boost',
+          changes: [
+            'Updated `globalHeroAmbush` so ambushing grants +SP to `all_heroes` (both Vanguard and Medic) instead of only the lead hero (`self`).',
+          ],
+        },
         {
           version: '1.0.7',
           date: '2026-12-07',
