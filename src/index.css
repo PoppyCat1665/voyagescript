@@ -366,6 +366,10 @@ textarea:focus {
   min-height: 0;
 }
 
+.docs-mobile-picker {
+  display: none;
+}
+
 .split-sidebar-list {
   display: flex;
   flex-direction: column;
@@ -482,11 +486,19 @@ textarea:focus {
 
   .docs-split-layout {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(130px, 34vh) 1fr;
+    grid-template-rows: auto 1fr;
   }
 
-  .docs-split-layout > aside {
-    border-right: none !important;
+  .docs-desktop-sidebar {
+    display: none !important;
+  }
+
+  .docs-mobile-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    background: #11161d;
     border-bottom: 1px solid var(--border);
   }
 }

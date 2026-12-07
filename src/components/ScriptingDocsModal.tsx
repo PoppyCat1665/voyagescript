@@ -178,8 +178,42 @@ export const ScriptingDocsModal: React.FC<ScriptingDocsModalProps> = ({
 
         {/* 2-Pane Roblox-Style Body */}
         <div className="docs-split-layout">
-          {/* Left Sidebar: Search + Categorized Tree */}
+          {/* Mobile-only Compact Dropdown Topic Picker */}
+          <div className="docs-mobile-picker">
+            <select
+              value={activeEntry.id}
+              onChange={(e) => setSelectedId(e.target.value)}
+              aria-label="Select documentation topic"
+              style={{ width: '100%', fontSize: '0.84rem', fontWeight: 600 }}
+            >
+              {tabCategories.map((cat) => {
+                const items = filtered.filter((d) => d.category === cat);
+                if (items.length === 0) return null;
+                return (
+                  <optgroup key={cat} label={cat}>
+                    {items.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                );
+              })}
+            </select>
+            <div style={{ position: 'relative' }}>
+              <Search size={14} color="var(--muted)" style={{ position: 'absolute', left: 9, top: 9 }} />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={activeTab === 'game' ? 'Filter Game Guide...' : 'Filter Scripting API...'}
+                style={{ width: '100%', paddingLeft: 28, fontSize: '0.8rem' }}
+              />
+            </div>
+          </div>
+
+          {/* Left Sidebar (Desktop/Tablet): Search + Categorized Tree */}
           <aside
+            className="docs-desktop-sidebar"
             style={{
               borderRight: '1px solid var(--border)',
               background: '#11161d',

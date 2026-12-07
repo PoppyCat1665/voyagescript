@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.1.0-dev1';
+export const APP_VERSION = 'v3.1.0-dev2';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.1.0-dev2',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Mobile-Only Dropdown Topic Picker in Docs Modal',
+    highlights: [
+      'Replaced the tall stacked topic sidebar in `ScriptingDocsModal.tsx` on mobile (`<=768px`) with a compact `<select>` topic dropdown + filter input, keeping the full 2-pane sidebar on tablet/desktop.',
+    ],
+  },
   {
     version: 'v3.1.0-dev1',
     date: '2026-12-06',
