@@ -64,10 +64,11 @@ npm test         # Run Vitest suite
   2. **Veridian Campaign** (`src/data/veridianCampaign.ts`): Bump `meta.version` (and optional `meta.changelog`).
   3. **Custom Scenarios**: Edit the **Version** field in Studio → **World Settings** (`src/components/WorldEditor.tsx`). Tapping any scenario's `vX.Y.Z` badge in the Lobby opens its Scenario Changelog.
 
-### Git Branch & Push Workflow
+### Git Branch, Docs & Push Workflow
 - **Bug Fix on `main`:** Fix, bump `fix` version, verify build & tests, and **push to `main` right away** (and sync `vdev-1` if needed).
 - **New / Experimental Features:** Develop, test, and **push on `vdev-1` (dev)** without merging to `main` until ready.
 - **Scenario Updates (e.g. TCS Solo/Co-op, Veridian):** Bump scenario version + changelog, verify build & tests, and **push to both `vdev-1` and `main`**.
+- **Docs Sync:** Whenever adding a new feature or Scripting API (effect blocks, lifecycle hooks, or syntax), document it in `src/data/apiDocs.ts` (shown in the in-app **Docs** modal) and `README.md` if user-facing.
 
 ---
 
