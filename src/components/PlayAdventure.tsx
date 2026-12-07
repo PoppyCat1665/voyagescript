@@ -4338,9 +4338,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       return;
     }
 
-    if (isBossEnemyIds(enemyIds)) {
-      setBanner(`Encountered ${enemyName}!`);
-      launchCombatWithTransition(enemyIds, enemyName, 'none', placement.id, false);
+    if (encDir === 'player_behind') {
+      setBanner(`⚔️ AMBUSH!! Approached ${enemyName} from behind — All Heroes First!`);
+      launchCombatWithTransition(enemyIds, `${enemyName} (AMBUSH!)`, 'hero', placement.id, true);
       return;
     }
 
@@ -5670,7 +5670,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         } else if (isBossEnemyIds(hitFoe.enemyIds)) {
           setBanner(`⚔️ Engaged ${hitFoe.label}!`);
           launchCombatWithTransition(hitFoe.enemyIds, hitFoe.label, 'none', hitFoe.id, false);
-        } else if (!hitFoe.chasing) {
+        } else if (!hitFoe.chasing || isBackstab(hitFoe.x - px, hitFoe.y - py, hitFoe.facing)) {
           setBanner(`⚔️ AMBUSH!! Struck ${hitFoe.label} unaware — All Heroes First!`);
           launchCombatWithTransition(hitFoe.enemyIds, `${hitFoe.label} (AMBUSH!)`, 'hero', hitFoe.id, true);
         } else {
@@ -6582,20 +6582,30 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           (c) => c.kind === 'character' && c.instanceId !== escapingHeroId
         );
         const remainingLivingHeroes = remainingHeroes.filter((c) => c.currentHp > 0);
+        const encEnded = remainingLivingHeroes.length === 0;
+
+        const combatantHeroMap = new Map<string, CombatantState>();
+        for (const c of latestEnc.combatants) {
+          if (c.kind === 'character') combatantHeroMap.set(c.instanceId, c);
+        }
 
         const nextHeroWorlds = { ...heroWorldsRef.current };
-        if (nextHeroWorlds[escapingHeroId]) {
-          nextHeroWorlds[escapingHeroId] = { ...nextHeroWorlds[escapingHeroId], encounterId: null };
+        for (const [hid, hw] of Object.entries(nextHeroWorlds)) {
+          if (hid === escapingHeroId || (encEnded && hw.encounterId === encId)) {
+            nextHeroWorlds[hid] = { ...hw, encounterId: null };
+          }
         }
-        const nextHeroes = heroesRef.current.map((h) =>
-          h.instanceId === escapingHeroId ? { ...h, encounterId: null } : h
-        );
+        const nextHeroes = heroesRef.current.map((h) => {
+          const synced = combatantHeroMap.get(h.instanceId) ?? h;
+          const shouldClear = h.instanceId === escapingHeroId || (encEnded && synced.encounterId === encId);
+          return shouldClear ? { ...synced, encounterId: null } : synced;
+        });
 
         let nextDefeated = defeatedPlacementIdsRef.current;
         const nextEncounters = { ...encountersRef.current };
         let escapeMsg = `${escapingActor.name} escaped from battle!`;
 
-        if (remainingLivingHeroes.length > 0) {
+        if (!encEnded) {
           // Only the escaping player leaves; other player(s) remain in combat!
           const nextCombatants = latestEnc.combatants.filter(
             (c) => c.instanceId !== escapingHeroId

@@ -68,6 +68,10 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.5.1 (2026-12-07)
+- **Ambush First-Strike Fix**: Fixed `resolveEncounter` and `handleOverworldSlash` in `PlayAdventure.tsx` so approaching from behind (`player_behind`) or landing a backstab sword slash reliably grants Hero Ambush (`All Heroes First`).
+- **Escape Party Sync Fix**: Fixed `executeEscapeAttempt` in `PlayAdventure.tsx` to sync combatant hero state back into `heroes` and clear `encounterId` for all encounter heroes on escape, preventing false `Party Defeated!` triggers.
+
 ### v3.5.0 (2026-12-07)
 - **Author Mode & Direct Official Scenario Publishing**: Secret URL (`?author=1` / `#/author`) + SHA-256 passphrase & GitHub PAT (`src/engine/authorPublish.ts`, `src/components/AuthorModal.tsx`) unlocks Author-only **Edit Official**, **Publish**, and **Revert** controls in `FileManager.tsx` and `App.tsx`, saving drafts locally in IndexedDB and committing `public/official/<id>.json` to `main`/`vdev-1`.
 - **Scenario Changelog Editor**: Added **Scenario Changelog & Update Logs** in `WorldEditor.tsx` with automatic patch version bumping and bullet-point log editing.
