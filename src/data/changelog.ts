@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.5.2';
+export const APP_VERSION = 'v3.5.3';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.5.3',
+    date: '2026-12-07',
+    type: 'fix',
+    title: 'Full-Turn Skill Cooldown Fix',
+    highlights: [
+      '**Full-Turn Skill Cooldowns:** Fixed `skillCooldowns` so an `N`-turn cooldown (`N`T CD) locks the skill for `N` full turns after the turn it was cast (e.g. `2T CD` cast on Turn 1 stays locked on Turns 2 & 3 and becomes usable on Turn 4, and `1T CD` locks for 1 turn instead of 0).',
+    ],
+  },
   {
     version: 'v3.5.2',
     date: '2026-12-07',

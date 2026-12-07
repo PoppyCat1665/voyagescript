@@ -68,6 +68,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.5.3 (2026-12-07)
+- **Full-Turn Skill Cooldown Fix**: Fixed `skillCooldowns` in `PlayAdventure.tsx` so an `N`-turn cooldown locks the skill for `N` full turns after the cast turn (`2T CD` cast on Turn 1 is locked on Turns 2 & 3 and usable on Turn 4).
+
 ### v3.5.2 (2026-12-07)
 - **Post-Combat Joystick & Intro Hint Fix**: Cleared `inspectedCombatantId` and `inspectedSkill` on combat exit in `PlayAdventure.tsx` so the mobile joystick is never left disabled after inspecting a unit, and persisted `hasUsedJoystick` in `sessionStorage` (`FloatingJoystick.tsx`) so the intro hint does not reappear after combat.
 - **Enemy-Defeat Sorrow (TCS Solo v1.0.8 / Co-op v1.0.6)**: Wired `globalEnemyDefeat` in `src/data/tcs/core.ts` and `src/data/tcs/index.ts` so surviving enemies receive `Sorrow` (`-3 SP` at turn start for 3 turns) when an ally enemy falls.
