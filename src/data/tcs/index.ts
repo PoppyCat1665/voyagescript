@@ -88,10 +88,18 @@ export function buildTcsScenario(base?: Partial<Scenario>): Scenario {
       id: base?.meta?.id || 'scn_tcs_field_trainee',
       name: 'Threshold Containment Services: Field Trainee',
       author: base?.meta?.author || 'TCS Operations',
-      version: '1.0.7',
+      version: '1.0.8',
       summary:
         'A 1–1.5 hour solo pocket-dimension dungeon campaign. Clear 5 progressive breaches from Sub-Level Zero to Ashen Hollow.',
       changelog: [
+        {
+          version: '1.0.8',
+          date: '2026-12-07',
+          title: 'Global Enemy Defeat Sorrow',
+          changes: [
+            'Wired `globalEnemyDefeat` so whenever an enemy is defeated in combat, surviving foes are afflicted with Sorrow (-3 SP at turn start for 3 turns).',
+          ],
+        },
         {
           version: '1.0.7',
           date: '2026-12-07',
@@ -165,6 +173,7 @@ export function buildTcsScenario(base?: Partial<Scenario>): Scenario {
     globalCombatEnd: hooks.globalCombatEnd,
     globalHeroAmbush: hooks.globalHeroAmbush,
     globalEnemyDanger: hooks.globalEnemyDanger,
+    globalEnemyDefeat: hooks.globalEnemyDefeat,
   };
 }
 
@@ -190,10 +199,18 @@ export function buildTcsCoopScenario(base?: Partial<Scenario>): Scenario {
       id: 'scn_tcs_coop_squad',
       name: 'Threshold Containment Services: Co-op Squad',
       author: solo.meta.author,
-      version: '1.0.5',
+      version: '1.0.6',
       summary:
         '2-Player Co-op edition of TCS! Team up as Breach Vanguard (Attacker) & Threshold Medic (Support) across all 5 pocket-dimension breaches.',
       changelog: [
+        {
+          version: '1.0.6',
+          date: '2026-12-07',
+          title: 'Global Enemy Defeat Sorrow',
+          changes: [
+            'Wired `globalEnemyDefeat` so whenever an enemy is defeated in combat, surviving foes are afflicted with Sorrow (-3 SP at turn start for 3 turns).',
+          ],
+        },
         {
           version: '1.0.5',
           date: '2026-12-07',

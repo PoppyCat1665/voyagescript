@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.5.1';
+export const APP_VERSION = 'v3.5.2';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.5.2',
+    date: '2026-12-07',
+    type: 'fix',
+    title: 'Post-Combat Joystick Lock, Intro Hint & Enemy-Defeat Sorrow Fixes',
+    highlights: [
+      '**Post-Combat Joystick Fix:** Cleared `inspectedCombatantId` and `inspectedSkill` when exiting combat so inspecting an enemy or skill during battle no longer leaves `FloatingJoystick` disabled after combat.',
+      '**Joystick Intro Persistence:** Persisted first-use joystick state in `sessionStorage` so the `"Touch & drag to move"` intro hint does not reappear every time combat ends.',
+      '**TCS `globalEnemyDefeat` Sorrow (Solo v1.0.8 / Co-op v1.0.6):** Wired `globalEnemyDefeat` so when an enemy falls in combat, surviving foes receive `Sorrow` (`-3 SP` at turn start for 3 turns).',
+    ],
+  },
   {
     version: 'v3.5.1',
     date: '2026-12-07',

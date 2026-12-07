@@ -68,6 +68,10 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.5.2 (2026-12-07)
+- **Post-Combat Joystick & Intro Hint Fix**: Cleared `inspectedCombatantId` and `inspectedSkill` on combat exit in `PlayAdventure.tsx` so the mobile joystick is never left disabled after inspecting a unit, and persisted `hasUsedJoystick` in `sessionStorage` (`FloatingJoystick.tsx`) so the intro hint does not reappear after combat.
+- **Enemy-Defeat Sorrow (TCS Solo v1.0.8 / Co-op v1.0.6)**: Wired `globalEnemyDefeat` in `src/data/tcs/core.ts` and `src/data/tcs/index.ts` so surviving enemies receive `Sorrow` (`-3 SP` at turn start for 3 turns) when an ally enemy falls.
+
 ### v3.5.1 (2026-12-07)
 - **Ambush First-Strike Fix**: Fixed `resolveEncounter` and `handleOverworldSlash` in `PlayAdventure.tsx` so approaching from behind (`player_behind`) or landing a backstab sword slash reliably grants Hero Ambush (`All Heroes First`).
 - **Escape Party Sync Fix**: Fixed `executeEscapeAttempt` in `PlayAdventure.tsx` to sync combatant hero state back into `heroes` and clear `encounterId` for all encounter heroes on escape, preventing false `Party Defeated!` triggers.

@@ -2012,6 +2012,13 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   const inCombat = combatants.length > 0 && livingEnemies.length > 0 && livingHeroes.length > 0;
   const isDefeat = livingHeroes.length === 0;
 
+  useEffect(() => {
+    if (!inCombat) {
+      setInspectedCombatantId(null);
+      setInspectedSkill(null);
+    }
+  }, [inCombat]);
+
   const exploreResolvedBgmId = useMemo(
     () =>
       activeMap?.bgmId
@@ -2513,9 +2520,13 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         ...(scenario.globalEnemyDefeat ?? []),
       ];
       if (killBlocks.length > 0) {
+        const killActor =
+          endingActor.kind === 'character'
+            ? endingActor
+            : curCombatants.find((c) => c.kind === 'character' && c.currentHp > 0) ?? endingActor;
         const killRes = executeEffectBlocks(
           killBlocks,
-          endingActor.instanceId,
+          killActor.instanceId,
           defeated.instanceId,
           curCombatants,
           Math.random,
@@ -8440,7 +8451,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           {/* MOBILE TOUCH CONTROLS: Floating Joystick (Bottom-Left, below HUD/modals) & Action Buttons (Bottom-Right) */}
           <FloatingJoystick
             enabled={showTouchControls || isCompactMobile}
-            disabled={isLocalInputPaused || Boolean(campaignResults || inspectedSkill || inspectedCombatantId)}
+            disabled={isLocalInputPaused || Boolean(campaignResults || (inCombat && (inspectedSkill || inspectedCombatantId)))}
             zIndex={17}
             maxRadius={55}
             onVectorChange={handleFloatingJoystickVector}
