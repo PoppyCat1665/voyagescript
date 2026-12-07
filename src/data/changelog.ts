@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.0.1';
+export const APP_VERSION = 'v3.1.0-dev1';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.1.0-dev1',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'Custom BGM Playlists for Maps/Battles & Compact Music Tab UI',
+    highlights: [
+      '**Custom Playlists (`CustomBgmPlaylist`):** Create named multi-track playlists in **Media & Audio** and assign them to any Map BGM or Enemy Battle BGM in `MapEditor` — picks 1 track at random to loop per map visit or encounter.',
+      '**Compact Music Tab UI:** Replaced the 5 stacked full-height track pill lists under **Base Scenario Music** with compact category tabs, removable track chips, and an `+ Add track` dropdown.',
+    ],
+  },
   {
     version: 'v3.0.1',
     date: '2026-12-06',

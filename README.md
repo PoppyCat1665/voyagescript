@@ -64,6 +64,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.1.0-dev1 (2026-12-06)
+- **Custom BGM Playlists & Compact Music Tab**: Added `CustomBgmPlaylist` in `ScenarioRules`, a compact tabbed **Base Scenario Music** + **Custom Playlists** editor in `MediaPoolManager.tsx`, and `[Playlist]` options for both Map BGM and Enemy Battle BGM in `MapEditor.tsx` & `PlayAdventure.tsx`.
+
 ### v3.0.1 (2026-12-06)
 - **Shared Built-in Pixel Textures (`src/data/builtinTextures.ts`)**: Promoted all 30 16×16 pixel-art textures to the global Built-in Texture Library so every scenario can use them in `MapEditor`, and removed duplicate embedded PNGs from TCS `mediaPool` to reduce scenario size.
 - **Unique & Progressively Longer TCS Portals 2–5**: Redesigned Portals 2–5 (`56×32` Lot B-4, `64×36` Starlight Galleria, `72×40` Whispering Timber, `80×44` Ashen Hollow) with distinct floorplans while keeping Basement (`44×30`) unchanged (TCS Solo `1.0.5`, Co-op `1.0.3`).
