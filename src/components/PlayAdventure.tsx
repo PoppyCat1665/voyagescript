@@ -21,6 +21,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { resolveTextureAsset } from '../data/builtinTextures';
 import type {
   ActiveNpcDialogueSession,
   AwardedItem,
@@ -7219,7 +7220,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 const x = minVisX + rx;
                 const tile = activeMap.tiles[y * activeMap.width + x] ?? 'grass';
                 const ct = liveCustomTerrains.find((c) => c.id === tile);
-                const tex = ct?.textureId ? (scenario.mediaPool ?? []).find((m) => m.id === ct.textureId) : undefined;
+                const tex = resolveTextureAsset(ct?.textureId, scenario.mediaPool);
                 const bg = tex
                   ? `url(${tex.dataUrl}) center/cover`
                   : ct

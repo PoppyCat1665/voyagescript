@@ -20,7 +20,7 @@ import { buildPortal2 } from './portal2';
 import { buildPortal3 } from './portal3';
 import { buildPortal4 } from './portal4';
 import { buildPortal5 } from './portal5';
-import { buildTcsTextureAssets, TCS_TERRAINS } from './tiles';
+import { TCS_TERRAINS } from './tiles';
 
 const WORLD_MARKDOWN = `# Threshold Containment Services (TCS)
 
@@ -69,12 +69,12 @@ export function buildTcsScenario(base?: Partial<Scenario>): Scenario {
     return true;
   });
 
-  // Preserve base mediaPool (base64 tracks when packing .vss) and fall back to static ./audio/tcs/*.mp3 + textures
+  // Preserve base mediaPool (base64 tracks when packing .vss) and fall back to static ./audio/tcs/*.mp3
+  // (Built-in pixel textures are resolved globally via BUILTIN_TEXTURES to keep scenario size small.)
   const seenMedia = new Set<string>();
   const mediaPool = [
     ...(base?.mediaPool ?? []),
     ...buildTcsMusicAssets(),
-    ...buildTcsTextureAssets(),
   ].filter((m) => {
     if (seenMedia.has(m.id)) return false;
     seenMedia.add(m.id);
@@ -88,9 +88,44 @@ export function buildTcsScenario(base?: Partial<Scenario>): Scenario {
       id: base?.meta?.id || 'scn_tcs_field_trainee',
       name: 'Threshold Containment Services: Field Trainee',
       author: base?.meta?.author || 'TCS Operations',
-      version: '1.0.4',
+      version: '1.0.5',
       summary:
         'A 1–1.5 hour solo pocket-dimension dungeon campaign. Clear 5 progressive breaches from Sub-Level Zero to Ashen Hollow.',
+      changelog: [
+        {
+          version: '1.0.5',
+          date: '2026-12-06',
+          title: 'Shared Built-in Pixel Textures & Smaller Scenario Size',
+          changes: [
+            'Promoted all 30 TCS 16×16 pixel-art textures to the global Built-in Texture Library so every scenario can use them in Map Editor.',
+            'Removed duplicate embedded texture PNGs from TCS mediaPool, reducing scenario size.',
+          ],
+        },
+        {
+          version: '1.0.4',
+          date: '2026-12-06',
+          title: 'Unique & Progressively Longer Portal Layouts',
+          changes: [
+            'Kept Portal 1 (Basement, 44×30) unchanged while redesigning Portals 2–5 with distinct floorplans and increasing lengths.',
+          ],
+        },
+        {
+          version: '1.0.2',
+          date: '2026-12-06',
+          title: 'Boss-Clear Zone Cleanup',
+          changes: [
+            'Linked Portal 1–5 patrol spawn zones to their Main Bosses so defeating the Portal Boss clears remaining zone enemies and stops respawns.',
+          ],
+        },
+        {
+          version: '1.0.0',
+          date: '2026-12-05',
+          title: 'Initial Solo Campaign Release',
+          changes: [
+            'Released Threshold Containment Services: Field Trainee across 5 progressive breach portals and the TCS Hub.',
+          ],
+        },
+      ],
     },
     worldMarkdown: WORLD_MARKDOWN,
     characters: [HERO_TRAINEE],
@@ -135,10 +170,18 @@ export function buildTcsCoopScenario(base?: Partial<Scenario>): Scenario {
       id: 'scn_tcs_coop_squad',
       name: 'Threshold Containment Services: Co-op Squad',
       author: solo.meta.author,
-      version: '1.0.2',
+      version: '1.0.3',
       summary:
         '2-Player Co-op edition of TCS! Team up as Breach Vanguard (Attacker) & Threshold Medic (Support) across all 5 pocket-dimension breaches.',
       changelog: [
+        {
+          version: '1.0.3',
+          date: '2026-12-06',
+          title: 'Shared Built-in Pixel Textures & Smaller Scenario Size',
+          changes: [
+            'Uses the global Built-in Pixel Texture Library instead of embedding 30 duplicate PNGs in mediaPool, reducing scenario size.',
+          ],
+        },
         {
           version: '1.0.2',
           date: '2026-12-06',

@@ -23,6 +23,7 @@ import type {
 } from '../types/scenario';
 import { EffectBuilder } from './EffectBuilder';
 import { WorldPortalGraphModal } from './WorldPortalGraphModal';
+import { BUILTIN_TEXTURES, resolveTextureAsset } from '../data/builtinTextures';
 import { DialogueNodeGraphModal } from './DialogueNodeGraphModal';
 import { createStarterDialogueTree } from '../engine/npcDialogueEngine';
 import { STARTER_SOUNDS } from '../engine/audioEngine';
@@ -557,7 +558,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
             })}
             {customTerrains.map((ct) => {
               const active = brush.kind === 'terrain' && brush.terrain === ct.id;
-              const tex = ct.textureId ? mediaPool.find((m) => m.id === ct.textureId) : undefined;
+              const tex = resolveTextureAsset(ct.textureId, mediaPool);
               return (
                 <div key={ct.id} style={{ display: 'flex', gap: 4 }}>
                   <button
@@ -982,7 +983,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                     height: tilePx,
                     background: (() => {
                       const ct = customTerrains.find((c) => c.id === tile);
-                      const tex = ct?.textureId ? mediaPool.find((m) => m.id === ct.textureId) : undefined;
+                      const tex = resolveTextureAsset(ct?.textureId, mediaPool);
                       if (tex) return `url(${tex.dataUrl}) center/cover`;
                       return ct?.color ?? TERRAIN_COLORS[tile] ?? '#334155';
                     })(),
@@ -1137,16 +1138,25 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                 />
               </div>
               <div>
-                <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Texture (from Media Pool)</label>
+                <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Texture (Built-in &amp; Media Pool)</label>
                 <select
                   style={{ width: '100%' }}
                   value={ct.textureId ?? ''}
                   onChange={(e) => updateCt({ ...ct, textureId: e.target.value || undefined })}
                 >
                   <option value="">Solid Color (No Texture)</option>
-                  {textures.map((t) => (
-                    <option key={t.id} value={t.id}>{t.name}</option>
-                  ))}
+                  {textures.length > 0 && (
+                    <optgroup label="Scenario Media Pool">
+                      {textures.map((t) => (
+                        <option key={t.id} value={t.id}>{t.name}</option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label="Built-in Pixel Textures">
+                    {BUILTIN_TEXTURES.map((t) => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                  </optgroup>
                 </select>
               </div>
               <div>
