@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.5.0';
+export const APP_VERSION = 'v3.5.1';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.5.1',
+    date: '2026-12-07',
+    type: 'fix',
+    title: 'Ambush First-Strike & Escape Party Sync Fixes',
+    highlights: [
+      '**Ambush First-Strike Fix:** Approaching an enemy from behind (`player_behind`) or landing a backstab sword slash now reliably grants **Hero Ambush** (`All Heroes First`) instead of triggering `DANGER!!` or normal initiative.',
+      '**Escape Party Defeat Fix:** Synced combatant hero HP/status back into party `heroes` and cleared `encounterId` across all encounter heroes when escaping combat so escaping never leaves stale `0` HP state that triggers `Party Defeated!`.',
+    ],
+  },
   {
     version: 'v3.5.0',
     date: '2026-12-07',
