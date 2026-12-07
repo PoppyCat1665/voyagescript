@@ -3336,7 +3336,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               currentSp: Math.max(c.minSp ?? 0, (c.currentSp ?? 100) - spCost),
               currentMana: Math.max(0, (c.currentMana ?? 50) - manaCost),
               ...(chosenSkill.cooldownTurns && chosenSkill.cooldownTurns > 0
-                ? { skillCooldowns: { ...(c.skillCooldowns ?? {}), [chosenSkill.id]: chosenSkill.cooldownTurns } }
+                ? { skillCooldowns: { ...(c.skillCooldowns ?? {}), [chosenSkill.id]: chosenSkill.cooldownTurns + 1 } }
                 : {}),
               ...(nextSeqIndex !== undefined ? { skillSeqIndex: nextSeqIndex } : {}),
             }
@@ -3574,7 +3574,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             currentSp: Math.max(c.minSp ?? 0, (c.currentSp ?? 100) - cost),
             currentMana: Math.max(0, (c.currentMana ?? 50) - mCost),
             ...(skill.cooldownTurns && skill.cooldownTurns > 0
-              ? { skillCooldowns: { ...(c.skillCooldowns ?? {}), [skill.id]: skill.cooldownTurns } }
+              ? { skillCooldowns: { ...(c.skillCooldowns ?? {}), [skill.id]: skill.cooldownTurns + 1 } }
               : {}),
           }
         : c
@@ -6991,7 +6991,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 currentSp: Math.max(c.minSp ?? 0, (c.currentSp ?? 100) - cost),
                 currentMana: Math.max(0, (c.currentMana ?? 50) - mCost),
                 ...(skill.cooldownTurns && skill.cooldownTurns > 0
-                  ? { skillCooldowns: { ...(c.skillCooldowns ?? {}), [skill.id]: skill.cooldownTurns } }
+                  ? { skillCooldowns: { ...(c.skillCooldowns ?? {}), [skill.id]: skill.cooldownTurns + 1 } }
                   : {}),
               }
             : c
