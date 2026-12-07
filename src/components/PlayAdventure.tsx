@@ -5709,33 +5709,41 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
-      if (['w', 'W', 'a', 'A', 's', 'S', 'd', 'D', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      const normKey = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      if (['w', 'a', 's', 'd', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(normKey)) {
         e.preventDefault();
-        keysHeldRef.current[e.key] = true;
+        keysHeldRef.current[normKey] = true;
       } else if (visibleDialogueView) {
         return;
-      } else if (e.key === 'e' || e.key === 'E') {
+      } else if (normKey === 'e') {
         e.preventDefault();
         const near = getNearbyInteractable(partyPosRef.current.x, partyPosRef.current.y, activeMap);
         if (near) interactWith(near.placement);
-      } else if (e.key === ' ' || e.key === 'f' || e.key === 'F') {
+      } else if (normKey === ' ' || normKey === 'f') {
         e.preventDefault();
         swingSword();
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
+      const normKey = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      keysHeldRef.current[normKey] = false;
       keysHeldRef.current[e.key] = false;
     };
     const onBlur = () => {
       keysHeldRef.current = {};
     };
+    const onVisibilityChange = () => {
+      if (document.hidden) keysHeldRef.current = {};
+    };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   });
 
