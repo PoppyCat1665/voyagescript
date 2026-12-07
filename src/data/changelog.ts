@@ -24,7 +24,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     version: 'v3.1.2',
     date: '2026-12-06',
-    type: 'fix',
+    type: 'mini',
     title: 'Custom BGM Playlists, Compact Music Tab & Mobile Docs Dropdown',
     highlights: [
       '**Custom Playlists (`CustomBgmPlaylist`):** Create named multi-track playlists in **Media & Audio** and assign them to any Map BGM or Enemy Battle BGM in `MapEditor` — picks 1 track at random to loop per map visit or encounter.',

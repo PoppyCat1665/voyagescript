@@ -51,7 +51,10 @@ npm test         # Run Vitest suite
 ```
 
 ### Versioning Guide (App & Scenarios)
-- **App Version** (`vMajor.Minor.Patch` or `vMajor.Minor.Patch-devN`):
+- **App Version** (`vMajor.Mini.Fix` — e.g. `v3.2.0`, or `-devN` on `vdev-1`):
+  - **Major** (`1.x.x`): Big milestone / overhaul (`type: 'major'`).
+  - **Mini / Small Update** (`x.2.0`): New feature or enhancement (`type: 'mini'`).
+  - **Fix** (`x.x.3`): Bug fixes / polish only (`type: 'fix'`).
   1. Update `"version"` in `package.json`.
   2. Update `APP_VERSION` and prepend an entry to `CHANGELOG` in `src/data/changelog.ts`.
   3. Add the matching release notes under `## Changelog` below.
