@@ -21,8 +21,10 @@ interface FileManagerProps {
   scenarios: Scenario[];
   officialScenarios?: Scenario[];
   activeScenarioId: string;
+  cachedSaveIds?: Set<string>;
   onSelectStudio: (scenario: Scenario) => void;
   onStartPlay: (scenario: Scenario) => void;
+  onLoadCachedSave?: (scenario: Scenario) => void;
   onHostMultiplayer?: (scenario: Scenario) => void;
   onCloneOfficial?: (scenario: Scenario) => void;
   onCreateBlank: () => void;
@@ -40,8 +42,10 @@ export const FileManager: React.FC<FileManagerProps> = ({
   scenarios,
   officialScenarios = [],
   activeScenarioId,
+  cachedSaveIds,
   onSelectStudio,
   onStartPlay,
+  onLoadCachedSave,
   onHostMultiplayer,
   onCloneOfficial,
   onCreateBlank,
@@ -244,6 +248,17 @@ export const FileManager: React.FC<FileManagerProps> = ({
                     <button type="button" className="btn btn-primary btn-sm" onClick={() => onStartPlay(scn)}>
                       <Play size={13} /> Start
                     </button>
+                    {cachedSaveIds?.has(scn.meta.id) && onLoadCachedSave && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => onLoadCachedSave(scn)}
+                        title="Continue from browser-cached savepoint"
+                        style={{ borderColor: 'var(--emerald)', color: '#6ee7b7' }}
+                      >
+                        <History size={13} /> Load Save
+                      </button>
+                    )}
                     {onHostMultiplayer && (
                       <button
                         type="button"
@@ -341,6 +356,17 @@ export const FileManager: React.FC<FileManagerProps> = ({
                         <button type="button" className="btn btn-primary btn-sm" onClick={() => onStartPlay(scn)}>
                           <Play size={13} /> Start
                         </button>
+                        {cachedSaveIds?.has(scn.meta.id) && onLoadCachedSave && (
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => onLoadCachedSave(scn)}
+                            title="Continue from browser-cached savepoint"
+                            style={{ borderColor: 'var(--emerald)', color: '#6ee7b7' }}
+                          >
+                            <History size={13} /> Load Save
+                          </button>
+                        )}
                         {onHostMultiplayer && (
                           <button
                             type="button"

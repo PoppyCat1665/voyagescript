@@ -38,6 +38,7 @@ interface PlayerWindowProps {
   onAwardLoot: (gold: number, items: AwardedItem[]) => void;
   onConsumeItem: (itemId: string) => void;
   onRestoreState?: (gold: number, items: AwardedItem[]) => void;
+  onPlaySaveUpdated?: (scenarioId: string) => void;
   onLog: (entry: Omit<SessionLogEntry, 'id' | 'timestamp'>) => void;
   onClearLogs: () => void;
   onExitToStudio: () => void;
@@ -58,6 +59,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
   onAwardLoot,
   onConsumeItem,
   onRestoreState,
+  onPlaySaveUpdated,
   onLog,
   onExitToStudio,
   onExitToMainMenu,
@@ -526,6 +528,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
           onAwardLoot={onAwardLoot}
           onConsumeItem={onConsumeItem}
           onRestoreState={onRestoreState}
+          onPlaySaveUpdated={onPlaySaveUpdated}
           onLog={onLog}
           onExitToStudio={onExitToStudio}
           onExitToMainMenu={onExitToMainMenu ?? onExitToStudio}
@@ -559,6 +562,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
           onAwardLoot={onAwardLoot}
           onConsumeItem={onConsumeItem}
           onRestoreState={onRestoreState}
+          onPlaySaveUpdated={onPlaySaveUpdated}
           onLog={onLog}
           onExitToStudio={onExitToStudio}
         />

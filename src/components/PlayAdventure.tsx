@@ -21,7 +21,8 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { resolveTextureAsset } from '../data/builtinTextures';
+import { BUILTIN_TEXTURES, resolveTextureAsset } from '../data/builtinTextures';
+import { idbSavePlaySave } from '../engine/autosave';
 import type {
   ActiveNpcDialogueSession,
   AwardedItem,
@@ -187,9 +188,72 @@ interface PlayAdventureProps {
   onAwardLoot: (gold: number, items: AwardedItem[]) => void;
   onConsumeItem: (itemId: string) => void;
   onRestoreState?: (gold: number, items: AwardedItem[]) => void;
+  onPlaySaveUpdated?: (scenarioId: string) => void;
   onLog: (entry: Omit<SessionLogEntry, 'id' | 'timestamp'>) => void;
   onExitToStudio?: () => void;
 }
+
+interface OverworldTerrainLayerProps {
+  tiles: string[];
+  mapWidth: number;
+  minVisX: number;
+  maxVisX: number;
+  minVisY: number;
+  maxVisY: number;
+  tilePx: number;
+  terrainBgById: Map<string, string>;
+  onTileClick: (x: number, y: number) => void;
+}
+
+const OverworldTerrainLayer = React.memo<OverworldTerrainLayerProps>(
+  ({ tiles, mapWidth, minVisX, maxVisX, minVisY, maxVisY, tilePx, terrainBgById, onTileClick }) => {
+    const rows: React.ReactNode[] = [];
+    for (let y = minVisY; y <= maxVisY; y++) {
+      const rowOffset = y * mapWidth;
+      for (let x = minVisX; x <= maxVisX; x++) {
+        const tile = tiles[rowOffset + x] ?? 'grass';
+        const bg =
+          terrainBgById.get(tile) ??
+          (tile === 'wall'
+            ? 'linear-gradient(145deg, #1f2937, #0f172a)'
+            : tile === 'water'
+            ? 'linear-gradient(145deg, #1d4ed8, #1e3a8a)'
+            : tile === 'lava'
+            ? 'linear-gradient(145deg, #dc2626, #991b1b)'
+            : tile === 'grass'
+            ? '#1b4332'
+            : tile === 'stone'
+            ? '#2b3445'
+            : tile === 'door'
+            ? '#78350f'
+            : '#3b2d54');
+        rows.push(
+          <div
+            key={`${x}_${y}`}
+            onClick={() => onTileClick(x, y)}
+            style={{
+              position: 'absolute',
+              left: x * tilePx,
+              top: y * tilePx,
+              width: tilePx,
+              height: tilePx,
+              background: bg,
+              imageRendering: 'pixelated',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: '1rem',
+            }}
+          >
+            {tile === 'trap' ? <span title="Suspicious floor" style={{ opacity: 0.55 }}>⚠</span> : null}
+            {tile === 'door' ? <span>🚪</span> : null}
+          </div>
+        );
+      }
+    }
+    return <>{rows}</>;
+  }
+);
 
 function buildInitialGlobalVars(defs: VariableDef[] = []): Record<string, VariableState> {
   const out: Record<string, VariableState> = {};
@@ -337,6 +401,7 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   onAwardLoot,
   onConsumeItem,
   onRestoreState,
+  onPlaySaveUpdated,
   onLog,
   onExitToStudio,
 }) => {
@@ -346,6 +411,22 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
       : scenario.map
       ? [scenario.map]
       : [];
+
+  useEffect(() => {
+    audioEngine.preloadMediaPool(scenario.mediaPool ?? []);
+    if (typeof Image !== 'undefined') {
+      for (const m of scenario.mediaPool ?? []) {
+        if (m.kind === 'texture' && m.dataUrl) {
+          const img = new Image();
+          img.src = m.dataUrl;
+        }
+      }
+      for (const bt of BUILTIN_TEXTURES) {
+        const img = new Image();
+        img.src = bt.dataUrl;
+      }
+    }
+  }, [scenario.meta.id, scenario.mediaPool]);
 
   const [liveMaps, setLiveMaps] = useState<ScenarioMap[]>(() =>
     initialSave?.aiSession?.liveMaps ?? JSON.parse(JSON.stringify(baseMaps))
@@ -7236,6 +7317,21 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   const minVisY = Math.max(0, Math.floor(-camY / TILE_PX) - 2);
   const maxVisY = activeMap ? Math.min(activeMap.height - 1, Math.ceil((viewportSize.h - camY) / TILE_PX) + 2) : 0;
 
+  const resolvedTerrainBgById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const ct of liveCustomTerrains) {
+      const tex = resolveTextureAsset(ct.textureId, scenario.mediaPool);
+      map.set(ct.id, tex ? `url(${tex.dataUrl}) center/cover` : ct.color);
+    }
+    return map;
+  }, [liveCustomTerrains, scenario.mediaPool]);
+
+  const handleMapTileClickRef = useRef<(x: number, y: number) => void>(() => {});
+  handleMapTileClickRef.current = handleMapTileClick;
+  const stableOnTileClick = useCallback((x: number, y: number) => {
+    handleMapTileClickRef.current(x, y);
+  }, []);
+
   return (
     <div
       ref={viewportRef}
@@ -7276,64 +7372,31 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               cursor: 'crosshair',
             }}
           >
-            {/* Visible Terrain Tiles (seamless, no grid lines) */}
-            {Array.from({ length: Math.max(0, maxVisY - minVisY + 1) }, (_, ry) => {
-              const y = minVisY + ry;
-              return Array.from({ length: Math.max(0, maxVisX - minVisX + 1) }, (__, rx) => {
-                const x = minVisX + rx;
-                const tile = activeMap.tiles[y * activeMap.width + x] ?? 'grass';
-                const ct = liveCustomTerrains.find((c) => c.id === tile);
-                const tex = resolveTextureAsset(ct?.textureId, scenario.mediaPool);
-                const bg = tex
-                  ? `url(${tex.dataUrl}) center/cover`
-                  : ct
-                  ? ct.color
-                  : tile === 'wall'
-                  ? 'linear-gradient(145deg, #1f2937, #0f172a)'
-                  : tile === 'water'
-                  ? 'linear-gradient(145deg, #1d4ed8, #1e3a8a)'
-                  : tile === 'lava'
-                  ? 'linear-gradient(145deg, #dc2626, #991b1b)'
-                  : tile === 'grass'
-                  ? '#1b4332'
-                  : tile === 'stone'
-                  ? '#2b3445'
-                  : tile === 'door'
-                  ? '#78350f'
-                  : '#3b2d54';
-                return (
-                  <div
-                    key={`${x}_${y}`}
-                    onClick={() => handleMapTileClick(x, y)}
-                    style={{
-                      position: 'absolute',
-                      left: x * TILE_PX,
-                      top: y * TILE_PX,
-                      width: TILE_PX,
-                      height: TILE_PX,
-                      background: bg,
-                      imageRendering: 'pixelated',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: '1rem',
-                    }}
-                  >
-                    {tile === 'trap' ? <span title="Suspicious floor" style={{ opacity: 0.55 }}>⚠</span> : null}
-                    {tile === 'door' ? <span>🚪</span> : null}
-                  </div>
-                );
-              });
-            })}
+            {/* Memoized Visible Terrain Tiles (culled + pre-indexed for 60fps movement) */}
+            <OverworldTerrainLayer
+              tiles={activeMap.tiles}
+              mapWidth={activeMap.width}
+              minVisX={minVisX}
+              maxVisX={maxVisX}
+              minVisY={minVisY}
+              maxVisY={maxVisY}
+              tilePx={TILE_PX}
+              terrainBgById={resolvedTerrainBgById}
+              onTileClick={stableOnTileClick}
+            />
 
-            {/* Map Entities (Decorations, Chests, Portals, Events, Doors, Shops) */}
+            {/* Map Entities (Decorations, Chests, Portals, Events, Doors, Shops) — viewport culled */}
             {activeMap.placements
               .filter(
                 (p) =>
                   p.kind !== 'hero' &&
                   p.kind !== 'enemy' &&
                   p.kind !== 'spawn_zone' &&
-                  p.kind !== 'npc'
+                  p.kind !== 'npc' &&
+                  p.x >= minVisX &&
+                  p.x <= maxVisX &&
+                  p.y >= minVisY &&
+                  p.y <= maxVisY
               )
               .map((p) => {
                 const chestOpened = p.kind === 'chest' && openedChestIds.includes(p.refId);
@@ -9942,123 +10005,112 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 'A warm crystal hums softly. Download your .vsp (VoyageScript Progress) save file to continue later!'}
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => {
-                  const savePayload: VoyageScriptSave = {
-                    format: 'voyagescript-save',
-                    version: 1,
-                    savedAt: new Date().toISOString(),
-                    scenarioId: scenario.meta.id,
-                    scenarioName: scenario.meta.name,
-                    worldChecksum: computeWorldChecksum(scenario),
-                    currentMapId,
-                    playerPos: { x: Math.round(partyPos.x), y: Math.round(partyPos.y) },
-                    playerFacing,
-                    heroes,
-                    globalVars,
-                    openedChestIds,
-                    resolvedEventIds,
-                    defeatedPlacementIds,
-                    unlockedDoorIds,
-                    revealedEnemySkills,
-                    partyGold:
-                      multiplayerRole === 'singleplayer'
-                        ? partyGold
-                        : Object.values(playerBagsRef.current.gold).reduce((s, g) => s + g, 0),
-                    inventory: multiplayerRole === 'singleplayer' ? inventory : activeInventory,
-                    playerInventories:
-                      multiplayerRole !== 'singleplayer' ? playerBagsRef.current.inventories : undefined,
-                    playerGold:
-                      multiplayerRole !== 'singleplayer' ? playerBagsRef.current.gold : undefined,
-                    equippedGear,
-                    disabledEmitterIds,
-                    activeHazards,
-                    runTelemetry: snapshotLiveTelemetry(),
-                    npcStates: npcStatesRef.current,
-                    aiSession: {
-                      liveMaps,
-                      liveEnemiesCatalog,
-                      liveChests,
-                      liveCustomTerrains,
-                      floorItems,
-                      dmWorldNotes,
-                      rollingSummary,
-                      lastSummarizedIndex,
-                      messages: aiMessages,
-                    },
-                  };
-                  exportSaveVsp(savePayload);
-                  setBanner('Saved progress to .vsp file!');
-                  onLog({
-                    category: 'system',
-                    title: 'Saved .vsp Progress',
-                    details: [`Area: ${activeMap?.name ?? currentMapId}`],
-                  });
-                }}
-              >
-                <BookmarkCheck size={14} /> Save &amp; Download .vsp
-              </button>
-              {onExitToStudio && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    const savePayload: VoyageScriptSave = {
-                      format: 'voyagescript-save',
-                      version: 1,
-                      savedAt: new Date().toISOString(),
-                      scenarioId: scenario.meta.id,
-                      scenarioName: scenario.meta.name,
-                      worldChecksum: computeWorldChecksum(scenario),
-                      currentMapId,
-                      playerPos: { x: Math.round(partyPos.x), y: Math.round(partyPos.y) },
-                      playerFacing,
-                      heroes,
-                      globalVars,
-                      openedChestIds,
-                      resolvedEventIds,
-                      defeatedPlacementIds,
-                      unlockedDoorIds,
-                      revealedEnemySkills,
-                      partyGold:
-                        multiplayerRole === 'singleplayer'
-                          ? partyGold
-                          : Object.values(playerBagsRef.current.gold).reduce((s, g) => s + g, 0),
-                      inventory: multiplayerRole === 'singleplayer' ? inventory : activeInventory,
-                      playerInventories:
-                        multiplayerRole !== 'singleplayer' ? playerBagsRef.current.inventories : undefined,
-                      playerGold:
-                        multiplayerRole !== 'singleplayer' ? playerBagsRef.current.gold : undefined,
-                      equippedGear,
-                      disabledEmitterIds,
-                      activeHazards,
-                      runTelemetry: snapshotLiveTelemetry(),
-                      npcStates: npcStatesRef.current,
-                      aiSession: {
-                        liveMaps,
-                        liveEnemiesCatalog,
-                        liveChests,
-                        liveCustomTerrains,
-                        floorItems,
-                        dmWorldNotes,
-                        rollingSummary,
-                        lastSummarizedIndex,
-                        messages: aiMessages,
-                      },
-                    };
-                    exportSaveVsp(savePayload);
-                    setActiveSavepoint(null);
-                    onExitToStudio();
-                  }}
-                >
-                  <LogOut size={14} /> Save &amp; Quit
-                </button>
-              )}
-              <button type="button" className="btn" onClick={() => setActiveSavepoint(null)}>
-                Continue
-              </button>
+              {(() => {
+                const buildSavePayload = (): VoyageScriptSave => ({
+                  format: 'voyagescript-save',
+                  version: 1,
+                  savedAt: new Date().toISOString(),
+                  scenarioId: scenario.meta.id,
+                  scenarioName: scenario.meta.name,
+                  worldChecksum: computeWorldChecksum(scenario),
+                  currentMapId,
+                  playerPos: { x: Math.round(partyPos.x), y: Math.round(partyPos.y) },
+                  playerFacing,
+                  heroes,
+                  globalVars,
+                  openedChestIds,
+                  resolvedEventIds,
+                  defeatedPlacementIds,
+                  unlockedDoorIds,
+                  revealedEnemySkills,
+                  partyGold:
+                    multiplayerRole === 'singleplayer'
+                      ? partyGold
+                      : Object.values(playerBagsRef.current.gold).reduce((s, g) => s + g, 0),
+                  inventory: multiplayerRole === 'singleplayer' ? inventory : activeInventory,
+                  playerInventories:
+                    multiplayerRole !== 'singleplayer' ? playerBagsRef.current.inventories : undefined,
+                  playerGold:
+                    multiplayerRole !== 'singleplayer' ? playerBagsRef.current.gold : undefined,
+                  equippedGear,
+                  disabledEmitterIds,
+                  activeHazards,
+                  runTelemetry: snapshotLiveTelemetry(),
+                  npcStates: npcStatesRef.current,
+                  aiSession: {
+                    liveMaps,
+                    liveEnemiesCatalog,
+                    liveChests,
+                    liveCustomTerrains,
+                    floorItems,
+                    dmWorldNotes,
+                    rollingSummary,
+                    lastSummarizedIndex,
+                    messages: aiMessages,
+                  },
+                });
+                const saveToBrowserCache = (payload: VoyageScriptSave) => {
+                  void idbSavePlaySave(scenario.meta.id, payload)
+                    .then(() => {
+                      onPlaySaveUpdated?.(scenario.meta.id);
+                    })
+                    .catch(() => {});
+                };
+                return (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => {
+                        const savePayload = buildSavePayload();
+                        saveToBrowserCache(savePayload);
+                        setBanner('Saved progress to browser cache!');
+                        onLog({
+                          category: 'system',
+                          title: 'Saved Progress (Browser Cache)',
+                          details: [`Area: ${activeMap?.name ?? currentMapId}`],
+                        });
+                      }}
+                    >
+                      <BookmarkCheck size={14} /> Save Progress
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => {
+                        const savePayload = buildSavePayload();
+                        saveToBrowserCache(savePayload);
+                        exportSaveVsp(savePayload);
+                        setBanner('Saved to browser & downloaded .vsp file!');
+                        onLog({
+                          category: 'system',
+                          title: 'Saved & Exported .vsp Progress',
+                          details: [`Area: ${activeMap?.name ?? currentMapId}`],
+                        });
+                      }}
+                    >
+                      <BookmarkCheck size={14} /> Download .vsp
+                    </button>
+                    {onExitToStudio && (
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => {
+                          const savePayload = buildSavePayload();
+                          saveToBrowserCache(savePayload);
+                          setActiveSavepoint(null);
+                          onExitToStudio();
+                        }}
+                      >
+                        <LogOut size={14} /> Save &amp; Quit
+                      </button>
+                    )}
+                    <button type="button" className="btn" onClick={() => setActiveSavepoint(null)}>
+                      Continue
+                    </button>
+                  </>
+                );
+              })()}
             </div>
           </div>
         </div>

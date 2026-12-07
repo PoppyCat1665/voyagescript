@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.3.1';
+export const APP_VERSION = 'v3.3.2';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.3.2',
+    date: '2026-12-06',
+    type: 'fix',
+    title: 'Performance Optimizations, Asset Preloading & Browser-Cached Savepoints',
+    highlights: [
+      '**Browser-Cached Savepoints & Load Save:** Saving at a Savepoint now stores progress directly in IndexedDB (`play_saves`), and scenarios with a cached save show a **Load Save** button next to **Start** in the Lobby (with `.vsp` download kept optional).',
+      '**Instant Battle Music & Asset Preloading:** `audioEngine.preloadMediaPool()` and texture preloading run on Play Mode entry so battle music starts immediately without first-encounter buffering.',
+      '**60fps Overworld & Viewport Culling:** Extracted memoized `OverworldTerrainLayer` with pre-indexed terrain backgrounds, added viewport culling for off-screen Map Entities (decorations, chests, doors, portals, shops, savepoints), lazy-loaded heavy Studio/Play chunks via `vite.config.ts` `manualChunks`, and debounced Studio autosave (400ms).',
+    ],
+  },
   {
     version: 'v3.3.1',
     date: '2026-12-06',

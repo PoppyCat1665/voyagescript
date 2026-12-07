@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -30,21 +30,22 @@ import { VERIDIAN_CAMPAIGN } from './data/veridianCampaign';
 import { TCS_CAMPAIGN, TCS_COOP_CAMPAIGN } from './data/tcs';
 import { APP_VERSION } from './data/changelog';
 import { exportScenarioVss, importSaveVsp, importScenarioFile, importScenarioFolder } from './engine/scenarioIO';
-import { idbLoadAutosave, idbSaveAutosave } from './engine/autosave';
-import { ChangelogModal } from './components/ChangelogModal';
-import { ScriptingDocsModal } from './components/ScriptingDocsModal';
-import { ParticleEditorModal } from './components/ParticleEditorModal';
+import { idbListPlaySaveIds, idbLoadAutosave, idbLoadPlaySave, idbSaveAutosave } from './engine/autosave';
 import { FileManager } from './components/FileManager';
-import { PlayAdventure } from './components/PlayAdventure';
-import { PlayerWindow } from './components/PlayerWindow';
-import { MapEditor } from './components/MapEditor';
-import { NpcEditor } from './components/NpcEditor';
-import { VariablesEditor } from './components/VariablesEditor';
-import { WorldEditor } from './components/WorldEditor';
-import { EntityCreator } from './components/EntityCreator';
-import { ChestManager } from './components/ChestManager';
-import { EncounterRunner } from './components/EncounterRunner';
-import { MediaPoolManager } from './components/MediaPoolManager';
+
+const ChangelogModal = lazy(() => import('./components/ChangelogModal').then((m) => ({ default: m.ChangelogModal })));
+const ScriptingDocsModal = lazy(() => import('./components/ScriptingDocsModal').then((m) => ({ default: m.ScriptingDocsModal })));
+const ParticleEditorModal = lazy(() => import('./components/ParticleEditorModal').then((m) => ({ default: m.ParticleEditorModal })));
+const PlayAdventure = lazy(() => import('./components/PlayAdventure').then((m) => ({ default: m.PlayAdventure })));
+const PlayerWindow = lazy(() => import('./components/PlayerWindow').then((m) => ({ default: m.PlayerWindow })));
+const MapEditor = lazy(() => import('./components/MapEditor').then((m) => ({ default: m.MapEditor })));
+const NpcEditor = lazy(() => import('./components/NpcEditor').then((m) => ({ default: m.NpcEditor })));
+const VariablesEditor = lazy(() => import('./components/VariablesEditor').then((m) => ({ default: m.VariablesEditor })));
+const WorldEditor = lazy(() => import('./components/WorldEditor').then((m) => ({ default: m.WorldEditor })));
+const EntityCreator = lazy(() => import('./components/EntityCreator').then((m) => ({ default: m.EntityCreator })));
+const ChestManager = lazy(() => import('./components/ChestManager').then((m) => ({ default: m.ChestManager })));
+const EncounterRunner = lazy(() => import('./components/EncounterRunner').then((m) => ({ default: m.EncounterRunner })));
+const MediaPoolManager = lazy(() => import('./components/MediaPoolManager').then((m) => ({ default: m.MediaPoolManager })));
 
 const LIBRARY_KEY = 'voyagescript_library_v1';
 const ACTIVE_KEY = 'voyagescript_active_v1';
@@ -294,29 +295,41 @@ export function App() {
     };
   }, []);
 
-  // Dual autosave to localStorage + IndexedDB on every edit
+  const [cachedSaveIds, setCachedSaveIds] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    idbListPlaySaveIds()
+      .then((ids) => setCachedSaveIds(new Set(ids)))
+      .catch(() => {});
+  }, []);
+
+  // Dual autosave to localStorage + IndexedDB (debounced 400ms to keep Studio typing snappy)
   useEffect(() => {
     if (!idbReadyRef.current) return;
 
-    const now = Date.now();
-    let localOk = false;
-    try {
-      localStorage.setItem(LIBRARY_KEY, JSON.stringify(library));
-      localStorage.setItem(ACTIVE_KEY, activeId);
-      localStorage.setItem(UPDATED_AT_KEY, String(now));
-      localOk = true;
-    } catch {
-      // localStorage quota exceeded (e.g. large Media Pool) — IndexedDB handles full backup
-    }
+    const timer = window.setTimeout(() => {
+      const now = Date.now();
+      let localOk = false;
+      try {
+        localStorage.setItem(LIBRARY_KEY, JSON.stringify(library));
+        localStorage.setItem(ACTIVE_KEY, activeId);
+        localStorage.setItem(UPDATED_AT_KEY, String(now));
+        localOk = true;
+      } catch {
+        // localStorage quota exceeded (e.g. large Media Pool) — IndexedDB handles full backup
+      }
 
-    idbSaveAutosave({ library, activeId, updatedAt: now })
-      .then(() => {
-        const t = new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        setAutosaveLabel(localOk ? `Autosaved ${t}` : `Autosaved (DB) ${t}`);
-      })
-      .catch(() => {
-        if (!localOk) setAutosaveLabel('Save Warning (Storage Full)');
-      });
+      idbSaveAutosave({ library, activeId, updatedAt: now })
+        .then(() => {
+          const t = new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          setAutosaveLabel(localOk ? `Autosaved ${t}` : `Autosaved (DB) ${t}`);
+        })
+        .catch(() => {
+          if (!localOk) setAutosaveLabel('Save Warning (Storage Full)');
+        });
+    }, 400);
+
+    return () => window.clearTimeout(timer);
   }, [library, activeId]);
 
   const addLog = (entry: Omit<SessionLogEntry, 'id' | 'timestamp'>) => {
@@ -607,40 +620,45 @@ export function App() {
 
   if (isPlayerMode) {
     return (
-      <PlayerWindow
-        scenario={scenario}
-        partyGold={partyGold}
-        inventory={inventory}
-        logs={logs}
-        initialSave={pendingSave}
-        multiplayerRole={multiplayerRole}
-        roomCode={roomCode}
-        displayName={displayName}
-        onUpdateDisplayName={(nextName) => {
-          const clean = nextName.trim();
-          if (!clean) return;
-          savePlayerName(clean);
-          setDisplayName(clean);
-          setJoinNameInput(clean);
-        }}
-        onAwardLoot={handleAwardLoot}
-        onConsumeItem={handleConsumeItem}
-        onRestoreState={(gold, items) => {
-          setPartyGold(gold);
-          setInventory(items);
-        }}
-        onLog={addLog}
-        onClearLogs={() => setLogs([])}
-        onExitToStudio={() => {
-          setPendingSave(null);
-          handleExitPlayerMode();
-        }}
-        onExitToMainMenu={() => {
-          setPendingSave(null);
-          handleExitPlayerMode();
-          setView('home');
-        }}
-      />
+      <Suspense fallback={<div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', color: 'var(--muted)' }}>Loading Adventure...</div>}>
+        <PlayerWindow
+          scenario={scenario}
+          partyGold={partyGold}
+          inventory={inventory}
+          logs={logs}
+          initialSave={pendingSave}
+          multiplayerRole={multiplayerRole}
+          roomCode={roomCode}
+          displayName={displayName}
+          onUpdateDisplayName={(nextName) => {
+            const clean = nextName.trim();
+            if (!clean) return;
+            savePlayerName(clean);
+            setDisplayName(clean);
+            setJoinNameInput(clean);
+          }}
+          onAwardLoot={handleAwardLoot}
+          onConsumeItem={handleConsumeItem}
+          onRestoreState={(gold, items) => {
+            setPartyGold(gold);
+            setInventory(items);
+          }}
+          onPlaySaveUpdated={(scnId) => {
+            setCachedSaveIds((prev) => new Set(prev).add(scnId));
+          }}
+          onLog={addLog}
+          onClearLogs={() => setLogs([])}
+          onExitToStudio={() => {
+            setPendingSave(null);
+            handleExitPlayerMode();
+          }}
+          onExitToMainMenu={() => {
+            setPendingSave(null);
+            handleExitPlayerMode();
+            setView('home');
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -697,6 +715,7 @@ export function App() {
           scenarios={library}
           officialScenarios={OFFICIAL_SCENARIOS}
           activeScenarioId={scenario.meta.id}
+          cachedSaveIds={cachedSaveIds}
           onSelectStudio={(scn) => {
             setActiveId(scn.meta.id);
             setView('studio');
@@ -704,6 +723,21 @@ export function App() {
           onStartPlay={(scn) => {
             setPendingSave(null);
             handleStartScenario(scn);
+          }}
+          onLoadCachedSave={async (scn) => {
+            try {
+              const save = await idbLoadPlaySave(scn.meta.id);
+              if (!save) {
+                setPendingSave(null);
+                handleStartScenario(scn);
+                return;
+              }
+              setPendingSave(save);
+              handleStartScenario(scn);
+            } catch {
+              setPendingSave(null);
+              handleStartScenario(scn);
+            }
           }}
           onHostMultiplayer={(scn) => handleHostMultiplayer(scn)}
           onCloneOfficial={(official) => {
@@ -730,8 +764,10 @@ export function App() {
           onOpenChangelog={() => setChangelogOpen(true)}
           onOpenDocs={() => setDocsOpen(true)}
         />
-        {changelogOpen && <ChangelogModal onClose={() => setChangelogOpen(false)} />}
-        {docsOpen && <ScriptingDocsModal onClose={() => setDocsOpen(false)} />}
+        <Suspense fallback={null}>
+          {changelogOpen && <ChangelogModal onClose={() => setChangelogOpen(false)} />}
+          {docsOpen && <ScriptingDocsModal onClose={() => setDocsOpen(false)} />}
+        </Suspense>
       </div>
     );
   }
@@ -1035,6 +1071,7 @@ export function App() {
             </button>
           </div>
 
+          <Suspense fallback={<div style={{ padding: 24, color: 'var(--muted)' }}>Loading editor...</div>}>
           {tab === 'play' && (
             <PlayAdventure
               scenario={scenario}
@@ -1172,31 +1209,34 @@ export function App() {
               onChangeWorld={(worldMarkdown) => setScenario((s) => ({ ...s, worldMarkdown }))}
             />
           )}
+          </Suspense>
         </main>
       </div>
-      {changelogOpen && <ChangelogModal onClose={() => setChangelogOpen(false)} />}
-      {docsOpen && <ScriptingDocsModal onClose={() => setDocsOpen(false)} />}
-      {particleEditorOpen && (
-        <ParticleEditorModal
-          particles={scenario.particles ?? {}}
-          mediaPool={scenario.mediaPool ?? []}
-          initialEmitterId={particleEditorInitialId}
-          onSaveEmitter={(cfg) =>
-            setScenario((s) => ({
-              ...s,
-              particles: { ...(s.particles ?? {}), [cfg.id]: cfg },
-            }))
-          }
-          onDeleteEmitter={(emitterId) =>
-            setScenario((s) => {
-              const next = { ...(s.particles ?? {}) };
-              delete next[emitterId];
-              return { ...s, particles: next };
-            })
-          }
-          onClose={() => setParticleEditorOpen(false)}
-        />
-      )}
+      <Suspense fallback={null}>
+        {changelogOpen && <ChangelogModal onClose={() => setChangelogOpen(false)} />}
+        {docsOpen && <ScriptingDocsModal onClose={() => setDocsOpen(false)} />}
+        {particleEditorOpen && (
+          <ParticleEditorModal
+            particles={scenario.particles ?? {}}
+            mediaPool={scenario.mediaPool ?? []}
+            initialEmitterId={particleEditorInitialId}
+            onSaveEmitter={(cfg) =>
+              setScenario((s) => ({
+                ...s,
+                particles: { ...(s.particles ?? {}), [cfg.id]: cfg },
+              }))
+            }
+            onDeleteEmitter={(emitterId) =>
+              setScenario((s) => {
+                const next = { ...(s.particles ?? {}) };
+                delete next[emitterId];
+                return { ...s, particles: next };
+              })
+            }
+            onClose={() => setParticleEditorOpen(false)}
+          />
+        )}
+      </Suspense>
       {joinModalOpen && (
         <div className="modal-backdrop" onClick={() => setJoinModalOpen(false)}>
           <div className="modal-card" style={{ maxWidth: 400 }} onClick={(e) => e.stopPropagation()}>

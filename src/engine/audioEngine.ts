@@ -79,6 +79,24 @@ class AudioEngine {
   private bgmAudio: HTMLAudioElement | null = null;
   private bgmInterval: number | null = null;
   private overrides: Record<string, string> = {};
+  private preloadedAudio = new Map<string, HTMLAudioElement>();
+
+  public preloadMediaPool(mediaPool: MediaAsset[] = []): void {
+    if (typeof Audio === 'undefined') return;
+    for (const asset of mediaPool) {
+      if (!isAudioAsset(asset) || !asset.dataUrl) continue;
+      const existing = this.preloadedAudio.get(asset.id);
+      if (existing && existing.src === asset.dataUrl) continue;
+      try {
+        const el = new Audio(asset.dataUrl);
+        el.preload = 'auto';
+        el.load();
+        this.preloadedAudio.set(asset.id, el);
+      } catch {
+        // ignore audio preload errors in restricted environments
+      }
+    }
+  }
 
   public setOverrides(overrides?: Record<string, string>) {
     this.overrides = overrides ? { ...overrides } : {};
@@ -261,7 +279,13 @@ class AudioEngine {
     );
     if (asset) {
       try {
-        const audio = new Audio(asset.dataUrl);
+        let audio = this.preloadedAudio.get(asset.id);
+        if (!audio || audio.src !== asset.dataUrl) {
+          audio = new Audio(asset.dataUrl);
+          audio.preload = 'auto';
+          this.preloadedAudio.set(asset.id, audio);
+        }
+        audio.currentTime = 0;
         audio.loop = true;
         audio.volume = this.masterVolume * 0.65;
         audio.muted = this.muted;

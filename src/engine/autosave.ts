@@ -1,8 +1,9 @@
-import type { Scenario } from '../types/scenario';
+import type { Scenario, VoyageScriptSave } from '../types/scenario';
 
 const DB_NAME = 'voyagescript_autosave_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = 'state';
+const PLAY_SAVES_STORE = 'play_saves';
 
 export interface AutosavePayload {
   library: Scenario[];
@@ -21,6 +22,9 @@ function openDb(): Promise<IDBDatabase> {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME);
+      }
+      if (!db.objectStoreNames.contains(PLAY_SAVES_STORE)) {
+        db.createObjectStore(PLAY_SAVES_STORE);
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -58,6 +62,57 @@ export async function idbLoadAutosave(): Promise<AutosavePayload | null> {
     req.onerror = () => {
       db.close();
       reject(req.error ?? new Error('Failed to load autosave'));
+    };
+  });
+}
+
+export async function idbSavePlaySave(scenarioId: string, save: VoyageScriptSave): Promise<void> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PLAY_SAVES_STORE, 'readwrite');
+    const store = tx.objectStore(PLAY_SAVES_STORE);
+    store.put(save, scenarioId);
+    tx.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    tx.onerror = () => {
+      db.close();
+      reject(tx.error ?? new Error('Failed to save play savepoint'));
+    };
+  });
+}
+
+export async function idbLoadPlaySave(scenarioId: string): Promise<VoyageScriptSave | null> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PLAY_SAVES_STORE, 'readonly');
+    const store = tx.objectStore(PLAY_SAVES_STORE);
+    const req = store.get(scenarioId);
+    req.onsuccess = () => {
+      db.close();
+      resolve((req.result as VoyageScriptSave | undefined) ?? null);
+    };
+    req.onerror = () => {
+      db.close();
+      reject(req.error ?? new Error('Failed to load play savepoint'));
+    };
+  });
+}
+
+export async function idbListPlaySaveIds(): Promise<string[]> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PLAY_SAVES_STORE, 'readonly');
+    const store = tx.objectStore(PLAY_SAVES_STORE);
+    const req = store.getAllKeys();
+    req.onsuccess = () => {
+      db.close();
+      resolve((req.result as IDBValidKey[]).map((k) => String(k)));
+    };
+    req.onerror = () => {
+      db.close();
+      reject(req.error ?? new Error('Failed to list play savepoints'));
     };
   });
 }

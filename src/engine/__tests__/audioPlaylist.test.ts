@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getBgmIdList, pickRandomBgmId, resolveBgmSelection } from '../audioEngine';
+import { audioEngine, getBgmIdList, pickRandomBgmId, resolveBgmSelection } from '../audioEngine';
 import { BGM } from '../../data/tcs/core';
 import { TCS_CAMPAIGN } from '../../data/tcs';
 
@@ -31,6 +31,10 @@ describe('Multi-track BGM playlist selection', () => {
     expect(resolveBgmSelection('playlist:pl_forest', playlists, 'bgm_battle', () => 0.9)).toBe('t_c');
     expect(resolveBgmSelection('playlist:pl_empty', playlists, 'bgm_battle')).toBe('bgm_battle');
     expect(resolveBgmSelection('playlist:missing', playlists, 'bgm_battle')).toBe('bgm_battle');
+  });
+
+  it('preloadMediaPool handles media arrays safely in headless/node environments', () => {
+    expect(() => audioEngine.preloadMediaPool(TCS_CAMPAIGN.mediaPool ?? [])).not.toThrow();
   });
 
   it('configures TCS_CAMPAIGN with all 11 Drive tracks and 4-track Normal Battle playlist', () => {
