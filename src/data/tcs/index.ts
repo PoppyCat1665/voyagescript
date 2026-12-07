@@ -88,10 +88,21 @@ export function buildTcsScenario(base?: Partial<Scenario>): Scenario {
       id: base?.meta?.id || 'scn_tcs_field_trainee',
       name: 'Threshold Containment Services: Field Trainee',
       author: base?.meta?.author || 'TCS Operations',
-      version: '1.0.6',
+      version: '1.0.7',
       summary:
         'A 1–1.5 hour solo pocket-dimension dungeon campaign. Clear 5 progressive breaches from Sub-Level Zero to Ashen Hollow.',
       changelog: [
+        {
+          version: '1.0.7',
+          date: '2026-12-07',
+          title: 'Milestone Level-Ups, Boss Rebalance & Sorrow Status',
+          changes: [
+            'Streamlined level-ups to +HP per level with 3 milestone skill upgrades at Levels 3, 5, and 7.',
+            'Buffed Miniboss and Main Boss HP and Shield pressure across Portals 1–5 for longer, more tactical boss encounters.',
+            'Added the Sorrow status (-3 SP at turn start for 3 turns) to Portal 2–5 bosses and Ashen Revenant On Defeat.',
+            'Shields now clear automatically at the end of each combat encounter.',
+          ],
+        },
         {
           version: '1.0.6',
           date: '2026-12-06',
@@ -179,10 +190,20 @@ export function buildTcsCoopScenario(base?: Partial<Scenario>): Scenario {
       id: 'scn_tcs_coop_squad',
       name: 'Threshold Containment Services: Co-op Squad',
       author: solo.meta.author,
-      version: '1.0.4',
+      version: '1.0.5',
       summary:
         '2-Player Co-op edition of TCS! Team up as Breach Vanguard (Attacker) & Threshold Medic (Support) across all 5 pocket-dimension breaches.',
       changelog: [
+        {
+          version: '1.0.5',
+          date: '2026-12-07',
+          title: 'AoE Fixes, Free Mana-Restoring Skills & Boss Rebalance',
+          changes: [
+            'Fixed all AoE skills (Rending Sweep, Executioner Cleave, Stabilizing Pulse, Resonant Barrier, Sanctuary Beacon, Threshold Bastion, Containment Lockdown) to hit all valid targets.',
+            'Made Resonant Barrier and Threshold Bastion cost 0 Mana (Threshold Bastion also restores +10 Mana to self), and added +3 Mana on Heads to Taser Probe and Arc Disruptor.',
+            'Streamlined level-ups to +HP per level with 3 milestone skill upgrades at L3, L5, and L7, and buffed Miniboss/Boss HP and Sorrow pressure.',
+          ],
+        },
         {
           version: '1.0.4',
           date: '2026-12-06',

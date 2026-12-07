@@ -432,6 +432,12 @@ function makeDefaultBlock(type: EffectBlock['type'], variableDefs: VariableDef[]
         field: 'dmg',
         targetScope: 'target',
       };
+    case 'clear_shield':
+      return {
+        id: nextBlockId('cshd'),
+        type: 'clear_shield',
+        scope: 'self',
+      };
   }
 }
 

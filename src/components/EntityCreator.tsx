@@ -550,6 +550,15 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
                     title="Character On Combat End Script"
                   />
                   <EffectBuilder
+                    blocks={activeChar.onEnemyDefeat ?? []}
+                    advancedMode={advancedMode}
+                    varNames={varNames}
+                    variableDefs={variableDefs}
+                    itemNames={itemNames}
+                    onChange={(onEnemyDefeat) => updateChar({ ...activeChar, onEnemyDefeat })}
+                    title="Character On Enemy Defeat Script"
+                  />
+                  <EffectBuilder
                     blocks={activeChar.onTurnStart ?? []}
                     advancedMode={advancedMode}
                     varNames={varNames}
@@ -899,6 +908,15 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
                     itemNames={itemNames}
                     onChange={(onCombatEnd) => updateEnemy({ ...activeEnemy, onCombatEnd })}
                     title="Enemy On Combat End Script"
+                  />
+                  <EffectBuilder
+                    blocks={activeEnemy.onDefeat ?? []}
+                    advancedMode={advancedMode}
+                    varNames={varNames}
+                    variableDefs={variableDefs}
+                    itemNames={itemNames}
+                    onChange={(onDefeat) => updateEnemy({ ...activeEnemy, onDefeat })}
+                    title="Enemy On Defeat Script"
                   />
                   <EffectBuilder
                     blocks={activeEnemy.onTurnStart ?? []}

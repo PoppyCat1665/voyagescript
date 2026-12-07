@@ -97,7 +97,7 @@ const EN_MINIBOSS = enemy({
   name: 'Surge Gremlin',
   kind: 'miniboss',
   wing: 1,
-  hp: 38,
+  hp: 50,
   startSp: 5,
   description: 'A high-voltage anomaly nesting in the sub-station breaker.',
   loot: [stack(ITEMS.coldBrew, 1, 100), stack(ITEMS.trP1Fuse, 1, 100)],
@@ -137,7 +137,7 @@ const EN_MINIBOSS = enemy({
       particle: { emitterId: PX.torch, mode: 'impact' },
       script: `
         dmg(7, target)
-        var_apply(\"local\", \"Burn\", { dmg: 2, count: 2 }, \"add\", target)
+        var_apply("local", "Burn", { dmg: 2, count: 2 }, "add", target)
         play_sound("sfx_trap")
       `,
     }),
@@ -149,12 +149,12 @@ const EN_BOSS = enemy({
   name: 'The Boiler Wraith',
   kind: 'boss',
   wing: 1,
-  hp: 58,
+  hp: 60,
   startSp: 10,
   description: 'A towering silhouette of pressurized steam and rusted iron.',
   loot: [stack(ITEMS.breakerKey, 1, 100), stack(ITEMS.firstAid, 1, 100), stack(ITEMS.trP1Valve, 1, 100)],
   onCombatEnd: `
-    set_var(\"global\", \"Wing\", 1)
+    set_var("global", "Wing", 1)
     move_npc("npc_p1_janitor", "${HUB_ID}", 14, 23)
     set_npc_dialogue("npc_p1_janitor", "dlg_p1_janitor_hub")
   `,
@@ -182,7 +182,7 @@ const EN_BOSS = enemy({
       particle: { emitterId: PX.steam, mode: 'impact' },
       script: `
         dmg(6, target)
-        var_apply(\"local\", \"Burn\", { dmg: 2, count: 2 }, \"add\", target)
+        var_apply("local", "Burn", { dmg: 2, count: 2 }, "add", target)
         heal_sp(-4, target)
         play_sound("sfx_trap")
       `,
@@ -190,10 +190,10 @@ const EN_BOSS = enemy({
     skill({
       id: 'sk_p1_boss_pressurize',
       name: 'Pressurize',
-      description: 'Gains 8 Shield and +2 ATK for 2 turns.',
+      description: 'Gains 6 Shield and +2 ATK for 2 turns.',
       target: 'self',
       script: `
-        shield(8, self)
+        shield(6, self)
         buff("atk", 2, 2, self)
         play_sound("sfx_magic")
       `,

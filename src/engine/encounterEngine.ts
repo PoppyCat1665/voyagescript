@@ -208,6 +208,7 @@ function spawnEnemyCombatantsFromInstance(
       onTurnEnd: tmpl.onTurnEnd,
       onCombatStart: tmpl.onCombatStart,
       onCombatEnd: tmpl.onCombatEnd,
+      onDefeat: tmpl.onDefeat,
       encounterId,
       localVars: baseLocal,
     });

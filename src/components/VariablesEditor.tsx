@@ -13,6 +13,7 @@ interface VariablesEditorProps {
   globalCombatEnd: EffectBlock[];
   globalHeroAmbush?: EffectBlock[];
   globalEnemyDanger?: EffectBlock[];
+  globalEnemyDefeat?: EffectBlock[];
   onChangeVariables: (vars: VariableDef[]) => void;
   onChangeRules: (rules: ScenarioRules) => void;
   onChangeGlobalTurnStart: (blocks: EffectBlock[]) => void;
@@ -21,6 +22,7 @@ interface VariablesEditorProps {
   onChangeGlobalCombatEnd: (blocks: EffectBlock[]) => void;
   onChangeGlobalHeroAmbush?: (blocks: EffectBlock[]) => void;
   onChangeGlobalEnemyDanger?: (blocks: EffectBlock[]) => void;
+  onChangeGlobalEnemyDefeat?: (blocks: EffectBlock[]) => void;
 }
 
 export const VariablesEditor: React.FC<VariablesEditorProps> = ({
@@ -33,6 +35,7 @@ export const VariablesEditor: React.FC<VariablesEditorProps> = ({
   globalCombatEnd,
   globalHeroAmbush = [],
   globalEnemyDanger = [],
+  globalEnemyDefeat = [],
   onChangeVariables,
   onChangeRules,
   onChangeGlobalTurnStart,
@@ -41,6 +44,7 @@ export const VariablesEditor: React.FC<VariablesEditorProps> = ({
   onChangeGlobalCombatEnd,
   onChangeGlobalHeroAmbush,
   onChangeGlobalEnemyDanger,
+  onChangeGlobalEnemyDefeat,
 }) => {
   const addVar = () => {
     const next: VariableDef = {
@@ -494,6 +498,15 @@ export const VariablesEditor: React.FC<VariablesEditorProps> = ({
             varNames={variables.map((v) => v.name).filter(Boolean)}
             variableDefs={variables}
             title="Global On Enemy Danger (DANGER!!)"
+          />
+        )}
+        {onChangeGlobalEnemyDefeat && (
+          <EffectBuilder
+            blocks={globalEnemyDefeat}
+            onChange={onChangeGlobalEnemyDefeat}
+            varNames={variables.map((v) => v.name).filter(Boolean)}
+            variableDefs={variables}
+            title="Global On Enemy Defeat"
           />
         )}
       </div>

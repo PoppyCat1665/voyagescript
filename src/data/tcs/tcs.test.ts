@@ -217,7 +217,7 @@ describe('TCS Campaign structural & balance validation', () => {
     expect(heroSpawns.length).toBe(2);
     for (const ch of TCS_COOP_CAMPAIGN.characters) {
       expect(ch.skills.length).toBe(4);
-      expect((ch.levelUpRewards ?? []).length).toBe(7);
+      expect((ch.levelUpRewards ?? []).length).toBe(3);
       expect(ch.minSp).toBe(SP_MIN);
       expect(ch.maxSp).toBe(SP_MAX);
     }

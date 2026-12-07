@@ -1,62 +1,40 @@
-# Project: VoyageScript P2P Multiplayer & Localized Combat Encounters (`vdev-1`)
+# Project: TCS Map Unique & Progressive Portal Room Layouts (`vdev-1`)
 
 ## Architecture
-- **Target Branch**: `vdev-1` (`bd325dd`, `v2.8.0-dev20`, includes BYOK AI DM: `src/types/aiDm.ts`, `src/engine/aiDmEngine.ts`, `src/components/AiDmDrawer.tsx`).
-- **Compiler & Hosting Constraints**: `tsconfig.app.json` (`erasableSyntaxOnly: true`, `verbatimModuleSyntax: true`, `noUnusedLocals: true`, `noUnusedParameters: true`), `vite.config.ts` (`base: './'` for static GitHub Pages). No `enum` or constructor parameter properties.
-- **P2P Transport**: `trystero` (serverless WebRTC over public Nostr/Torrent relays) with Host-Authoritative Star Topology, `?mode=play&room=<code>` invite links, chunked `Scenario` transfer (`~16KB` `ScenarioChunk`), and persistent `controllerId` in `sessionStorage` for reconnect recovery.
-- **Split World State & Singleplayer Parity**: Per-hero world coordinates (`HeroWorldState`) and `encounterId: string | null` + `encounters: Record<string, CombatEncounter>` anchored to `combatTile`. Singleplayer runs the exact same engine locally with `controllerId: 'local'` for all heroes.
-- **Post-Action Join-In Boundary**: Free-roaming heroes/enemies stepping onto `combatTile` enqueue `PendingJoiner`s; `runLifecycleAndAdvance` drains `pendingJoiners` after `endingActor`'s action & `onTurnEnd`, executing SP-weighted `tossCoin` + `onAmbush` (random living enemy) + `onCombatEnter` (heroes only) and 3-tier advantage queue insertion (`advantage` / `normal` / `disadvantage`).
-- **BYOK AI DM Host Authority**: Only the Host invokes `aiDmEngine.ts`; peers send `FreeRoamInteractIntent` (`interactKind: 'ai_dm_prompt'`) and receive updated `aiMessages`, `dmWorldNotes`, and world state in `WorldSnapshot`.
+- **Target Branch**: `vdev-1` (currently checked out at `d9ab475`).
+- **Compiler & Lint Constraints**: `tsconfig.app.json` (`erasableSyntaxOnly: true`, `verbatimModuleSyntax: true`, `noUnusedLocals: true`, `noUnusedParameters: true`), `oxlint` (`0` errors).
+- **TCS Campaign Structure**: `src/data/tcs/index.ts` assembles `TCS_CAMPAIGN` and `TCS_COOP_CAMPAIGN` from `buildHubMap()` (`src/data/tcs/hub.ts`) and `buildPortal1()`–`buildPortal5()` (`src/data/tcs/portal1.ts`–`portal5.ts`).
+- **Contract Coupling**: `PORTAL_META[1..5]` in `src/data/tcs/contract.ts` defines `mapId`, `entry`, `hubReturn`, `minibossPlacementId`, and `bossPlacementId`. `hub.ts` and `tcs.test.ts` read `PORTAL_META[w].entry` and `hubReturn` directly.
+- **Map Engine**: `MapBuilder` (`src/data/tcs/lib.ts`) creates `ScenarioMap` with `width * height` tiles (`MapEditor.tsx` supports `6..100`). `PlayAdventure.tsx:1634-1670` spawns `spawn_zone` patrols in `[x - radius, x + radius] × [y - radius, y + radius]` without checking door connectivity.
 
 ## Code Layout
-- `src/types/scenario.ts`: Core scenario, `Character`, `Enemy`, `ScenarioRules`, `MapPlacement`, `CombatantState`, `HeroWorldState`, `CombatEncounter`, `PendingJoiner` types.
-- `src/types/multiplayer.ts`: P2P `LobbyState`, `RoomPlayer`, `PeerIntent`, `HostBroadcast`, `WorldSnapshot`, `AmbushEventPayload` types.
-- `src/types/aiDm.ts`, `src/engine/aiDmEngine.ts`, `src/components/AiDmDrawer.tsx`: Existing `vdev-1` BYOK AI DM system.
-- `src/engine/encounterEngine.ts`: Pure/testable split-world encounter engine (proximity pull `aggroRadius`, enemy AI target filtering `encounterId === null`, kiting/walk-in detection, `pendingJoiners` post-action drain, SP coin flip, `onCombatEnter`/`onAmbush`, 3-tier advantage queue insertion, reconnect teleport/buffer).
-- `src/engine/p2pTransport.ts`: Serverless `trystero` room transport, chunked scenario transfer, reconnect token & snapshot/intent channels.
-- `src/components/MultiplayerLobby.tsx`: Pre-game lobby UI for `.vss` hero draft (1 hero per connected player, claim/lock, Host start).
-- `src/components/EntityCreator.tsx`: Character editor UI (`onCombatEnter`, `onAmbush` `<EffectBuilder>` slots supporting Blocks, Script, Visual Graph).
-- `src/components/PlayAdventure.tsx`, `src/components/PlayerWindow.tsx`, `src/App.tsx`: Runtime integration of M2 + M3, peer `controllerId` control gating, smooth post-action UI transitions, synced ambush/walk-in rendering, Host-only AI DM routing.
-- `src/engine/__tests__/*.test.ts`: Vitest unit/integration tests.
-- `tests/e2e/` (or Vitest/Playwright E2E suite per `TEST_INFRA.md`): Opaque-box E2E test suite.
+- `src/data/tcs/contract.ts`: `PORTAL_META[1..5]` (update `entry` for Portals 2–5; keep `PORTAL_META[1]` unchanged).
+- `src/data/tcs/portal1.ts`: Portal 1 — *The Basement — Sub-Level Zero* (`44×30`, 6 rooms). **MUST REMAIN UNCHANGED.**
+- `src/data/tcs/portal2.ts`: Portal 2 — *The Empty Parking Lot — Lot B-4*.
+- `src/data/tcs/portal3.ts`: Portal 3 — *The Abandoned Mall — Starlight Galleria*.
+- `src/data/tcs/portal4.ts`: Portal 4 — *The Deep Forest — Whispering Timber*.
+- `src/data/tcs/portal5.ts`: Portal 5 — *The Graveyard — Ashen Hollow*.
+- `src/data/tcs/tcs.test.ts`: Structural, BFS reachability, portal linkage, boss-gate, spawn-zone, and balance tests.
 
 ## Feature Inventory
 Every Survey feature assigned a milestone (none unassigned).
 | # | Feature | Description | Milestone | Source |
 |---|---------|-------------|-----------|--------|
-| 1 | Shared Schemas & Script Types | `onCombatEnter`, `onAmbush`, `controllerId`, `encounterId`, `aggroRadius`, `HeroWorldState`, `CombatEncounter`, `PendingJoiner`, `PeerIntent`, `HostBroadcast`, `LobbyState` | M1 | `ORIGINAL_REQUEST.md` §1-7, Architect |
-| 2 | Character Script Editor & `.vss` Serialization | `Character On Combat Enter Script` & `Character On Ambush Script` in `EntityCreator.tsx` (Blocks, Script, Visual Graph) & `apiDocs.ts` | M1 | `ORIGINAL_REQUEST.md` §5, Survey 2 |
-| 3 | Single-Grid Localized Combat & Proximity Pull | `aggroRadius` pull into `CombatEncounter` anchored on `combatTile`; split world state for free-roam vs locked units | M2 | `ORIGINAL_REQUEST.md` §3, Survey 3 |
-| 4 | Free-Roam Enemy Patrol & Aggro Chase | Patrol/chase ignores `encounterId !== null`; kiting chasing enemy onto `combatTile` buffers enemy walk-in | M2 | `ORIGINAL_REQUEST.md` §4, Survey 3 |
-| 5 | Dynamic Mid-Combat Join-Ins & SP Coin Flip | Hero exact `combatTile` post-action buffer + SP-weighted coin flip (`onAmbush` random enemy on Heads, `onCombatEnter` always); enemy walk-in without scripts | M2 | `ORIGINAL_REQUEST.md` §6, Survey 2 & 3 |
-| 6 | 3-Tier Advantage Turn Queue Insertion | Advantage (end of side's current block), Normal (current queue position after acting unit), Disadvantage (bottom of turn order) | M2 | `ORIGINAL_REQUEST.md` §7, Survey 3 |
-| 7 | Singleplayer Parity | Local execution on exact same engine with `controllerId: 'local'` | M2, M4 | `ORIGINAL_REQUEST.md` §1 |
-| 8 | Serverless P2P Networking (`trystero`) | Host-authoritative star topology, Room Codes / `?mode=play&room=` invite links, chunked `.vss` scenario sync, static GitHub Pages compatible | M3 | `ORIGINAL_REQUEST.md` §1, Architect |
-| 9 | Multiplayer Lobby & Hero Draft | `.vss` roster draft, 1 hero per player, lock/grey out claimed heroes, unclaimed heroes benched/unspawned on start | M3 | `ORIGINAL_REQUEST.md` §2, Architect |
-| 10 | Reconnect Recovery | Persistent `controllerId`, auto re-bind to claimed hero, teleport to Host's grid tile, buffer into Host's active encounter if in combat | M3, M4 | `ORIGINAL_REQUEST.md` §1, Architect |
-| 11 | Client/Sync UI & Host AI DM Routing | Enforce `controllerId` control, smooth post-action free-roam ↔ combat UI transition, synced ambush/walk-in VFX/logs, Host-only BYOK AI DM via `FreeRoamInteractIntent` | M4 | `ORIGINAL_REQUEST.md` §1, Architect |
+| 1 | Keep Basement Unchanged | Leave `src/data/tcs/portal1.ts` (`44×30`, 6 rooms) and `PORTAL_META[1]` untouched | M1 | `ORIGINAL_REQUEST.md`, Survey 1–3 |
+| 2 | Portal 2 Unique & Longer Layout | Redesign `portal2.ts` (e.g. `54×32`–`56×34`, 7–8 zones, multi-lane parking deck & switchback ramps) | M1 | `ORIGINAL_REQUEST.md`, Survey 1–3 |
+| 3 | Portal 3 Unique & Longer Layout | Redesign `portal3.ts` (e.g. `60×36`–`64×38`, 8–9 rooms, grand central mall spine/atrium with branching store wings & mezzanine) | M1 | `ORIGINAL_REQUEST.md`, Survey 1–3 |
+| 4 | Portal 4 Unique & Longer Layout | Redesign `portal4.ts` (e.g. `66×40`–`72×42`, 9–10 clearings, winding woodland trail with forked paths & bog/ridge routes) | M1 | `ORIGINAL_REQUEST.md`, Survey 1–3 |
+| 5 | Portal 5 Unique & Longer Layout | Redesign `portal5.ts` (e.g. `72×44`–`80×46`, 10–11 zones, grand processional cemetery avenue with flanking crypts & inner sanctum) | M1 | `ORIGINAL_REQUEST.md`, Survey 1–3 |
+| 6 | Contracts, Spawn Zones & Tests | Update `PORTAL_META[2..5].entry` in `contract.ts`, keep Boss Chambers sealed except at `p{w}_door_boss`, distribute `spawn_zone`s outside Boss Chambers, update NPC/dialogue hints, and add progressive length/uniqueness/gate/spawn-zone tests in `tcs.test.ts` | M1 | Survey 1–3 |
 
 ## Milestones
 | # | Name | Scope | Dependencies | Status |
 |---|------|-------|-------------|--------|
-| M1 | Schemas & Character Script Hooks | `src/types/scenario.ts`, `src/types/multiplayer.ts`, `src/components/EntityCreator.tsx`, `src/data/apiDocs.ts`, unit tests for script hooks & `onAmbush` random enemy targeting | none | DONE (4574db58ce2c501c18f675ee59e87cbc) |
-| M2 | Split-World Combat & Join-In Engine | `src/engine/encounterEngine.ts` + comprehensive unit tests (proximity pull, enemy AI filtering, kiting, post-action join buffer, SP coin flip, `onCombatEnter`/`onAmbush`, 3-tier advantage insertion, reconnect helper, `controllerId: 'local'` parity) | M1 | DONE (9de24244e03059b8c606aa1f5eb41a93) |
-| M3 | Serverless P2P Transport & Lobby | Install `trystero`, `src/engine/p2pTransport.ts`, `src/components/MultiplayerLobby.tsx`, room codes/invite links, `.vss` 1-hero-per-player draft, chunked scenario sync, reconnect recovery + unit tests | M1 | DONE (ee5f768132e5125e119533cc52302afe) |
-| M4 | PlayAdventure & App Integration | Wire M2 + M3 into `src/App.tsx`, `src/components/PlayerWindow.tsx`, `src/components/PlayAdventure.tsx` (Host authority, peer `controllerId` gating, post-action UI transitions, synced ambush/walk-in rendering, Host-only BYOK AI DM) | M2, M3 | DONE (fa8c58fd9b7c0e4e26772d19f7be27d2) |
-| E2E | E2E Testing Track | Requirement-driven opaque-box E2E test infrastructure & Tiers 1-4 test suite (`TEST_INFRA.md`, `TEST_READY.md`) | none | DONE (33238c1254a5d3f6d81975fd8adb8457) |
-| M5 | Final Milestone | Phase 1: Pass 100% E2E tests (Tiers 1-4); Phase 2: Adversarial coverage hardening (Tier 5) | M4, E2E | IN_PROGRESS |
+| M1 | Unique & Progressive Portal 2–5 Layouts | `contract.ts`, `portal2.ts`–`portal5.ts`, `tcs.test.ts` (single 2B cycle; `portal1.ts` untouched) | none | DONE (Gate PASS: `portal2.ts`–`portal5.ts`, `contract.ts`, `tcs.test.ts` verified; `npm run build`, `npm test` 144/144, E2E 144/144, `oxlint` 0 errors) |
 
 ## Interface Contracts
-### `M1` (`src/types/scenario.ts`, `src/types/multiplayer.ts`) ↔ `M2`, `M3`, `M4`
-- `Character` & `CombatantState`: `onCombatEnter?: EffectBlock[]`, `onAmbush?: EffectBlock[]`, `controllerId?: string`, `encounterId?: string | null`.
-- `ScenarioRules` & `MapPlacement`: `aggroRadius?: number`.
-- `HeroWorldState`, `CombatEncounter`, `PendingJoiner`, `EncounterAdvantageState` (`'advantage' | 'normal' | 'disadvantage'`).
-- `LobbyState`, `RoomPlayer`, `PeerIntent`, `HostBroadcast`, `WorldSnapshot`, `AmbushEventPayload`.
-
-### `M2` (`src/engine/encounterEngine.ts`) ↔ `M4` (`PlayAdventure.tsx`)
-- Pure/deterministic state transition functions accepting current world/encounter state + RNG + callbacks and returning updated `encounters`, `heroWorlds`, `combatants`, `liveEnemies`, `ambushEvents`, and `logs`.
-- `createEncounterFromProximity(...)`, `tickFreeRoamEnemies(...)`, `enqueueTileJoiners(...)`, `drainPendingJoinersPostAction(...)`, `insertIntoTurnQueueByAdvantage(...)`, `reconnectHeroToHost(...)`.
-
-### `M3` (`src/engine/p2pTransport.ts`, `src/components/MultiplayerLobby.tsx`) ↔ `M4` (`App.tsx`, `PlayerWindow.tsx`, `PlayAdventure.tsx`)
-- `createP2PRoomSession({ role, roomCode, controllerId, displayName, onIntent, onBroadcast, onPeerJoin, onPeerLeave })`.
-- `<MultiplayerLobby ... onStartMatch={(lobbyState, claimedHeroes) => ...} />`.
+### `contract.ts` ↔ `hub.ts` & `portal{1..5}.ts`
+- `PORTAL_META[w].entry`: Must point to a passable tile in Portal `w`'s entry room; `p{w}_return` sits on/adjacent to `entry`.
+- `PORTAL_META[w].minibossPlacementId` / `bossPlacementId`: Preserve exact IDs (`p{w}_pl_miniboss`, `p{w}_pl_boss`) and `p{w}_door_boss` / `p{w}_sp_boss` / `p{w}_pl_ch1..4`.
+- **Boss Gate Sealing**: Boss Chamber tiles behind `p{w}_door_boss` must be unreachable via BFS from `entry` when `door` placements are treated as blocked.
+- **Spawn Zone Isolation**: Every `spawn_zone` bounding box `[x - radius, x + radius] × [y - radius, y + radius]` must not overlap Boss Chamber tiles and must contain ≥ `spawnCount` valid candidate tiles outside `minPlayerDist` of `entry`.

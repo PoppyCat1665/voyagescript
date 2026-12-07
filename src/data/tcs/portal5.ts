@@ -24,6 +24,10 @@ const EN_REVENANT = enemy({
   hp: 62,
   description: 'A charred sentinel risen from the outer crypts, bound by threshold ash.',
   loot: [stack(ITEMS.trP5Obol, [1, 2], 80)],
+  onDefeat: `
+    var_apply("local", "Sorrow", { sp: 3, count: 3 }, "add", target)
+    log("The Ashen Revenant's dying wail inflicts Sorrow (-3 SP/turn for 3 turns)!")
+  `,
   skills: [
     skill({
       id: 'sk_p5_rev_cleave',
@@ -147,7 +151,7 @@ const EN_MINIBOSS = enemy({
   name: 'The Pale Sexton',
   kind: 'miniboss',
   wing: 5,
-  hp: 158,
+  hp: 168,
   startSp: 10,
   description: 'Keeper of the inner iron gate, swinging a heavy spade and a cinder lantern.',
   loot: [stack(ITEMS.nerveTonic, 1, 100), stack(ITEMS.trP5Lantern, 1, 100)],
@@ -170,13 +174,14 @@ const EN_MINIBOSS = enemy({
     skill({
       id: 'sk_p5_mb_bell',
       name: 'Toll the Knell',
-      description: 'Deals 14 dmg, drains 8 SP, and inflicts Bleed (3 dmg, 2 turns).',
+      description: 'Deals 14 dmg, drains 8 SP, and inflicts Bleed (3, 2) + Sorrow (3 SP/T, 3T).',
       attackType: 'ranged',
       particle: { emitterId: PX.spirits, mode: 'impact' },
       script: `
         dmg(14, target)
         heal_sp(-8, target)
-        var_apply(\"local\", \"Bleed\", { dmg: 3, count: 2 }, \"add\", target)
+        var_apply("local", "Bleed", { dmg: 3, count: 2 }, "add", target)
+        var_apply("local", "Sorrow", { sp: 3, count: 3 }, "add", target)
         play_sound("sfx_trap")
       `,
     }),
@@ -188,19 +193,19 @@ const EN_MINIBOSS = enemy({
       particle: { emitterId: PX.torch, mode: 'impact' },
       script: `
         dmg(12, target)
-        var_apply(\"local\", \"Burn\", { dmg: 3, count: 2 }, \"add\", target)
-        var_apply(\"local\", \"Rupture\", { dmg: 3, count: 2 }, \"add\", target)
+        var_apply("local", "Burn", { dmg: 3, count: 2 }, "add", target)
+        var_apply("local", "Rupture", { dmg: 3, count: 2 }, "add", target)
         play_sound("sfx_magic")
       `,
     }),
     skill({
       id: 'sk_p5_mb_shroud',
       name: 'Ashen Shroud',
-      description: 'Gains 16 Shield, +3 ATK for 2 turns, and +6 SP.',
+      description: 'Gains 16 Shield, +2 ATK for 2 turns, and +6 SP.',
       target: 'self',
       script: `
         shield(16, self)
-        buff("atk", 3, 2, self)
+        buff("atk", 2, 2, self)
         heal_sp(6, self)
         play_sound("sfx_magic")
       `,
@@ -229,12 +234,12 @@ const EN_BOSS = enemy({
   name: 'The Ash Sovereign',
   kind: 'boss',
   wing: 5,
-  hp: 245,
+  hp: 235,
   startSp: 15,
   description: 'The crowned anomaly at the heart of Ashen Hollow, wreathed in funerary embers.',
   loot: [stack(ITEMS.hollowKey, 1, 100), stack(ITEMS.traumaKit, 1, 100), stack(ITEMS.trP5Seal, 1, 100)],
   onCombatEnd: `
-    set_var(\"global\", \"Wing\", 5)
+    set_var("global", "Wing", 5)
     complete_campaign("Ashen Hollow Sealed!", "All five Threshold breaches have been contained. Threshold Containment Services promotes you to Senior Field Agent.", "sfx_victory")
   `,
   skills: [
@@ -261,7 +266,7 @@ const EN_BOSS = enemy({
       particle: { emitterId: PX.torch, mode: 'impact' },
       script: `
         dmg(16, target)
-        var_apply(\"local\", \"Burn\", { dmg: 4, count: 2 }, \"add\", target)
+        var_apply("local", "Burn", { dmg: 4, count: 2 }, "add", target)
         heal_sp(-6, target)
         play_sound("sfx_magic")
       `,
@@ -269,24 +274,25 @@ const EN_BOSS = enemy({
     skill({
       id: 'sk_p5_boss_wail',
       name: "Sovereign's Dirge",
-      description: 'Deals 12 dmg, drains 10 SP, and inflicts Sinking (3 dmg, 2 turns).',
+      description: 'Deals 12 dmg, drains 10 SP, and inflicts Sinking (3, 2) + Sorrow (3 SP/T, 3T).',
       attackType: 'ranged',
       particle: { emitterId: PX.spirits, mode: 'impact' },
       script: `
         dmg(12, target)
         heal_sp(-10, target)
-        var_apply(\"local\", \"Sinking\", { dmg: 3, count: 2 }, \"add\", target)
+        var_apply("local", "Sinking", { dmg: 3, count: 2 }, "add", target)
+        var_apply("local", "Sorrow", { sp: 3, count: 3 }, "add", target)
         play_sound("sfx_trap")
       `,
     }),
     skill({
       id: 'sk_p5_boss_crown',
       name: 'Crown of Cinders',
-      description: 'Gains 20 Shield, +3 ATK for 2 turns, and +8 SP.',
+      description: 'Gains 16 Shield, +2 ATK for 2 turns, and +8 SP.',
       target: 'self',
       script: `
-        shield(20, self)
-        buff("atk", 3, 2, self)
+        shield(16, self)
+        buff("atk", 2, 2, self)
         heal_sp(8, self)
         play_sound("sfx_magic")
       `,

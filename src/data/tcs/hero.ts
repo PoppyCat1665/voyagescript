@@ -159,20 +159,20 @@ export const SK_CASCADE_BATON: Skill = skill({
   id: 'sk_cascade_baton',
   name: 'Cascade Baton',
   description:
-    'Final Baton upgrade. 4 coins (50+SP). Heads: 6–8 dmg, +2 SP, +1 Resonance. At 5+ Resonance, discharges +12 Resonance burst and resets Resonance.',
+    'Final Baton upgrade. 4 coins (50+SP). Heads: 5–7 dmg, +2 SP, +1 Resonance. At 5+ Resonance, discharges +10 Resonance burst and resets Resonance.',
   attackType: 'melee',
   particle: { emitterId: PX.slash, mode: 'impact' },
   script: `
     flip_coins(4, "${COIN}"):
       if_heads:
-        dmg(1d3 + 5, target)
+        dmg(1d3 + 4, target)
         heal_sp(2, self)
-        add_var(\"local\", \"Resonance\", 1, self)
+        add_var("local", "Resonance", 1, self)
       if_tails:
-        dmg(1d2 + 1, target)
+        dmg(1d2, target)
     if self.Resonance.value >= 5:
-      dmg(12, target)
-      set_var(\"local\", \"Resonance\", 0, self)
+      dmg(10, target)
+      set_var("local", "Resonance", 0, self)
       log("Resonance Discharge erupts across the anomaly!")
     play_sound("sfx_hit")
   `,
@@ -188,7 +188,7 @@ export const SK_BULWARK: Skill = skill({
   script: `
     shield(1d5 + 19, self)
     heal_mana(12, self)
-    add_var(\"local\", \"Resonance\", 2, self)
+    add_var("local", "Resonance", 2, self)
     buff("atk", 2, 2, self)
     play_sound("sfx_magic")
   `,
@@ -214,59 +214,28 @@ export const SK_TRIAGE: Skill = skill({
 
 export const LEVEL_REWARDS: LevelUpReward[] = [
   {
-    id: 'lvl_2',
-    level: 2,
-    kind: 'learn_skill',
-    skill: SK_NET,
-    note: 'Basic Containment: learned Containment Net.',
-  },
-  {
     id: 'lvl_3',
     level: 3,
     kind: 'upgrade_skill',
     replacesSkillId: SK_BATON.id,
     skill: SK_RESONANT_STRIKE,
-    note: 'Baton Strike upgraded to Resonant Strike (3 coins).',
-  },
-  {
-    id: 'lvl_4',
-    level: 4,
-    kind: 'upgrade_skill',
-    replacesSkillId: SK_GUARD.id,
-    skill: SK_SALT_GUARD,
-    note: 'Guard upgraded to Salt-Line Guard (+Resonance).',
+    note: 'Milestone (L3): Baton Strike upgraded to Resonant Strike (3 coins).',
   },
   {
     id: 'lvl_5',
     level: 5,
     kind: 'upgrade_skill',
-    replacesSkillId: SK_FLARE.id,
-    skill: SK_PHOSPHOR_FLARE,
-    note: 'Flare Toss upgraded to Phosphor Flare (2 coins + Burn synergy).',
-  },
-  {
-    id: 'lvl_6',
-    level: 6,
-    kind: 'upgrade_skill',
-    replacesSkillId: SK_RESONANT_STRIKE.id,
-    skill: SK_CASCADE_BATON,
-    note: 'Resonant Strike upgraded to Cascade Baton (4 coins + Discharge).',
+    replacesSkillId: SK_GUARD.id,
+    skill: SK_SALT_GUARD,
+    note: 'Milestone (L5): Guard upgraded to Salt-Line Guard (+Resonance).',
   },
   {
     id: 'lvl_7',
     level: 7,
     kind: 'upgrade_skill',
-    replacesSkillId: SK_SALT_GUARD.id,
-    skill: SK_BULWARK,
-    note: 'Salt-Line Guard upgraded to Threshold Bulwark.',
-  },
-  {
-    id: 'lvl_8',
-    level: 8,
-    kind: 'upgrade_skill',
-    replacesSkillId: SK_DRESSING.id,
-    skill: SK_TRIAGE,
-    note: 'Field Dressing upgraded to Triage Protocol.',
+    replacesSkillId: SK_RESONANT_STRIKE.id,
+    skill: SK_CASCADE_BATON,
+    note: 'Milestone (L7): Resonant Strike upgraded to Cascade Baton (4 coins + Discharge).',
   },
 ];
 

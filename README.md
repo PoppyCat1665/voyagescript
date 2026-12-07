@@ -68,6 +68,11 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.4.0 (2026-12-07)
+- **AoE Skill Fix & Click-Any-Valid-Target Confirmation**: Fixed `all_monsters` / `all_heroes` skills to hit all valid targets (`PlayAdventure.tsx` + `coopHeroes.ts`), and highlighted all valid battlefield targets for `all_monsters`, `all_heroes`, `self`, and `random_*` skills so clicking any valid target (or Confirm) casts the skill.
+- **On Defeat / On Enemy Defeat Hooks & `clear_shield`**: Added `Enemy.onDefeat`, `Character.onEnemyDefeat`, `Scenario.globalEnemyDefeat` (Schema, `EntityCreator.tsx`, `VariablesEditor.tsx`, `PlayAdventure.tsx`), and `clear_shield(scope)` (`scriptCodec.ts`, `scriptRunner.ts`).
+- **TCS Solo (v1.0.7) & Co-op (v1.0.5) Rebalance**: Free mana-restoring Medic skills (`Resonant Barrier`, `Threshold Bastion`), `+HP` level-ups with 3 milestone upgrades (L3/L5/L7), buffed Miniboss & Boss HP/Shield pressure, and the `Sorrow` status (`-3 SP` for 3 turn starts).
+
 ### v3.3.2 (2026-12-06)
 - **Browser-Cached Savepoints & Load Save**: Saving at a Savepoint stores progress directly in IndexedDB (`src/engine/autosave.ts`), and scenario cards in `FileManager.tsx` show a **Load Save** button next to **Start** when a cached save exists.
 - **Asset Preloading, 60fps Map Culling & Code Splitting**: Added `audioEngine.preloadMediaPool()` + texture preloading on Play entry, memoized `OverworldTerrainLayer` + off-screen Map Entity viewport culling in `PlayAdventure.tsx`, `React.lazy` + `vite.config.ts` `manualChunks`, and 400ms debounced Studio autosave in `App.tsx`.
