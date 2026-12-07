@@ -64,11 +64,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
-### v3.1.0-dev2 (2026-12-06)
-- **Mobile Docs Dropdown**: Replaced the tall stacked sidebar in `ScriptingDocsModal.tsx` with a compact `<select>` topic dropdown on mobile (`<=768px`) while keeping the 2-pane sidebar on tablet/desktop.
-
-### v3.1.0-dev1 (2026-12-06)
+### v3.0.2 (2026-12-06)
 - **Custom BGM Playlists & Compact Music Tab**: Added `CustomBgmPlaylist` in `ScenarioRules`, a compact tabbed **Base Scenario Music** + **Custom Playlists** editor in `MediaPoolManager.tsx`, and `[Playlist]` options for both Map BGM and Enemy Battle BGM in `MapEditor.tsx` & `PlayAdventure.tsx`.
+- **Mobile Docs Dropdown**: Replaced the tall stacked sidebar in `ScriptingDocsModal.tsx` with a compact `<select>` topic dropdown on mobile (`<=768px`) while keeping the 2-pane sidebar on tablet/desktop.
 
 ### v3.0.1 (2026-12-06)
 - **Shared Built-in Pixel Textures (`src/data/builtinTextures.ts`)**: Promoted all 30 16×16 pixel-art textures to the global Built-in Texture Library so every scenario can use them in `MapEditor`, and removed duplicate embedded PNGs from TCS `mediaPool` to reduce scenario size.
