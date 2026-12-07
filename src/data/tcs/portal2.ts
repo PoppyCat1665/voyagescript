@@ -23,7 +23,7 @@ const EN_HOUND = enemy({
   wing: 2,
   hp: 26,
   description: 'A low-slung shadow with twin halogen eyes that rattle a trainee’s poise.',
-  loot: [stack(ITEMS.tcsScrap, [1, 2], 70)],
+  loot: [stack(ITEMS.trP2Bulb, [1, 2], 75)],
   skills: [
     skill({
       id: 'sk_p2_hound_glare',
@@ -77,7 +77,7 @@ const EN_METER = enemy({
   wing: 2,
   hp: 23,
   description: 'A hovering parking kiosk phantom that issues blinding citations.',
-  loot: [stack(ITEMS.tcsScrap, 1, 65)],
+  loot: [stack(ITEMS.trP2Ticket, 1, 70)],
   skills: [
     skill({
       id: 'sk_p2_meter_zap',
@@ -127,7 +127,7 @@ const EN_MINIBOSS = enemy({
   hp: 64,
   startSp: 5,
   description: 'A spectral lot attendant guarding the upper-deck toll barrier.',
-  loot: [stack(ITEMS.calmingTea, 1, 100)],
+  loot: [stack(ITEMS.calmingTea, 1, 100), stack(ITEMS.trP2Fob, 1, 100)],
   skills: [
     skill({
       id: 'sk_p2_mb_gate',
@@ -192,7 +192,7 @@ const EN_BOSS = enemy({
   hp: 88,
   startSp: 10,
   description: 'An idling black coupe with no driver, revving out of the asphalt haze.',
-  loot: [stack(ITEMS.lotPass, 1, 100), stack(ITEMS.firstAid, 1, 100)],
+  loot: [stack(ITEMS.lotPass, 1, 100), stack(ITEMS.firstAid, 1, 100), stack(ITEMS.trP2Emblem, 1, 100)],
   onCombatEnd: `
     set_var(\"global\", \"Wing\", 2)
     move_npc("npc_p2_attendant", "${HUB_ID}", 16, 23)

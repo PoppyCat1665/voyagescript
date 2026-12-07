@@ -88,10 +88,19 @@ export function buildTcsScenario(base?: Partial<Scenario>): Scenario {
       id: base?.meta?.id || 'scn_tcs_field_trainee',
       name: 'Threshold Containment Services: Field Trainee',
       author: base?.meta?.author || 'TCS Operations',
-      version: '1.0.5',
+      version: '1.0.6',
       summary:
         'A 1–1.5 hour solo pocket-dimension dungeon campaign. Clear 5 progressive breaches from Sub-Level Zero to Ashen Hollow.',
       changelog: [
+        {
+          version: '1.0.6',
+          date: '2026-12-06',
+          title: 'Unique Enemy Treasures & Quartermaster Buy/Sell Shop',
+          changes: [
+            'Added 20 unique, portal-tiered treasure drops across all Portal 1–5 enemies, Minibosses, and Bosses (selling from 9g up to 140g).',
+            'Enabled Buy & Sell mode on the TCS Quartermaster Depot so trainees can sell containment treasures for higher payouts.',
+          ],
+        },
         {
           version: '1.0.5',
           date: '2026-12-06',
@@ -170,10 +179,18 @@ export function buildTcsCoopScenario(base?: Partial<Scenario>): Scenario {
       id: 'scn_tcs_coop_squad',
       name: 'Threshold Containment Services: Co-op Squad',
       author: solo.meta.author,
-      version: '1.0.3',
+      version: '1.0.4',
       summary:
         '2-Player Co-op edition of TCS! Team up as Breach Vanguard (Attacker) & Threshold Medic (Support) across all 5 pocket-dimension breaches.',
       changelog: [
+        {
+          version: '1.0.4',
+          date: '2026-12-06',
+          title: 'Unique Enemy Treasures & Quartermaster Buy/Sell Shop',
+          changes: [
+            'All Portal 1–5 enemies, Minibosses, and Bosses now drop unique tiered treasures (9g–140g) that can be sold at the TCS Quartermaster Depot.',
+          ],
+        },
         {
           version: '1.0.3',
           date: '2026-12-06',

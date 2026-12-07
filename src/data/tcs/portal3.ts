@@ -23,7 +23,7 @@ const EN_MANNEQUIN = enemy({
   wing: 3,
   hp: 36,
   description: 'A resin boutique figure that only moves when the mall muzak skips.',
-  loot: [stack(ITEMS.tcsScrap, [1, 2], 75)],
+  loot: [stack(ITEMS.trP3Porcelain, [1, 2], 75)],
   skills: [
     skill({
       id: 'sk_p3_mann_swipe',
@@ -72,7 +72,7 @@ const EN_DRONE = enemy({
   wing: 3,
   hp: 24,
   description: 'A hovering galleria patrol unit still enforcing curfew after midnight.',
-  loot: [stack(ITEMS.tcsScrap, 1, 70)],
+  loot: [stack(ITEMS.trP3Lens, 1, 75)],
   skills: [
     skill({
       id: 'sk_p3_drone_taser',
@@ -124,7 +124,7 @@ const EN_MINIBOSS = enemy({
   hp: 90,
   startSp: 10,
   description: 'A fused tangle of brass escalator steps and shuttered security gates.',
-  loot: [stack(ITEMS.nerveTonic, 1, 100)],
+  loot: [stack(ITEMS.nerveTonic, 1, 100), stack(ITEMS.trP3Gear, 1, 100)],
   skills: [
     skill({
       id: 'sk_p3_mb_gear',
@@ -191,7 +191,7 @@ const EN_BOSS = enemy({
   hp: 175,
   startSp: 15,
   description: 'A twelve-foot couture effigy draped in crimson velvet and buzzing neon.',
-  loot: [stack(ITEMS.galleriaKey, 1, 100), stack(ITEMS.traumaKit, 1, 100)],
+  loot: [stack(ITEMS.galleriaKey, 1, 100), stack(ITEMS.traumaKit, 1, 100), stack(ITEMS.trP3Velvet, 1, 100)],
   onCombatEnd: `
     set_var(\"global\", \"Wing\", 3)
     move_npc("npc_p3_clerk", "${HUB_ID}", 18, 23)

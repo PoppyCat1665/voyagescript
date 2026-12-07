@@ -245,6 +245,7 @@ export function buildHubMap(): ScenarioMap {
     y: 5,
     label: 'TCS Requisition Terminal',
     shopName: 'TCS Quartermaster Depot',
+    shopMode: 'both',
     shopItems: [
       { id: 'si_sandwich', price: 10, item: ITEMS.vendingSandwich },
       { id: 'si_firstaid', price: 24, item: ITEMS.firstAid },

@@ -182,6 +182,7 @@ export interface ItemSpec {
   ac?: number;
   use?: string;
   teaches?: Skill;
+  sellPrice?: number;
 }
 
 export function item(spec: ItemSpec): LootItem {
@@ -198,6 +199,7 @@ export function item(spec: ItemSpec): LootItem {
     acBonus: spec.ac,
     useBlocks: spec.use ? S(spec.use, `item ${spec.id}`) : undefined,
     teachesSkill: spec.teaches,
+    sellPrice: spec.sellPrice,
   };
 }
 

@@ -23,7 +23,7 @@ const EN_SLIME = enemy({
   wing: 1,
   hp: 28,
   description: 'Congealed boiler runoff animated by threshold static.',
-  loot: [stack(ITEMS.tcsScrap, [1, 2], 70)],
+  loot: [stack(ITEMS.trP1Sludge, [1, 2], 75)],
   skills: [
     skill({
       id: 'sk_p1_ooze_slap',
@@ -61,7 +61,7 @@ const EN_PIPE_MITE = enemy({
   wing: 1,
   hp: 20,
   description: 'A chittering conduit parasite that arcs static on contact.',
-  loot: [stack(ITEMS.tcsScrap, 1, 60)],
+  loot: [stack(ITEMS.trP1Coil, 1, 70)],
   skills: [
     skill({
       id: 'sk_p1_mite_bite',
@@ -100,7 +100,7 @@ const EN_MINIBOSS = enemy({
   hp: 38,
   startSp: 5,
   description: 'A high-voltage anomaly nesting in the sub-station breaker.',
-  loot: [stack(ITEMS.coldBrew, 1, 100)],
+  loot: [stack(ITEMS.coldBrew, 1, 100), stack(ITEMS.trP1Fuse, 1, 100)],
   skills: [
     skill({
       id: 'sk_p1_mb_arc',
@@ -152,7 +152,7 @@ const EN_BOSS = enemy({
   hp: 58,
   startSp: 10,
   description: 'A towering silhouette of pressurized steam and rusted iron.',
-  loot: [stack(ITEMS.breakerKey, 1, 100), stack(ITEMS.firstAid, 1, 100)],
+  loot: [stack(ITEMS.breakerKey, 1, 100), stack(ITEMS.firstAid, 1, 100), stack(ITEMS.trP1Valve, 1, 100)],
   onCombatEnd: `
     set_var(\"global\", \"Wing\", 1)
     move_npc("npc_p1_janitor", "${HUB_ID}", 14, 23)

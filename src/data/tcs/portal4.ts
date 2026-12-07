@@ -23,7 +23,7 @@ const EN_STALKER = enemy({
   wing: 4,
   hp: 50,
   description: 'A knotted tangle of iron-hard briars that hunts by vibration.',
-  loot: [stack(ITEMS.tcsScrap, [2, 3], 75)],
+  loot: [stack(ITEMS.trP4Briar, [1, 2], 75)],
   skills: [
     skill({
       id: 'sk_p4_stalker_lash',
@@ -73,7 +73,7 @@ const EN_WISP = enemy({
   wing: 4,
   hp: 45,
   description: 'A drifting fungal lantern radiating feverish heat and static whispers.',
-  loot: [stack(ITEMS.tcsScrap, [1, 3], 70)],
+  loot: [stack(ITEMS.trP4Spore, [1, 2], 75)],
   skills: [
     skill({
       id: 'sk_p4_wisp_spores',
@@ -125,7 +125,7 @@ const EN_MINIBOSS = enemy({
   hp: 122,
   startSp: 10,
   description: 'An ancient timber guardian whose antlers crackle with wildfire sap.',
-  loot: [stack(ITEMS.nerveTonic, 1, 100), stack(ITEMS.saltPacket, 1, 100)],
+  loot: [stack(ITEMS.nerveTonic, 1, 100), stack(ITEMS.saltPacket, 1, 100), stack(ITEMS.trP4Antler, 1, 100)],
   skills: [
     skill({
       id: 'sk_p4_mb_antler',
@@ -188,7 +188,7 @@ const EN_BOSS = enemy({
   hp: 175,
   startSp: 15,
   description: 'A colossal heartwood entity weaving thorny roots and smoldering canopy mist.',
-  loot: [stack(ITEMS.timberKey, 1, 100), stack(ITEMS.traumaKit, 1, 100)],
+  loot: [stack(ITEMS.timberKey, 1, 100), stack(ITEMS.traumaKit, 1, 100), stack(ITEMS.trP4Crown, 1, 100)],
   onCombatEnd: `
     set_var(\"global\", \"Wing\", 4)
     move_npc("npc_p4_ranger", "${HUB_ID}", 19, 21)

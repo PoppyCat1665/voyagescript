@@ -23,7 +23,7 @@ const EN_REVENANT = enemy({
   wing: 5,
   hp: 62,
   description: 'A charred sentinel risen from the outer crypts, bound by threshold ash.',
-  loot: [stack(ITEMS.tcsScrap, [2, 3], 80)],
+  loot: [stack(ITEMS.trP5Obol, [1, 2], 80)],
   skills: [
     skill({
       id: 'sk_p5_rev_cleave',
@@ -86,7 +86,7 @@ const EN_HOUND = enemy({
   wing: 5,
   hp: 60,
   description: 'A gaunt, ember-eyed beast that stalks the cobblestone paths.',
-  loot: [stack(ITEMS.tcsScrap, [1, 3], 75)],
+  loot: [stack(ITEMS.trP5Fang, [1, 2], 75)],
   skills: [
     skill({
       id: 'sk_p5_hound_bite',
@@ -150,7 +150,7 @@ const EN_MINIBOSS = enemy({
   hp: 158,
   startSp: 10,
   description: 'Keeper of the inner iron gate, swinging a heavy spade and a cinder lantern.',
-  loot: [stack(ITEMS.nerveTonic, 1, 100)],
+  loot: [stack(ITEMS.nerveTonic, 1, 100), stack(ITEMS.trP5Lantern, 1, 100)],
   skills: [
     skill({
       id: 'sk_p5_mb_spade',
@@ -232,7 +232,7 @@ const EN_BOSS = enemy({
   hp: 245,
   startSp: 15,
   description: 'The crowned anomaly at the heart of Ashen Hollow, wreathed in funerary embers.',
-  loot: [stack(ITEMS.hollowKey, 1, 100), stack(ITEMS.traumaKit, 1, 100)],
+  loot: [stack(ITEMS.hollowKey, 1, 100), stack(ITEMS.traumaKit, 1, 100), stack(ITEMS.trP5Seal, 1, 100)],
   onCombatEnd: `
     set_var(\"global\", \"Wing\", 5)
     complete_campaign("Ashen Hollow Sealed!", "All five Threshold breaches have been contained. Threshold Containment Services promotes you to Senior Field Agent.", "sfx_victory")

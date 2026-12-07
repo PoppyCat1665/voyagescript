@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.2.0-dev1';
+export const APP_VERSION = 'v3.2.0-dev2';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.2.0-dev2',
+    date: '2026-12-06',
+    type: 'mini',
+    title: 'TCS Enemy-Specific Tiered Treasures & Buy/Sell Quartermaster Shop',
+    highlights: [
+      '**20 Unique Portal 1–5 Treasures (`src/data/tcs/items.ts`):** Every normal enemy, Miniboss, and Boss across Portals 1–5 now drops its own unique treasure with tiered `sellPrice` payouts (9g in Basement up to 140g for the Hollow Architect’s Seal).',
+      '**TCS Quartermaster Depot (`hub.ts`):** Enabled `shopMode: \'both\'` so players can sell their containment treasures at the hub shop (TCS Solo `1.0.6`, Co-op `1.0.4`).',
+    ],
+  },
   {
     version: 'v3.2.0-dev1',
     date: '2026-12-06',
