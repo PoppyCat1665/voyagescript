@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.0.2';
+export const APP_VERSION = 'v3.1.2';
 
 export interface ChangelogEntry {
   version: string;
@@ -11,7 +11,7 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    version: 'v3.0.2',
+    version: 'v3.1.2',
     date: '2026-12-06',
     type: 'fix',
     title: 'Custom BGM Playlists, Compact Music Tab & Mobile Docs Dropdown',
