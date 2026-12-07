@@ -67,7 +67,7 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
-### v3.2.0 (2026-12-06)
+### v3.3.0 (2026-12-06)
 - **Shop Buy/Sell/Both & Card Grid UI**: Added `shopMode` (`buy` | `sell` | `both`) in `MapEditor.tsx`, a two-step **Buy Items** / **Sell Items** landing screen for `both` shops, a responsive **Card Grid** shop listing, and P2P `shop_sell` support in `PlayAdventure.tsx`.
 - **TCS Tiered Treasures & Buy/Sell Depot**: Added 20 unique enemy/miniboss/boss treasures (`sellPrice` 9g–140g) across Portals 1–5 (`src/data/tcs/items.ts`, `portal1.ts`–`portal5.ts`) and set `tcs_shop_qm` (`hub.ts`) to `shopMode: 'both'` (TCS Solo `1.0.6`, Co-op `1.0.4`).
 

@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.2.0';
+export const APP_VERSION = 'v3.3.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -11,7 +11,7 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    version: 'v3.2.0',
+    version: 'v3.3.0',
     date: '2026-12-06',
     type: 'mini',
     title: 'Shop Buy/Sell/Both & Card Grid UI + TCS Tiered Enemy Treasures',
