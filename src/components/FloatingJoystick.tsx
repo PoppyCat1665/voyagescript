@@ -61,6 +61,8 @@ export interface FloatingJoystickProps {
   onVectorChange: (vec: FloatingJoystickVector) => void;
 }
 
+const JOYSTICK_USED_KEY = 'vs_joystick_used_v1';
+
 export const FloatingJoystick: React.FC<FloatingJoystickProps> = ({
   enabled,
   disabled = false,
@@ -68,8 +70,20 @@ export const FloatingJoystick: React.FC<FloatingJoystickProps> = ({
   maxRadius = DEFAULT_JOYSTICK_MAX_RADIUS,
   onVectorChange,
 }) => {
-  const [hasUsedJoystick, setHasUsedJoystick] = useState(false);
-  const [hintMounted, setHintMounted] = useState(true);
+  const [hasUsedJoystick, setHasUsedJoystick] = useState(() => {
+    try {
+      return typeof sessionStorage !== 'undefined' && sessionStorage.getItem(JOYSTICK_USED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [hintMounted, setHintMounted] = useState(() => {
+    try {
+      return !(typeof sessionStorage !== 'undefined' && sessionStorage.getItem(JOYSTICK_USED_KEY) === '1');
+    } catch {
+      return true;
+    }
+  });
 
   const [active, setActive] = useState(false);
   const [ringMounted, setRingMounted] = useState(false);
@@ -152,6 +166,11 @@ export const FloatingJoystick: React.FC<FloatingJoystickProps> = ({
 
           if (!hasUsedJoystick) {
             setHasUsedJoystick(true);
+            try {
+              if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(JOYSTICK_USED_KEY, '1');
+            } catch {
+              // ignore storage errors
+            }
             if (hintUnmountTimerRef.current !== null) window.clearTimeout(hintUnmountTimerRef.current);
             hintUnmountTimerRef.current = window.setTimeout(() => {
               setHintMounted(false);
