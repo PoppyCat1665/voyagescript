@@ -1074,6 +1074,7 @@ export function App() {
               chests={scenario.chests}
               customTerrains={scenario.customTerrains ?? []}
               mediaPool={scenario.mediaPool ?? []}
+              customPlaylists={scenario.rules?.customPlaylists ?? []}
               particles={scenario.particles ?? {}}
               npcs={scenario.npcs ?? []}
               dialogues={scenario.dialogues ?? {}}

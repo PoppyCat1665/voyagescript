@@ -73,7 +73,7 @@ import {
   replaceHeroSkillAtSlot,
   type PendingSkillChoice,
 } from '../engine/levelUpEngine';
-import { audioEngine, pickRandomBgmId } from '../engine/audioEngine';
+import { audioEngine, pickRandomBgmId, resolveBgmSelection } from '../engine/audioEngine';
 import { exportSaveVsp, importSaveVsp } from '../engine/scenarioIO';
 import { PARTICLE_PRESETS, ParticleSystem } from '../engine/particleEngine';
 import { computeWorldChecksum } from '../engine/worldChecksum';
@@ -1477,7 +1477,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
     const isBoss = spawnedEnemies.some((e) => catalog.find((t) => t.id === e.sourceId)?.tier === 'boss');
     const resolvedBgmId = plc?.battleBgmId
-      ? plc.battleBgmId
+      ? resolveBgmSelection(plc.battleBgmId, scenario.rules?.customPlaylists, 'bgm_battle')
       : isBoss
         ? pickRandomBgmId(scenario.rules?.bossBgmIds, scenario.rules?.bossBgmId, 'bgm_boss')
         : advMode === 'hero'
@@ -1872,10 +1872,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
   const exploreResolvedBgmId = useMemo(
     () =>
-      pickRandomBgmId(scenario.rules?.exploreBgmIds, scenario.rules?.exploreBgmId),
+      activeMap?.bgmId
+        ? resolveBgmSelection(activeMap.bgmId, scenario.rules?.customPlaylists)
+        : pickRandomBgmId(scenario.rules?.exploreBgmIds, scenario.rules?.exploreBgmId),
     // Re-pick when returning from combat or changing maps
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activeMap?.id, inCombat, scenario.rules?.exploreBgmId, scenario.rules?.exploreBgmIds]
+    [activeMap?.id, activeMap?.bgmId, inCombat, scenario.rules?.exploreBgmId, scenario.rules?.exploreBgmIds, scenario.rules?.customPlaylists]
   );
 
   useEffect(() => {
@@ -1886,7 +1888,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       if (activeMusicCtx.resolvedBgmId) {
         bgmId = activeMusicCtx.resolvedBgmId;
       } else if (activeMusicCtx.overrideBgmId) {
-        bgmId = activeMusicCtx.overrideBgmId;
+        bgmId = resolveBgmSelection(activeMusicCtx.overrideBgmId, scenario.rules?.customPlaylists, 'bgm_battle');
       } else if (activeMusicCtx.isBoss) {
         bgmId = pickRandomBgmId(scenario.rules?.bossBgmIds, scenario.rules?.bossBgmId, 'bgm_boss');
       } else if (activeMusicCtx.advMode === 'hero') {
@@ -1897,7 +1899,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         bgmId = pickRandomBgmId(scenario.rules?.battleBgmIds, scenario.rules?.battleBgmId, 'bgm_battle');
       }
     } else {
-      bgmId = activeMap?.bgmId ?? exploreResolvedBgmId;
+      bgmId = exploreResolvedBgmId;
     }
     audioEngine.startBgm(bgmId, scenario.mediaPool ?? []);
   }, [
@@ -1916,6 +1918,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     scenario.rules?.disadvantageBgmIds,
     scenario.rules?.bossBgmId,
     scenario.rules?.bossBgmIds,
+    scenario.rules?.customPlaylists,
     scenario.rules?.audioOverrides,
     scenario.mediaPool,
   ]);

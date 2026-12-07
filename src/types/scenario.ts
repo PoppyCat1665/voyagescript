@@ -558,7 +558,14 @@ export interface ScenarioRules {
   disadvantageBgmIds?: string[];
   bossBgmId?: string;
   bossBgmIds?: string[];
+  customPlaylists?: CustomBgmPlaylist[];
   audioOverrides?: Record<string, string>;
+}
+
+export interface CustomBgmPlaylist {
+  id: string;
+  name: string;
+  trackIds: string[];
 }
 
 export type NpcIndicatorKind = 'auto' | 'none' | 'chat' | 'quest_available' | 'quest_turnin';

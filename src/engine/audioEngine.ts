@@ -1,4 +1,6 @@
-import type { MediaAsset } from '../types/scenario';
+import type { CustomBgmPlaylist, MediaAsset } from '../types/scenario';
+
+export const PLAYLIST_PREFIX = 'playlist:';
 
 export interface StarterSoundDef {
   id: string;
@@ -46,6 +48,22 @@ export function pickRandomBgmId(
   if (pool.length === 1) return pool[0];
   const idx = Math.floor(rng() * pool.length) % pool.length;
   return pool[idx];
+}
+
+export function resolveBgmSelection(
+  idOrPlaylist: string | undefined,
+  customPlaylists?: CustomBgmPlaylist[],
+  fallback?: string,
+  rng: () => number = Math.random
+): string | undefined {
+  if (!idOrPlaylist) return fallback;
+  if (idOrPlaylist.startsWith(PLAYLIST_PREFIX)) {
+    const playlistId = idOrPlaylist.slice(PLAYLIST_PREFIX.length);
+    const playlist = customPlaylists?.find((p) => p.id === playlistId);
+    if (!playlist || playlist.trackIds.length === 0) return fallback;
+    return pickRandomBgmId(playlist.trackIds, undefined, fallback, rng);
+  }
+  return idOrPlaylist;
 }
 
 function isAudioAsset(a: MediaAsset): boolean {

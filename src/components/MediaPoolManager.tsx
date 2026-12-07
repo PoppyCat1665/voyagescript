@@ -10,13 +10,15 @@ import {
   PaintBucket,
   Pencil,
   Play,
+  Plus,
   RefreshCw,
   Square,
   Trash2,
   Upload,
   Volume2,
+  X,
 } from 'lucide-react';
-import type { MediaAsset, ScenarioRules } from '../types/scenario';
+import type { CustomBgmPlaylist, MediaAsset, ScenarioRules } from '../types/scenario';
 import { STARTER_SOUNDS, audioEngine, getBgmIdList } from '../engine/audioEngine';
 import { SfxBrowserModal } from './SfxBrowserModal';
 
@@ -56,6 +58,10 @@ export const MediaPoolManager: React.FC<MediaPoolManagerProps> = ({
   const replaceAudioInputRef = useRef<HTMLInputElement>(null);
   const [replacingAudioId, setReplacingAudioId] = useState<string | null>(null);
   const [sfxBrowserOpen, setSfxBrowserOpen] = useState(false);
+  const [activeBaseSlot, setActiveBaseSlot] = useState<
+    'exploreBgmId' | 'battleBgmId' | 'advantageBgmId' | 'disadvantageBgmId' | 'bossBgmId'
+  >('exploreBgmId');
+  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
 
   useEffect(() => {
     audioEngine.setOverrides(rules?.audioOverrides);
@@ -695,90 +701,384 @@ export const MediaPoolManager: React.FC<MediaPoolManagerProps> = ({
         </div>
       </div>
 
-      {/* Base Scenario Music (Explore, Battle Normal, Advantage, Disadvantage, Boss) */}
-      {rules && onChangeRules && (
-        <div className="card">
-          <strong style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--gold)', marginBottom: 4 }}>
-            <Music size={15} /> Base Scenario Music (Multi-Track Random Playlists)
-          </strong>
-          <p style={{ margin: '0 0 10px', fontSize: '0.75rem', color: 'var(--muted)' }}>
-            Select one or more tracks per category. When multiple tracks are selected, one loops per encounter and re-randomizes on the next encounter.
-          </p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
-            {[
-              { key: 'exploreBgmId' as const, listKey: 'exploreBgmIds' as const, label: 'Base Explore Music', fallback: 'bgm_dungeon' },
-              { key: 'battleBgmId' as const, listKey: 'battleBgmIds' as const, label: 'Normal Battle Music', fallback: 'bgm_battle' },
-              { key: 'advantageBgmId' as const, listKey: 'advantageBgmIds' as const, label: 'Advantage / Ambush Music', fallback: 'bgm_advantage' },
-              { key: 'disadvantageBgmId' as const, listKey: 'disadvantageBgmIds' as const, label: 'Disadvantage / Caught Music', fallback: 'bgm_disadvantage' },
-              { key: 'bossBgmId' as const, listKey: 'bossBgmIds' as const, label: 'Boss Battle Music', fallback: 'bgm_boss' },
-            ].map((slot) => {
-              const selected = getBgmIdList(rules[slot.listKey], rules[slot.key]);
-              const toggleTrack = (id: string) => {
-                const exists = selected.includes(id);
-                const next = exists ? selected.filter((x) => x !== id) : [...selected, id];
-                onChangeRules({
-                  ...rules,
-                  [slot.listKey]: next.length > 0 ? next : undefined,
-                  [slot.key]: next[0] || undefined,
-                });
-              };
-              const allOptions = [
-                ...starterBgms.map((s) => ({ id: s.id, label: s.name })),
-                ...musicList.map((m) => ({ id: m.id, label: m.name })),
-              ];
-              return (
-                <div
-                  key={slot.key}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 6,
-                    padding: 8,
-                    borderRadius: 8,
-                    background: 'var(--surface-2)',
-                    border: '1px solid var(--border)',
-                    fontSize: '0.78rem',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                    <span style={{ fontWeight: 600 }}>{slot.label}</span>
-                    <span style={{ fontSize: '0.7rem', color: selected.length > 1 ? '#fde047' : 'var(--muted)' }}>
-                      {selected.length === 0
-                        ? `Default (${slot.fallback})`
-                        : selected.length === 1
-                          ? '1 track'
-                          : `${selected.length} tracks · random`}
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                    {allOptions.map((opt) => {
-                      const active = selected.includes(opt.id);
-                      return (
+      {/* Base Scenario Music + Custom Playlists */}
+      {rules && onChangeRules && (() => {
+        const allOptions = [
+          ...starterBgms.map((s) => ({ id: s.id, label: s.name })),
+          ...musicList.map((m) => ({ id: m.id, label: m.name })),
+        ];
+        const resolveTrackLabel = (id: string) =>
+          allOptions.find((o) => o.id === id)?.label ?? id;
+
+        const baseSlots = [
+          { key: 'exploreBgmId' as const, listKey: 'exploreBgmIds' as const, shortLabel: 'Explore', label: 'Base Explore Music', fallback: 'bgm_dungeon' },
+          { key: 'battleBgmId' as const, listKey: 'battleBgmIds' as const, shortLabel: 'Normal Battle', label: 'Normal Battle Music', fallback: 'bgm_battle' },
+          { key: 'advantageBgmId' as const, listKey: 'advantageBgmIds' as const, shortLabel: 'Advantage', label: 'Advantage / Ambush Music', fallback: 'bgm_advantage' },
+          { key: 'disadvantageBgmId' as const, listKey: 'disadvantageBgmIds' as const, shortLabel: 'Disadvantage', label: 'Disadvantage / Caught Music', fallback: 'bgm_disadvantage' },
+          { key: 'bossBgmId' as const, listKey: 'bossBgmIds' as const, shortLabel: 'Boss', label: 'Boss Battle Music', fallback: 'bgm_boss' },
+        ];
+        const currentSlot = baseSlots.find((s) => s.key === activeBaseSlot) ?? baseSlots[0];
+        const selected = getBgmIdList(rules[currentSlot.listKey], rules[currentSlot.key]);
+        const availableToAdd = allOptions.filter((o) => !selected.includes(o.id));
+
+        const setSlotTracks = (next: string[]) => {
+          onChangeRules({
+            ...rules,
+            [currentSlot.listKey]: next.length > 0 ? next : undefined,
+            [currentSlot.key]: next[0] || undefined,
+          });
+        };
+
+        const customPlaylists: CustomBgmPlaylist[] = rules.customPlaylists ?? [];
+        const activePlaylist =
+          customPlaylists.find((p) => p.id === selectedPlaylistId) ?? customPlaylists[0] ?? null;
+
+        const updatePlaylists = (next: CustomBgmPlaylist[]) => {
+          onChangeRules({
+            ...rules,
+            customPlaylists: next.length > 0 ? next : undefined,
+          });
+        };
+
+        const addNewPlaylist = () => {
+          const nextPl: CustomBgmPlaylist = {
+            id: `pl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+            name: `Playlist ${customPlaylists.length + 1}`,
+            trackIds: [],
+          };
+          updatePlaylists([...customPlaylists, nextPl]);
+          setSelectedPlaylistId(nextPl.id);
+        };
+
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {/* Compact Base Scenario Music */}
+            <div className="card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                <strong style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--gold)' }}>
+                  <Music size={15} /> Base Scenario Music
+                </strong>
+                <span style={{ fontSize: '0.73rem', color: 'var(--muted)' }}>
+                  Multi-track categories pick 1 track at random per map/encounter.
+                </span>
+              </div>
+
+              {/* Category Tabs */}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+                {baseSlots.map((slot) => {
+                  const count = getBgmIdList(rules[slot.listKey], rules[slot.key]).length;
+                  const isActive = slot.key === currentSlot.key;
+                  return (
+                    <button
+                      key={slot.key}
+                      type="button"
+                      className={`btn btn-sm ${isActive ? 'btn-primary' : ''}`}
+                      onClick={() => setActiveBaseSlot(slot.key)}
+                      style={{ fontSize: '0.76rem' }}
+                    >
+                      {slot.shortLabel}
+                      <span
+                        className="badge"
+                        style={{
+                          marginLeft: 2,
+                          padding: '1px 5px',
+                          fontSize: '0.68rem',
+                          background: isActive ? 'rgba(0,0,0,0.28)' : 'var(--surface-2)',
+                        }}
+                      >
+                        {count || 'def'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Active Category Tracks + Add Dropdown */}
+              <div
+                style={{
+                  padding: 10,
+                  borderRadius: 8,
+                  background: 'var(--surface-2)',
+                  border: '1px solid var(--border)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.8rem', fontWeight: 600 }}>{currentSlot.label}</span>
+                  <span style={{ fontSize: '0.72rem', color: selected.length > 1 ? '#fde047' : 'var(--muted)' }}>
+                    {selected.length === 0
+                      ? `Default (${currentSlot.fallback})`
+                      : selected.length === 1
+                        ? '1 track · loops'
+                        : `${selected.length} tracks · random loop`}
+                  </span>
+                </div>
+
+                {selected.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {selected.map((id) => (
+                      <span
+                        key={id}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          padding: '3px 8px',
+                          borderRadius: 999,
+                          fontSize: '0.75rem',
+                          background: 'rgba(250, 204, 21, 0.14)',
+                          border: '1px solid rgba(250, 204, 21, 0.45)',
+                          color: '#fde047',
+                        }}
+                      >
+                        {resolveTrackLabel(id)}
                         <button
-                          key={opt.id}
                           type="button"
-                          onClick={() => toggleTrack(opt.id)}
-                          className="btn btn-sm"
+                          onClick={() => setSlotTracks(selected.filter((x) => x !== id))}
+                          title="Remove track"
                           style={{
-                            padding: '2px 7px',
-                            fontSize: '0.72rem',
-                            background: active ? 'rgba(250, 204, 21, 0.18)' : undefined,
-                            borderColor: active ? 'var(--gold)' : undefined,
-                            color: active ? '#fde047' : 'var(--muted)',
+                            background: 'transparent',
+                            border: 'none',
+                            color: '#fde047',
+                            cursor: 'pointer',
+                            padding: 0,
+                            display: 'inline-flex',
                           }}
                         >
-                          {active ? '✓ ' : ''}
-                          {opt.label}
+                          <X size={12} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      if (e.target.value) setSlotTracks([...selected, e.target.value]);
+                    }}
+                    style={{ flex: 1, minWidth: 180, fontSize: '0.78rem' }}
+                    disabled={availableToAdd.length === 0}
+                  >
+                    <option value="">
+                      {availableToAdd.length === 0 ? 'All tracks added' : '+ Add track to this category...'}
+                    </option>
+                    {availableToAdd.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  {selected.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setSlotTracks([])}
+                      style={{ fontSize: '0.74rem' }}
+                    >
+                      Reset to Default
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Custom Playlists (Selectable in Maps & Enemy Battles) */}
+            <div className="card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                <div>
+                  <strong style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#d8b4fe' }}>
+                    <Music size={15} /> Custom Playlists ({customPlaylists.length})
+                  </strong>
+                  <div style={{ fontSize: '0.74rem', color: 'var(--muted)', marginTop: 2 }}>
+                    Assign a playlist to any Map or Enemy Battle in Map Editor — picks 1 track at random to loop.
+                  </div>
+                </div>
+                <button type="button" className="btn btn-sm btn-primary" onClick={addNewPlaylist}>
+                  <Plus size={13} /> New Playlist
+                </button>
+              </div>
+
+              {customPlaylists.length === 0 ? (
+                <div style={{ fontSize: '0.78rem', color: 'var(--muted)', padding: '6px 0' }}>
+                  No custom playlists yet. Click <strong>New Playlist</strong> to group tracks for specific maps or battles.
+                </div>
+              ) : (
+                <>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+                    {customPlaylists.map((pl) => {
+                      const isActive = activePlaylist?.id === pl.id;
+                      return (
+                        <button
+                          key={pl.id}
+                          type="button"
+                          className={`btn btn-sm ${isActive ? 'btn-primary' : ''}`}
+                          onClick={() => setSelectedPlaylistId(pl.id)}
+                          style={{ fontSize: '0.76rem' }}
+                        >
+                          {pl.name}
+                          <span
+                            className="badge"
+                            style={{
+                              marginLeft: 2,
+                              padding: '1px 5px',
+                              fontSize: '0.68rem',
+                              background: isActive ? 'rgba(0,0,0,0.28)' : 'var(--surface-2)',
+                            }}
+                          >
+                            {pl.trackIds.length}
+                          </span>
                         </button>
                       );
                     })}
                   </div>
-                </div>
-              );
-            })}
+
+                  {activePlaylist && (() => {
+                    const plAvailable = allOptions.filter((o) => !activePlaylist.trackIds.includes(o.id));
+                    const updateActivePl = (patch: Partial<CustomBgmPlaylist>) => {
+                      updatePlaylists(
+                        customPlaylists.map((p) => (p.id === activePlaylist.id ? { ...p, ...patch } : p))
+                      );
+                    };
+                    return (
+                      <div
+                        style={{
+                          padding: 10,
+                          borderRadius: 8,
+                          background: 'var(--surface-2)',
+                          border: '1px solid var(--border)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 8,
+                        }}
+                      >
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <input
+                            type="text"
+                            value={activePlaylist.name}
+                            onChange={(e) => updateActivePl({ name: e.target.value })}
+                            placeholder="Playlist name"
+                            style={{ flex: 1, minWidth: 150, fontSize: '0.8rem', padding: '4px 8px' }}
+                          />
+                          {activePlaylist.trackIds.length > 0 && (
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() => {
+                                const previewKey = `pl_preview:${activePlaylist.id}`;
+                                if (playingBgmId === previewKey) {
+                                  audioEngine.stopBgm();
+                                  setPlayingBgmId(null);
+                                } else {
+                                  const pick =
+                                    activePlaylist.trackIds[
+                                      Math.floor(Math.random() * activePlaylist.trackIds.length)
+                                    ];
+                                  audioEngine.startBgm(pick, mediaPool);
+                                  setPlayingBgmId(previewKey);
+                                }
+                              }}
+                              title="Preview random track from this playlist"
+                            >
+                              {playingBgmId === `pl_preview:${activePlaylist.id}` ? (
+                                <Square size={12} />
+                              ) : (
+                                <Play size={12} />
+                              )}{' '}
+                              Preview
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger"
+                            onClick={() => {
+                              const remaining = customPlaylists.filter((p) => p.id !== activePlaylist.id);
+                              updatePlaylists(remaining);
+                              setSelectedPlaylistId(remaining[0]?.id ?? null);
+                            }}
+                            title="Delete playlist"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+
+                        {activePlaylist.trackIds.length === 0 ? (
+                          <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
+                            Empty playlist — add one or more tracks below.
+                          </div>
+                        ) : (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                            {activePlaylist.trackIds.map((id) => (
+                              <span
+                                key={id}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 5,
+                                  padding: '3px 8px',
+                                  borderRadius: 999,
+                                  fontSize: '0.75rem',
+                                  background: 'rgba(168, 85, 247, 0.16)',
+                                  border: '1px solid rgba(168, 85, 247, 0.45)',
+                                  color: '#e9d5ff',
+                                }}
+                              >
+                                {resolveTrackLabel(id)}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateActivePl({
+                                      trackIds: activePlaylist.trackIds.filter((x) => x !== id),
+                                    })
+                                  }
+                                  title="Remove track"
+                                  style={{
+                                    background: 'transparent',
+                                    border: 'none',
+                                    color: '#e9d5ff',
+                                    cursor: 'pointer',
+                                    padding: 0,
+                                    display: 'inline-flex',
+                                  }}
+                                >
+                                  <X size={12} />
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        <select
+                          value=""
+                          onChange={(e) => {
+                            if (e.target.value) {
+                              updateActivePl({ trackIds: [...activePlaylist.trackIds, e.target.value] });
+                            }
+                          }}
+                          style={{ fontSize: '0.78rem' }}
+                          disabled={plAvailable.length === 0}
+                        >
+                          <option value="">
+                            {plAvailable.length === 0 ? 'All tracks added' : '+ Add track to playlist...'}
+                          </option>
+                          {plAvailable.map((opt) => (
+                            <option key={opt.id} value={opt.id}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })()}
+                </>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Starter Default Sounds */}
       <div className="card">

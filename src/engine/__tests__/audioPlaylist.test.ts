@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getBgmIdList, pickRandomBgmId } from '../audioEngine';
+import { getBgmIdList, pickRandomBgmId, resolveBgmSelection } from '../audioEngine';
 import { BGM } from '../../data/tcs/core';
 import { TCS_CAMPAIGN } from '../../data/tcs';
 
@@ -17,6 +17,20 @@ describe('Multi-track BGM playlist selection', () => {
     expect(pickRandomBgmId(pool, undefined, 'bgm_battle', () => 0.26)).toBe('t2');
     expect(pickRandomBgmId(pool, undefined, 'bgm_battle', () => 0.51)).toBe('t3');
     expect(pickRandomBgmId(pool, undefined, 'bgm_battle', () => 0.99)).toBe('t4');
+  });
+
+  it('resolves custom playlist references and falls back when missing or empty', () => {
+    const playlists = [
+      { id: 'pl_forest', name: 'Forest Battle', trackIds: ['t_a', 't_b', 't_c'] },
+      { id: 'pl_empty', name: 'Empty', trackIds: [] },
+    ];
+    expect(resolveBgmSelection('bgm_boss', playlists, 'bgm_battle')).toBe('bgm_boss');
+    expect(resolveBgmSelection(undefined, playlists, 'bgm_battle')).toBe('bgm_battle');
+    expect(resolveBgmSelection('playlist:pl_forest', playlists, 'bgm_battle', () => 0.0)).toBe('t_a');
+    expect(resolveBgmSelection('playlist:pl_forest', playlists, 'bgm_battle', () => 0.5)).toBe('t_b');
+    expect(resolveBgmSelection('playlist:pl_forest', playlists, 'bgm_battle', () => 0.9)).toBe('t_c');
+    expect(resolveBgmSelection('playlist:pl_empty', playlists, 'bgm_battle')).toBe('bgm_battle');
+    expect(resolveBgmSelection('playlist:missing', playlists, 'bgm_battle')).toBe('bgm_battle');
   });
 
   it('configures TCS_CAMPAIGN with all 11 Drive tracks and 4-track Normal Battle playlist', () => {

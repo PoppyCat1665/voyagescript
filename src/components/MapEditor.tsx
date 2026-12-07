@@ -4,6 +4,7 @@ import type {
   Character,
   Chest,
   CompareOp,
+  CustomBgmPlaylist,
   CustomTerrainDef,
   DialogueTree,
   DoorCondition,
@@ -41,6 +42,7 @@ interface MapEditorProps {
   chests: Chest[];
   customTerrains?: CustomTerrainDef[];
   mediaPool?: MediaAsset[];
+  customPlaylists?: CustomBgmPlaylist[];
   particles?: Record<string, ParticleEmitterConfig>;
   npcs?: NpcDefinition[];
   dialogues?: Record<string, DialogueTree>;
@@ -88,6 +90,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
   chests,
   customTerrains = [],
   mediaPool = [],
+  customPlaylists = [],
   particles = {},
   npcs = [],
   dialogues = {},
@@ -380,13 +383,28 @@ export const MapEditor: React.FC<MapEditorProps> = ({
               onChange={(e) => updateCurrentMap({ ...map, bgmId: e.target.value || undefined })}
               style={{ fontSize: '0.76rem' }}
             >
-              <option value="">None</option>
-              {STARTER_SOUNDS.filter((s) => s.kind === 'bgm').map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-              {mediaPool.filter((m) => m.kind === 'music' || m.kind === 'audio').map((m) => (
-                <option key={m.id} value={m.id}>{m.name} (Uploaded)</option>
-              ))}
+              <option value="">None (Use Base Explore)</option>
+              {customPlaylists.length > 0 && (
+                <optgroup label="Custom Playlists">
+                  {customPlaylists.map((pl) => (
+                    <option key={pl.id} value={`playlist:${pl.id}`}>
+                      [Playlist] {pl.name} ({pl.trackIds.length})
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <optgroup label="Starter BGM">
+                {STARTER_SOUNDS.filter((s) => s.kind === 'bgm').map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </optgroup>
+              {mediaPool.some((m) => m.kind === 'music' || m.kind === 'audio') && (
+                <optgroup label="Uploaded Music">
+                  {mediaPool.filter((m) => m.kind === 'music' || m.kind === 'audio').map((m) => (
+                    <option key={m.id} value={m.id}>{m.name}</option>
+                  ))}
+                </optgroup>
+              )}
             </select>
           </label>
         </div>
@@ -1340,15 +1358,30 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                 <select
                   value={enemyNode.battleBgmId ?? ''}
                   onChange={(e) => updateEnemyNode({ battleBgmId: e.target.value || undefined })}
-                  title="Optional encounter-specific battle music override"
+                  title="Optional encounter-specific battle music or playlist override"
                 >
                   <option value="">Battle BGM: Auto (Boss / Advantage / Normal)</option>
-                  {STARTER_SOUNDS.filter((s) => s.kind === 'bgm').map((s) => (
-                    <option key={s.id} value={s.id}>{s.name}</option>
-                  ))}
-                  {mediaPool.filter((m) => m.kind === 'music' || m.kind === 'audio').map((m) => (
-                    <option key={m.id} value={m.id}>[Custom] {m.name}</option>
-                  ))}
+                  {customPlaylists.length > 0 && (
+                    <optgroup label="Custom Playlists">
+                      {customPlaylists.map((pl) => (
+                        <option key={pl.id} value={`playlist:${pl.id}`}>
+                          [Playlist] {pl.name} ({pl.trackIds.length})
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label="Starter BGM">
+                    {STARTER_SOUNDS.filter((s) => s.kind === 'bgm').map((s) => (
+                      <option key={s.id} value={s.id}>{s.name}</option>
+                    ))}
+                  </optgroup>
+                  {mediaPool.some((m) => m.kind === 'music' || m.kind === 'audio') && (
+                    <optgroup label="Uploaded Music">
+                      {mediaPool.filter((m) => m.kind === 'music' || m.kind === 'audio').map((m) => (
+                        <option key={m.id} value={m.id}>{m.name}</option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
               </label>
             </div>
