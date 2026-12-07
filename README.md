@@ -68,6 +68,10 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.5.0 (2026-12-07)
+- **Author Mode & Direct Official Scenario Publishing**: Secret URL (`?author=1` / `#/author`) + SHA-256 passphrase & GitHub PAT (`src/engine/authorPublish.ts`, `src/components/AuthorModal.tsx`) unlocks Author-only **Edit Official**, **Publish**, and **Revert** controls in `FileManager.tsx` and `App.tsx`, saving drafts locally in IndexedDB and committing `public/official/<id>.json` to `main`/`vdev-1`.
+- **Scenario Changelog Editor**: Added **Scenario Changelog & Update Logs** in `WorldEditor.tsx` with automatic patch version bumping and bullet-point log editing.
+
 ### v3.4.0 (2026-12-07)
 - **AoE Skill Fix & Click-Any-Valid-Target Confirmation**: Fixed `all_monsters` / `all_heroes` skills to hit all valid targets (`PlayAdventure.tsx` + `coopHeroes.ts`), and highlighted all valid battlefield targets for `all_monsters`, `all_heroes`, `self`, and `random_*` skills so clicking any valid target (or Confirm) casts the skill.
 - **On Defeat / On Enemy Defeat Hooks & `clear_shield`**: Added `Enemy.onDefeat`, `Character.onEnemyDefeat`, `Scenario.globalEnemyDefeat` (Schema, `EntityCreator.tsx`, `VariablesEditor.tsx`, `PlayAdventure.tsx`), and `clear_shield(scope)` (`scriptCodec.ts`, `scriptRunner.ts`).

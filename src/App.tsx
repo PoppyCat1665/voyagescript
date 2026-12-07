@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
+  CloudUpload,
   Compass,
   Download,
   Flame,
@@ -31,8 +32,20 @@ import { TCS_CAMPAIGN, TCS_COOP_CAMPAIGN } from './data/tcs';
 import { APP_VERSION } from './data/changelog';
 import { exportScenarioVss, importSaveVsp, importScenarioFile, importScenarioFolder } from './engine/scenarioIO';
 import { idbListPlaySaveIds, idbLoadAutosave, idbLoadPlaySave, idbSaveAutosave } from './engine/autosave';
+import {
+  compareScenarioVersions,
+  fetchRemoteOfficialOverrides,
+  getAuthorPat,
+  idbDeleteOfficialOverride,
+  idbLoadAllOfficialOverrides,
+  idbSaveOfficialOverride,
+  isAuthorSecretUrl,
+  isAuthorUnlocked,
+  publishOfficialScenarioToGitHub,
+} from './engine/authorPublish';
 import { FileManager } from './components/FileManager';
 
+const AuthorModal = lazy(() => import('./components/AuthorModal').then((m) => ({ default: m.AuthorModal })));
 const ChangelogModal = lazy(() => import('./components/ChangelogModal').then((m) => ({ default: m.ChangelogModal })));
 const ScriptingDocsModal = lazy(() => import('./components/ScriptingDocsModal').then((m) => ({ default: m.ScriptingDocsModal })));
 const ParticleEditorModal = lazy(() => import('./components/ParticleEditorModal').then((m) => ({ default: m.ParticleEditorModal })));
@@ -239,7 +252,44 @@ export function App() {
   const folderInputRef = useRef<HTMLInputElement>(null);
   const idbReadyRef = useRef<boolean>(false);
 
-  const OFFICIAL_SCENARIOS: Scenario[] = [STARTER_SCENARIO, TCS_CAMPAIGN, TCS_COOP_CAMPAIGN];
+  const [authorUnlocked, setAuthorUnlockedState] = useState<boolean>(() => isAuthorUnlocked());
+  const [authorModalOpen, setAuthorModalOpen] = useState<boolean>(() => isAuthorSecretUrl() && !isAuthorUnlocked());
+  const [remoteOfficialOverrides, setRemoteOfficialOverrides] = useState<Record<string, Scenario>>({});
+  const [localOfficialOverrides, setLocalOfficialOverrides] = useState<Record<string, Scenario>>({});
+  const [publishConfirmScenario, setPublishConfirmScenario] = useState<Scenario | null>(null);
+  const [publishAlsoVdev, setPublishAlsoVdev] = useState<boolean>(true);
+  const [publishBusy, setPublishBusy] = useState<boolean>(false);
+
+  const BASE_OFFICIAL_SCENARIOS: Scenario[] = [STARTER_SCENARIO, TCS_CAMPAIGN, TCS_COOP_CAMPAIGN];
+  const OFFICIAL_IDS = new Set(BASE_OFFICIAL_SCENARIOS.map((s) => s.meta.id));
+
+  const OFFICIAL_SCENARIOS: Scenario[] = BASE_OFFICIAL_SCENARIOS.map((base) => {
+    const id = base.meta.id;
+    let resolved = base;
+    const remote = remoteOfficialOverrides[id];
+    if (remote && compareScenarioVersions(remote.meta.version, base.meta.version) >= 0) {
+      resolved = remote;
+    }
+    if (authorUnlocked && localOfficialOverrides[id]) {
+      resolved = localOfficialOverrides[id];
+    }
+    return resolved;
+  });
+
+  useEffect(() => {
+    const ids = [STARTER_SCENARIO.meta.id, TCS_CAMPAIGN.meta.id, TCS_COOP_CAMPAIGN.meta.id];
+    fetchRemoteOfficialOverrides(ids).then((remote) => {
+      if (Object.keys(remote).length > 0) setRemoteOfficialOverrides(remote);
+    });
+    idbLoadAllOfficialOverrides().then((local) => {
+      if (Object.keys(local).length > 0) setLocalOfficialOverrides(local);
+    });
+    const onHash = () => {
+      if (isAuthorSecretUrl()) setAuthorModalOpen(true);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
 
   const scenario =
     OFFICIAL_SCENARIOS.find((s) => s.meta.id === activeId) ??
@@ -248,6 +298,16 @@ export function App() {
     STARTER_SCENARIO;
 
   const setScenario = (updater: Scenario | ((prev: Scenario) => Scenario)) => {
+    if (authorUnlocked && OFFICIAL_IDS.has(activeId)) {
+      const current = OFFICIAL_SCENARIOS.find((s) => s.meta.id === activeId) ?? STARTER_SCENARIO;
+      const nextScn = typeof updater === 'function' ? updater(current) : updater;
+      setLocalOfficialOverrides((prev) => ({ ...prev, [activeId]: nextScn }));
+      setAutosaveLabel('Saving Draft...');
+      idbSaveOfficialOverride(nextScn)
+        .then(() => setAutosaveLabel('Official Draft Saved'))
+        .catch(() => setAutosaveLabel('Warning: Draft Save Failed'));
+      return;
+    }
     setLibrary((prevLib) => {
       const idx = prevLib.findIndex((s) => s.meta.id === activeId);
       const current =
@@ -260,6 +320,54 @@ export function App() {
       copy[idx] = nextScn;
       return copy;
     });
+  };
+
+  const requestPublishOfficial = (scn: Scenario) => {
+    if (!getAuthorPat()) {
+      setStatusMsg('Enter your GitHub PAT in Author Mode Settings before publishing.');
+      setAuthorModalOpen(true);
+      return;
+    }
+    setPublishConfirmScenario(scn);
+  };
+
+  const handleConfirmPublishOfficial = async () => {
+    if (!publishConfirmScenario) return;
+    setPublishBusy(true);
+    try {
+      const branches = publishAlsoVdev ? ['main', 'vdev-1'] : ['main'];
+      await publishOfficialScenarioToGitHub({
+        scenario: publishConfirmScenario,
+        pat: getAuthorPat(),
+        branches,
+      });
+      const id = publishConfirmScenario.meta.id;
+      setRemoteOfficialOverrides((prev) => ({ ...prev, [id]: publishConfirmScenario }));
+      await idbDeleteOfficialOverride(id);
+      setLocalOfficialOverrides((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      setStatusMsg(
+        `Published ${publishConfirmScenario.meta.name} v${publishConfirmScenario.meta.version} to ${branches.join(' & ')}!`
+      );
+      setPublishConfirmScenario(null);
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : 'GitHub publish failed.');
+    } finally {
+      setPublishBusy(false);
+    }
+  };
+
+  const handleRevertOfficial = async (scenarioId: string) => {
+    await idbDeleteOfficialOverride(scenarioId);
+    setLocalOfficialOverrides((prev) => {
+      const next = { ...prev };
+      delete next[scenarioId];
+      return next;
+    });
+    setStatusMsg('Reverted local Official Scenario draft.');
   };
 
   // Hydrate from IndexedDB on mount if it has a newer autosave (e.g. when localStorage hit 5MB quota)
@@ -716,6 +824,15 @@ export function App() {
           officialScenarios={OFFICIAL_SCENARIOS}
           activeScenarioId={scenario.meta.id}
           cachedSaveIds={cachedSaveIds}
+          isAuthorMode={authorUnlocked}
+          localOfficialOverrideIds={new Set(Object.keys(localOfficialOverrides))}
+          onEditOfficial={(scn) => {
+            setActiveId(scn.meta.id);
+            setView('studio');
+          }}
+          onPublishOfficial={requestPublishOfficial}
+          onRevertOfficial={handleRevertOfficial}
+          onOpenAuthorSettings={() => setAuthorModalOpen(true)}
           onSelectStudio={(scn) => {
             setActiveId(scn.meta.id);
             setView('studio');
@@ -846,6 +963,17 @@ export function App() {
           >
             Mode: {advancedMode ? 'Advanced' : 'Simple'}
           </button>
+          {authorUnlocked && OFFICIAL_IDS.has(scenario.meta.id) && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => requestPublishOfficial(scenario)}
+              style={{ borderColor: 'var(--cyan)', color: '#67e8f9' }}
+              title="Author Only: Commit & publish this Official Scenario update to GitHub"
+            >
+              <CloudUpload size={14} /> <span className="topbar-desktop-only">Publish Official</span>
+            </button>
+          )}
           <button type="button" className="btn btn-sm btn-primary" onClick={() => handleStartScenario(scenario)}>
             <Play size={14} /> <span className="topbar-desktop-only">Start Scenario</span>
             <span className="topbar-mobile-only">Play</span>
@@ -1282,6 +1410,74 @@ export function App() {
                   Join Room
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {authorModalOpen && (
+        <Suspense fallback={null}>
+          <AuthorModal
+            isOpen={authorModalOpen}
+            isUnlocked={authorUnlocked}
+            onClose={() => setAuthorModalOpen(false)}
+            onUnlockedChange={(u) => setAuthorUnlockedState(u)}
+          />
+        </Suspense>
+      )}
+
+      {publishConfirmScenario && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 3100,
+            background: 'rgba(2, 6, 23, 0.78)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+          onClick={() => !publishBusy && setPublishConfirmScenario(null)}
+        >
+          <div
+            className="card"
+            style={{ width: 'min(460px, 100%)', display: 'flex', flexDirection: 'column', gap: 12, borderColor: 'rgba(56, 189, 248, 0.5)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ margin: 0, color: '#67e8f9' }}>Publish Official Scenario to GitHub</h3>
+            <p style={{ margin: 0, fontSize: '0.84rem', color: '#d0d7de' }}>
+              Commit <strong>{publishConfirmScenario.meta.name}</strong>{' '}
+              (<code>v{publishConfirmScenario.meta.version}</code>) to{' '}
+              <code>public/official/{publishConfirmScenario.meta.id}.json</code> so all players receive the update.
+            </p>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.84rem', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={publishAlsoVdev}
+                onChange={(e) => setPublishAlsoVdev(e.target.checked)}
+                disabled={publishBusy}
+              />
+              Also commit to <code>vdev-1</code> branch (in addition to <code>main</code>)
+            </label>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setPublishConfirmScenario(null)}
+                disabled={publishBusy}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={handleConfirmPublishOfficial}
+                disabled={publishBusy}
+              >
+                <CloudUpload size={14} /> {publishBusy ? 'Publishing...' : 'Confirm & Publish'}
+              </button>
             </div>
           </div>
         </div>

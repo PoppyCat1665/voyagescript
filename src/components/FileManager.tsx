@@ -1,12 +1,15 @@
 import React, { useRef, useState } from 'react';
 import {
   BookOpen,
+  CloudUpload,
   CopyPlus,
   Download,
   FilePlus2,
   FolderOpen,
   History,
   Play,
+  RotateCcw,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Upload,
@@ -22,11 +25,17 @@ interface FileManagerProps {
   officialScenarios?: Scenario[];
   activeScenarioId: string;
   cachedSaveIds?: Set<string>;
+  isAuthorMode?: boolean;
+  localOfficialOverrideIds?: Set<string>;
   onSelectStudio: (scenario: Scenario) => void;
   onStartPlay: (scenario: Scenario) => void;
   onLoadCachedSave?: (scenario: Scenario) => void;
   onHostMultiplayer?: (scenario: Scenario) => void;
   onCloneOfficial?: (scenario: Scenario) => void;
+  onEditOfficial?: (scenario: Scenario) => void;
+  onPublishOfficial?: (scenario: Scenario) => void;
+  onRevertOfficial?: (scenarioId: string) => void;
+  onOpenAuthorSettings?: () => void;
   onCreateBlank: () => void;
   onCreateFromStarter: () => void;
   onImportZip: (file: File) => void;
@@ -43,11 +52,17 @@ export const FileManager: React.FC<FileManagerProps> = ({
   officialScenarios = [],
   activeScenarioId,
   cachedSaveIds,
+  isAuthorMode = false,
+  localOfficialOverrideIds,
   onSelectStudio,
   onStartPlay,
   onLoadCachedSave,
   onHostMultiplayer,
   onCloneOfficial,
+  onEditOfficial,
+  onPublishOfficial,
+  onRevertOfficial,
+  onOpenAuthorSettings,
   onCreateBlank,
   onCreateFromStarter,
   onImportZip,
@@ -193,14 +208,26 @@ export const FileManager: React.FC<FileManagerProps> = ({
       {/* Official Scenarios */}
       {officialScenarios.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <h2 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--gold)' }}>Official Scenarios</h2>
             <span className="badge badge-gold">{officialScenarios.length}</span>
+            {isAuthorMode && onOpenAuthorSettings && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={onOpenAuthorSettings}
+                style={{ marginLeft: 'auto', borderColor: 'var(--gold)', color: 'var(--gold)' }}
+                title="Author Mode unlocked — click to manage GitHub PAT, passphrase, or lock"
+              >
+                <ShieldCheck size={13} /> Author Mode
+              </button>
+            )}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 270px), 1fr))', gap: 12 }}>
             {officialScenarios.map((scn) => {
               const areaCount = scn.maps?.length ?? (scn.map ? 1 : 0);
               const isActive = scn.meta.id === activeScenarioId;
+              const hasLocalOverride = isAuthorMode && Boolean(localOfficialOverrideIds?.has(scn.meta.id));
 
               return (
                 <div
@@ -217,8 +244,13 @@ export const FileManager: React.FC<FileManagerProps> = ({
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                       <h3 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--gold)' }}>{scn.meta.name}</h3>
-                      <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                      <div style={{ display: 'flex', gap: 4, flexShrink: 0, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                         <span className="badge badge-gold">Official</span>
+                        {hasLocalOverride && (
+                          <span className="badge badge-cyan" title="Edited locally in Author Mode (unpublished)">
+                            Draft
+                          </span>
+                        )}
                         <button
                           type="button"
                           className="badge"
@@ -267,6 +299,38 @@ export const FileManager: React.FC<FileManagerProps> = ({
                         title={`Host "${scn.meta.name}" as a P2P Multiplayer Room`}
                       >
                         <Users size={13} color="var(--purple)" /> Host Multiplayer
+                      </button>
+                    )}
+                    {isAuthorMode && onEditOfficial && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => onEditOfficial(scn)}
+                        title="Author Only: Edit this Official Scenario directly in Studio"
+                        style={{ borderColor: 'var(--gold)', color: 'var(--gold)' }}
+                      >
+                        <Wrench size={13} /> Edit Official
+                      </button>
+                    )}
+                    {isAuthorMode && onPublishOfficial && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => onPublishOfficial(scn)}
+                        title="Author Only: Publish this Official Scenario to GitHub"
+                        style={{ borderColor: 'var(--cyan)', color: '#67e8f9' }}
+                      >
+                        <CloudUpload size={13} /> Publish
+                      </button>
+                    )}
+                    {hasLocalOverride && onRevertOfficial && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-danger"
+                        onClick={() => onRevertOfficial(scn.meta.id)}
+                        title="Discard local Author draft and revert to published version"
+                      >
+                        <RotateCcw size={13} /> Revert
                       </button>
                     )}
                     {onCloneOfficial && (

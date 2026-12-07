@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.4.0';
+export const APP_VERSION = 'v3.5.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.5.0',
+    date: '2026-12-07',
+    type: 'mini',
+    title: 'Author Mode (Official Scenario Publishing) & Scenario Changelog Editor',
+    highlights: [
+      '**Author Mode (`?author=1` / `#/author`):** Hidden from players by default and unlocked via SHA-256 passphrase + GitHub PAT (`AuthorModal.tsx`, `authorPublish.ts`). Reveals Author-only **Edit Official**, **Publish**, and **Revert** controls in the Lobby and **Publish Official** in Studio.',
+      '**Hybrid Local Drafts + GitHub Publishing:** Official Scenario edits auto-save to IndexedDB (`official_overrides`) for instant Playtest/Start, and **Publish Official** commits `public/official/<id>.json` directly to `main` (and optionally `vdev-1`) so all players receive the update.',
+      '**Scenario Changelog Editor:** Added a **Scenario Changelog & Update Logs** editor in Studio → **World & Lore** (`WorldEditor.tsx`) with one-click version bumping and bullet-point log editing.',
+    ],
+  },
   {
     version: 'v3.4.0',
     date: '2026-12-07',
