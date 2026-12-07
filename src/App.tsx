@@ -31,6 +31,7 @@ import { VERIDIAN_CAMPAIGN } from './data/veridianCampaign';
 import { TCS_CAMPAIGN, TCS_COOP_CAMPAIGN } from './data/tcs';
 import { APP_VERSION } from './data/changelog';
 import { exportScenarioVss, importSaveVsp, importScenarioFile, importScenarioFolder } from './engine/scenarioIO';
+import { migrateLegacyScenario } from './engine/scenarioMigration';
 import { idbListPlaySaveIds, idbLoadAutosave, idbLoadPlaySave, idbSaveAutosave } from './engine/autosave';
 import {
   compareScenarioVersions,
@@ -139,7 +140,7 @@ export function App() {
         localStorage.setItem(LIBRARY_KEY, saved);
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          let list: Scenario[] = parsed;
+          let list: Scenario[] = parsed.map(migrateLegacyScenario);
           const seededFlag = localStorage.getItem('voyagescript_showcase_seeded_v2') ?? localStorage.getItem('dnd_showcase_seeded_v2');
           if (!seededFlag) {
             localStorage.setItem('voyagescript_showcase_seeded_v2', '1');
