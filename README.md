@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev10 (2026-12-08)
+- **Scenario-Only Combat Intro Transition (`PlayAdventure.tsx`)**: Removed the **Combat Intro Transition** selector from the in-game Settings → Interface tab so transitions (`Diagonal Slash` / `Classic` / `Instant`) are configured strictly per scenario in **Rules, Vars & Hooks**.
+
 ### v3.7.0-dev9 (2026-12-08)
 - **Radial Combat HUD & Inspect Camera (`RadialCombatToken.tsx`, `combatHud.ts`, `PlayAdventure.tsx`)**: Added SVG radial token HUD (CW HP ring + current HP number, curved Mana arc + curved `<textPath>` number, dynamic-color SP number), synchronized `0.4s` HUD pop-out & skill bar slide-in, center-sliding PC hover cards, and click-to-inspect camera zoom with opposite-side Skills panel (`Back` / outside click / `Escape`).
 - **Audio & Interface Settings Sections**: Split in-game Settings into **Audio** and **Interface**, with a persisted **Combat HUD** dropdown (`Radial` vs `Legacy`).

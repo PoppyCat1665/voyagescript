@@ -432,7 +432,7 @@ export const API_DOCS: ApiEntry[] = [
     category: 'Map & Grid',
     signature: 'WASD/Arrows + [E] Interact | Mobile Joystick + Interact | 90° Sight Cones',
     summary:
-      'Play Mode runs at 60fps with smooth 2D movement (no grid stepping), [E] / Interact button for Chests, Shops, Events, Doors, and Portals, directional enemy sight cones, selectable Combat Intro Transitions (Diagonal Slash / Classic / Instant) in Rules & Play Settings, and customizable rules in Rules, Vars & Hooks.',
+      'Play Mode runs at 60fps with smooth 2D movement (no grid stepping), [E] / Interact button for Chests, Shops, Events, Doors, and Portals, directional enemy sight cones, selectable Combat Intro Transitions (Diagonal Slash / Classic / Instant) in Scenario Rules, and customizable rules in Rules, Vars & Hooks.',
     examples: [
       'Backstab (player_behind): d20 >= backstabSuccessMin -> Hero Ambush; <= backstabFumbleMax -> Monster Advantage; else normal combat',
       'Front Clash: Level-difference coin flip; Monster from behind: immediate Monster Advantage',

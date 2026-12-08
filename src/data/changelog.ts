@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev9';
+export const APP_VERSION = 'v3.7.0-dev10';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev10',
+    date: '2026-12-08',
+    type: 'fix',
+    title: 'Scenario-Only Combat Intro Transition',
+    highlights: [
+      '**In-Game Settings (`PlayAdventure.tsx`):** Removed the **Combat Intro Transition** selector from the player Settings → Interface tab so combat intro transitions (`Diagonal Slash` / `Classic` / `Instant`) are controlled strictly by the scenario author in **Studio → Rules, Vars & Hooks** (`scenario.rules.combatIntroPreset`).',
+    ],
+  },
   {
     version: 'v3.7.0-dev9',
     date: '2026-12-08',

@@ -90,10 +90,7 @@ import {
   computeDiagonalSplitPolygons,
   computeFocusPointPct,
   computeZoomedPointPct,
-  getSavedCombatIntroPreset,
   pickRandomSlashAngle,
-  resetCombatIntroPreset,
-  setSavedCombatIntroPreset,
   type DiagonalSplitGeometry,
 } from '../engine/combatIntro';
 import { RadialCombatToken } from './RadialCombatToken';
@@ -608,9 +605,7 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
     enemyIds: string[];
     returnTurnIndex: number;
   } | null>(null);
-  const [combatIntroPreset, setCombatIntroPreset] = useState<CombatIntroPreset>(() =>
-    getSavedCombatIntroPreset(scenario.rules?.combatIntroPreset ?? 'slash')
-  );
+  const combatIntroPreset: CombatIntroPreset = scenario.rules?.combatIntroPreset ?? 'slash';
   const [combatHudStyle, setCombatHudStyle] = useState<CombatHudStyle>(() => getSavedCombatHudStyle());
   const [settingsTab, setSettingsTab] = useState<'audio' | 'interface'>('audio');
   const [combatHudStage, setCombatHudStage] = useState<'hidden' | 'entering' | 'ready'>('ready');
@@ -12629,50 +12624,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     <option value="legacy">Legacy (Classic HP / SP / MN Bars)</option>
                   </select>
                 </div>
-
-                {/* Combat Intro Preset */}
-                <div
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 8,
-                    padding: '10px 12px',
-                    borderRadius: 8,
-                    background: 'var(--surface-2)',
-                    border: '1px solid var(--border)',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
-                      <Sparkles size={14} color="var(--gold)" /> Combat Intro Transition
-                    </span>
-                    <span className="badge badge-purple" style={{ fontSize: '0.7rem' }}>
-                      {combatIntroPreset === 'slash' ? 'Diagonal Slash' : combatIntroPreset === 'classic' ? 'Classic' : 'Instant'}
-                    </span>
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
-                    {(
-                      [
-                        { id: 'slash', label: 'Diagonal Slash' },
-                        { id: 'classic', label: 'Classic' },
-                        { id: 'instant', label: 'Instant' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        className={`btn btn-sm ${combatIntroPreset === opt.id ? 'btn-primary' : ''}`}
-                        onClick={() => {
-                          setSavedCombatIntroPreset(opt.id);
-                          setCombatIntroPreset(opt.id);
-                        }}
-                        style={{ fontSize: '0.74rem', padding: '5px 6px' }}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
               </>
             )}
 
@@ -12690,7 +12641,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   setSfxVolume(defaults.sfxVolume);
                   setMusicMuted(defaults.musicMuted);
                   setSfxMuted(defaults.sfxMuted);
-                  setCombatIntroPreset(resetCombatIntroPreset());
                   setCombatHudStyle(resetCombatHudStyle());
                 }}
               >
