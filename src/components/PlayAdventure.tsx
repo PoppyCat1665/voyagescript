@@ -720,7 +720,7 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   const [floatingPopups, setFloatingPopups] = useState<
     Array<{ id: string; targetId: string; text: string; color: string }>
   >([]);
-  const [swordSwing, setSwordSwing] = useState<{ facing: FacingDir; key: number } | null>(null);
+  const [swordSwing, setSwordSwing] = useState<{ facing: FacingDir; angleDeg?: number; key: number } | null>(null);
   const [swordSwingsByHero, setSwordSwingsByHero] = useState<
     Record<string, { facing: FacingDir; at: number }>
   >({});
@@ -6131,20 +6131,36 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isMapPaused, isLocalInputPaused, activeMap, defeatedPlacementIds, multiplayerRole, localHeroId]);
 
-  const swingSword = (overrideFacing?: FacingDir) => {
+  const swingSword = (overrideFacing?: FacingDir, overrideAngleRad?: number) => {
     if (isMapPaused || !activeMap) return;
     const now = performance.now();
     if (now - lastSwingAtRef.current < 340) return;
     lastSwingAtRef.current = now;
 
-    const facing = overrideFacing ?? playerFacingRef.current;
-    if (overrideFacing) {
-      playerFacingRef.current = overrideFacing;
-      setPlayerFacing(overrideFacing);
+    let resolvedAngleRad = overrideAngleRad;
+    if (resolvedAngleRad === undefined && !overrideFacing) {
+      const jx = joystickVecRef.current.x;
+      const jy = joystickVecRef.current.y;
+      if (Math.hypot(jx, jy) > 0.08) {
+        resolvedAngleRad = Math.atan2(jy, jx);
+      }
     }
-    const [fxDir, fyDir] = FACING_VEC[facing];
+
+    const facing =
+      overrideFacing ??
+      (resolvedAngleRad !== undefined
+        ? dirFromDelta(Math.cos(resolvedAngleRad), Math.sin(resolvedAngleRad), playerFacingRef.current)
+        : playerFacingRef.current);
+    if (overrideFacing || resolvedAngleRad !== undefined) {
+      playerFacingRef.current = facing;
+      setPlayerFacing(facing);
+    }
+    const [defaultFx, defaultFy] = FACING_VEC[facing];
+    const fxDir = resolvedAngleRad !== undefined ? Math.cos(resolvedAngleRad) : defaultFx;
+    const fyDir = resolvedAngleRad !== undefined ? Math.sin(resolvedAngleRad) : defaultFy;
+    const angleDeg = resolvedAngleRad !== undefined ? (resolvedAngleRad * 180) / Math.PI + 90 : undefined;
     const swingTs = Date.now();
-    setSwordSwing({ facing, key: swingTs });
+    setSwordSwing({ facing, angleDeg, key: swingTs });
     if (localHeroId) {
       const nextSwings = {
         ...swordSwingsByHeroRef.current,
@@ -8035,7 +8051,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               const dx = worldX - (partyPosRef.current.x + 0.5);
               const dy = worldY - (partyPosRef.current.y + 0.5);
               const aimed = dirFromDelta(dx, dy, playerFacingRef.current);
-              swingSword(aimed);
+              const angleRad = Math.hypot(dx, dy) > 0.01 ? Math.atan2(dy, dx) : undefined;
+              swingSword(aimed, angleRad);
             }}
             style={{
               position: 'absolute',
@@ -8549,9 +8566,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   </span>
                   {(() => {
                     const syncedSwing = swordSwingsByHero[hw.heroId];
-                    const activeSwing = isLocal
+                    const activeSwing: { facing: FacingDir; angleDeg?: number; key: number } | null = isLocal
                       ? swordSwing
-                        ? { facing: swordSwing.facing, key: swordSwing.key }
+                        ? { facing: swordSwing.facing, angleDeg: swordSwing.angleDeg, key: swordSwing.key }
                         : null
                       : syncedSwing && Date.now() - syncedSwing.at < 450
                         ? { facing: syncedSwing.facing, key: syncedSwing.at }
@@ -8571,7 +8588,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                         pointerEvents: 'none',
                         zIndex: 30,
                         transform:
-                          activeSwing.facing === 'N'
+                          activeSwing.angleDeg !== undefined
+                            ? `rotate(${activeSwing.angleDeg.toFixed(1)}deg)`
+                            : activeSwing.facing === 'N'
                             ? 'rotate(0deg)'
                             : activeSwing.facing === 'E'
                             ? 'rotate(90deg)'

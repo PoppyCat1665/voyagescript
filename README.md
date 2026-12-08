@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev19 (2026-12-08)
+- **Exact 360° Sword Swing Aiming (`PlayAdventure.tsx`, `index.css`)**: Left-clicking on PC aims the sword swing arc and hit cone at the exact mouse cursor angle (`Math.atan2`), and mobile Sword swings follow the exact active joystick direction (`-75deg` to `+75deg` symmetric sweep).
+
 ### v3.7.0-dev18 (2026-12-08)
 - **Signed Dynamic SP Color (`combatHud.ts`, `RadialCombatToken.tsx`)**: Updated radial SP text color so `0` is grey (`#8e96a4`), `+` SP scales from grey toward vivid blue (`maxSp`), and `-` SP scales from grey toward crimson red (`minSp`).
 

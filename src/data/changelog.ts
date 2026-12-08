@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev18';
+export const APP_VERSION = 'v3.7.0-dev19';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev19',
+    date: '2026-12-08',
+    type: 'mini',
+    title: 'Exact 360° Sword Swing Aiming (PC Mouse & Mobile Joystick)',
+    highlights: [
+      '**Exact Mouse & Joystick Sword Aim (`PlayAdventure.tsx`, `index.css`):** Left-clicking on PC now aims the sword swing arc and hit cone directly at the exact mouse cursor angle (`Math.atan2(dy, dx)`), and tapping Sword on mobile aims along the active floating joystick vector (`joystickVecRef`).',
+      '**Symmetric Sweep Keyframes:** Centered `@keyframes swordSweep` (`-75deg` → `+75deg`) so `0°` sits in the exact middle of the slash arc.',
+    ],
+  },
   {
     version: 'v3.7.0-dev18',
     date: '2026-12-08',
