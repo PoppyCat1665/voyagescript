@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev12';
+export const APP_VERSION = 'v3.7.0-dev13';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev13',
+    date: '2026-12-08',
+    type: 'mini',
+    title: 'Video Settings Tab & Adjustable Gameplay / UI Motion Blur',
+    highlights: [
+      '**New Video Settings Tab (`videoSettings.ts`, `PlayAdventure.tsx`):** Added a **Video** tab alongside **Audio** and **Interface** in the in-game Settings modal with an adjustable **Motion Blur** intensity slider (`0%–100%`, default `40%`) and independent **Gameplay** & **UI** toggles (both **ON** by default, persisted in `localStorage` and supported by **Reset**).',
+      '**Dynamic Directional Gameplay Motion Blur:** Applies velocity-scaled directional SVG `<feGaussianBlur>` to the 2D overworld map during movement and brief camera-zoom motion blur in combat (`0px` when stationary).',
+      '**Dynamic UI Motion Blur:** Applies smooth transition blur pulses to the skill bar, PC skill hover drawer, and radial inspect panels during slide animations (`0px` when resting).',
+    ],
+  },
   {
     version: 'v3.7.0-dev12',
     date: '2026-12-08',

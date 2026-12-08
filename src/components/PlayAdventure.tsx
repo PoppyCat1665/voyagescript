@@ -13,6 +13,7 @@ import {
   Hand,
   Heart,
   LogOut,
+  Monitor,
   Music,
   RotateCcw,
   Settings,
@@ -86,6 +87,14 @@ import {
   setSavedCombatHudStyle,
   type CombatHudStyle,
 } from '../engine/combatHud';
+import {
+  computeDirectionalBlur,
+  computeUiMotionBlurPx,
+  getSavedVideoSettings,
+  resetVideoSettings,
+  setSavedVideoSettings,
+  type VideoMotionBlurSettings,
+} from '../engine/videoSettings';
 import {
   computeDiagonalSplitPolygons,
   computeFocusPointPct,
@@ -607,7 +616,14 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   } | null>(null);
   const combatIntroPreset: CombatIntroPreset = scenario.rules?.combatIntroPreset ?? 'slash';
   const [combatHudStyle, setCombatHudStyle] = useState<CombatHudStyle>(() => getSavedCombatHudStyle());
-  const [settingsTab, setSettingsTab] = useState<'audio' | 'interface'>('audio');
+  const [videoSettings, setVideoSettings] = useState<VideoMotionBlurSettings>(() => getSavedVideoSettings());
+  const videoSettingsRef = useRef<VideoMotionBlurSettings>(videoSettings);
+  const updateVideoSettings = useCallback((next: VideoMotionBlurSettings) => {
+    const saved = setSavedVideoSettings(next);
+    videoSettingsRef.current = saved;
+    setVideoSettings(saved);
+  }, []);
+  const [settingsTab, setSettingsTab] = useState<'audio' | 'interface' | 'video'>('audio');
   const [combatHudStage, setCombatHudStage] = useState<'hidden' | 'entering' | 'ready'>('ready');
   const combatIntroTimersRef = useRef<number[]>([]);
   const clearCombatIntroTimers = useCallback(() => {
@@ -854,6 +870,38 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   const [inspectedCombatantId, setInspectedCombatantId] = useState<string | null>(null);
   const [lastInspectedCombatantId, setLastInspectedCombatantId] = useState<string | null>(null);
   const [inspectCameraTransform, setInspectCameraTransform] = useState<string>('translate(0px, 0px) scale(1)');
+  const mapWorldRef = useRef<HTMLDivElement | null>(null);
+  const gameplayBlurNodeRef = useRef<SVGFEGaussianBlurElement | null>(null);
+  const gameplayBlurVelRef = useRef<{ vx: number; vy: number }>({ vx: 0, vy: 0 });
+  const skillBarRef = useRef<HTMLDivElement | null>(null);
+  const skillDrawerRef = useRef<HTMLDivElement | null>(null);
+  const inspectRightRef = useRef<HTMLDivElement | null>(null);
+  const inspectLeftRef = useRef<HTMLDivElement | null>(null);
+  const triggerMotionBlurAnim = useCallback(
+    (el: HTMLElement | null, category: 'ui' | 'gameplay', durationMs = 260) => {
+      if (!el || typeof el.animate !== 'function') return;
+      const vs = videoSettingsRef.current;
+      if (category === 'ui' && !vs.ui) return;
+      if (category === 'gameplay' && !vs.gameplay) return;
+      const px = computeUiMotionBlurPx(vs.intensity, category === 'gameplay' ? 4.0 : 3.5);
+      if (px <= 0.05) return;
+      el.animate([{ filter: `blur(${px}px)` }, { filter: 'blur(0px)' }], {
+        duration: durationMs,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      });
+    },
+    []
+  );
+  const closeCombatantInspect = useCallback(() => {
+    setInspectedCombatantId((cur) => {
+      if (!cur) return null;
+      triggerMotionBlurAnim(arenaRef.current, 'gameplay', 300);
+      triggerMotionBlurAnim(skillBarRef.current, 'ui', 280);
+      triggerMotionBlurAnim(inspectRightRef.current, 'ui', 260);
+      triggerMotionBlurAnim(inspectLeftRef.current, 'ui', 260);
+      return null;
+    });
+  }, [triggerMotionBlurAnim]);
   const openCombatantInspect = (unitId: string, kind: 'hero' | 'monster', unitEl: HTMLElement) => {
     const arenaEl = arenaRef.current;
     const vw = window.innerWidth;
@@ -884,6 +932,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         kind === 'hero' ? `translate(36%, 10%) scale(${scale})` : `translate(-34%, 10%) scale(${scale})`
       );
     }
+    triggerMotionBlurAnim(arenaRef.current, 'gameplay', 300);
+    triggerMotionBlurAnim(skillBarRef.current, 'ui', 280);
+    triggerMotionBlurAnim(kind === 'hero' ? inspectRightRef.current : inspectLeftRef.current, 'ui', 280);
     setLastInspectedCombatantId(unitId);
     setInspectedCombatantId(unitId);
   };
@@ -891,12 +942,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     if (!inspectedCombatantId) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setInspectedCombatantId(null);
+        closeCombatantInspect();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [inspectedCombatantId]);
+  }, [inspectedCombatantId, closeCombatantInspect]);
   const [revealedEnemySkills, setRevealedEnemySkills] = useState<Record<string, string[]>>(
     () => initialSave?.revealedEnemySkills ?? {}
   );
@@ -5584,6 +5635,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
       let px = partyPosRef.current.x;
       let py = partyPosRef.current.y;
+      const startPx = px;
+      const startPy = py;
       let curPlayerFacing = playerFacingRef.current;
       let playerMoved = false;
 
@@ -5712,6 +5765,34 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 lastTerrainTouchRef.current = null;
               }
             }
+          }
+        }
+      }
+
+      // Directional Gameplay Motion Blur on 2D map world during movement
+      {
+        const vs = videoSettingsRef.current;
+        const safeDt = Math.max(0.004, dt);
+        const instVx = playerMoved ? (px - startPx) / safeDt : 0;
+        const instVy = playerMoved ? (py - startPy) / safeDt : 0;
+        const blend = playerMoved ? 0.35 : 0.22;
+        const nextVx = gameplayBlurVelRef.current.vx + (instVx - gameplayBlurVelRef.current.vx) * blend;
+        const nextVy = gameplayBlurVelRef.current.vy + (instVy - gameplayBlurVelRef.current.vy) * blend;
+        gameplayBlurVelRef.current = {
+          vx: Math.abs(nextVx) < 0.05 ? 0 : nextVx,
+          vy: Math.abs(nextVy) < 0.05 ? 0 : nextVy,
+        };
+        const blur =
+          vs.gameplay && vs.intensity > 0
+            ? computeDirectionalBlur(gameplayBlurVelRef.current.vx, gameplayBlurVelRef.current.vy, vs.intensity)
+            : { blurX: 0, blurY: 0, isActive: false };
+        if (gameplayBlurNodeRef.current) {
+          gameplayBlurNodeRef.current.setAttribute('stdDeviation', `${blur.blurX} ${blur.blurY}`);
+        }
+        if (mapWorldRef.current) {
+          const targetFilter = blur.isActive ? 'url(#gameplay-motion-blur-filter)' : '';
+          if (mapWorldRef.current.style.filter !== targetFilter) {
+            mapWorldRef.current.style.filter = targetFilter;
           }
         }
       }
@@ -7820,7 +7901,18 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       {/* ===================== FULLSCREEN MAP SCREEN ===================== */}
       {!(inCombat || Boolean(victoryResult)) && activeMap && (
         <>
+          <svg
+            aria-hidden="true"
+            style={{ position: 'absolute', width: 0, height: 0, pointerEvents: 'none' }}
+          >
+            <defs>
+              <filter id="gameplay-motion-blur-filter" x="-10%" y="-10%" width="120%" height="120%">
+                <feGaussianBlur ref={gameplayBlurNodeRef} in="SourceGraphic" stdDeviation="0 0" />
+              </filter>
+            </defs>
+          </svg>
           <div
+            ref={mapWorldRef}
             onPointerDown={(e) => {
               if (e.button !== 0 || e.pointerType === 'touch') return;
               const rect = viewportRef.current?.getBoundingClientRect();
@@ -9002,7 +9094,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             if (!targetEl.closest('[data-combatant-token]')) {
               setHoveredCombatantId(null);
               if (combatHudStyle === 'radial' && !targetEl.closest('[data-combat-inspect-panel]')) {
-                setInspectedCombatantId(null);
+                closeCombatantInspect();
               }
             }
           }}
@@ -9729,6 +9821,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
           {/* Bottom-Center HUD: Active Player HP/SP + Usable Skills */}
           <div
+            ref={skillBarRef}
             className={`combat-skill-bar ${
               combatHudStage === 'hidden' || (combatHudStyle === 'radial' && Boolean(inspectedCombatantId))
                 ? 'hidden'
@@ -9763,6 +9856,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               const lacksMp = Boolean(drawerSkill && activeActor && (activeActor.currentMana ?? 50) < mpCost);
               return (
                 <div
+                  ref={skillDrawerRef}
                   aria-hidden={!isDrawerOpen}
                   className={`skill-hover-drawer${isDrawerOpen ? ' open' : ''}`}
                 >
@@ -10020,12 +10114,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                             key={skill.id}
                             onMouseEnter={() => {
                               if (!isCompactTouch) {
+                                triggerMotionBlurAnim(skillDrawerRef.current, 'ui', 220);
                                 setHoveredSkill(skill);
                                 setLastHoveredSkill(skill);
                               }
                             }}
                             onMouseLeave={() => {
                               if (!isCompactTouch) {
+                                triggerMotionBlurAnim(skillDrawerRef.current, 'ui', 200);
                                 setHoveredSkill((cur) => (cur?.id === skill.id ? null : cur));
                               }
                             }}
@@ -12357,7 +12453,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   {isHero ? 'Hero Details & Equipped Skills' : 'Monster Details & Skills / Intents'}
                 </div>
               </div>
-              <button type="button" className="btn btn-sm" onClick={() => setInspectedCombatantId(null)}>
+              <button type="button" className="btn btn-sm" onClick={closeCombatantInspect}>
                 {combatHudStyle === 'radial' ? 'Back' : 'Close'}
               </button>
             </div>
@@ -12500,6 +12596,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           return (
             <>
               <div
+                ref={inspectRightRef}
                 role="dialog"
                 aria-modal="false"
                 aria-hidden={!(isOpen && isHero)}
@@ -12510,6 +12607,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 {isHero ? panelInner : null}
               </div>
               <div
+                ref={inspectLeftRef}
                 role="dialog"
                 aria-modal="false"
                 aria-hidden={!(isOpen && !isHero)}
@@ -12588,8 +12686,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               </button>
             </div>
 
-            {/* Section Tabs: Audio | Interface */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+            {/* Section Tabs: Audio | Interface | Video */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
               <button
                 type="button"
                 className={`btn btn-sm ${settingsTab === 'audio' ? 'btn-primary' : ''}`}
@@ -12603,6 +12701,13 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 onClick={() => setSettingsTab('interface')}
               >
                 <Swords size={13} /> Interface
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${settingsTab === 'video' ? 'btn-primary' : ''}`}
+                onClick={() => setSettingsTab('video')}
+              >
+                <Monitor size={13} /> Video
               </button>
             </div>
 
@@ -12800,6 +12905,75 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               </>
             )}
 
+            {settingsTab === 'video' && (
+              <>
+                {/* Motion Blur Intensity Slider */}
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                    padding: '10px 12px',
+                    borderRadius: 8,
+                    background: 'var(--surface-2)',
+                    border: '1px solid var(--border)',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
+                      <Monitor size={14} color="var(--cyan)" /> Motion Blur
+                    </span>
+                    <span className="badge badge-cyan" style={{ fontSize: '0.7rem' }}>
+                      {videoSettings.intensity === 0 ? 'Off' : `${videoSettings.intensity}%`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Motion Blur Intensity"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={videoSettings.intensity}
+                    onChange={(e) =>
+                      updateVideoSettings({
+                        ...videoSettings,
+                        intensity: Number(e.target.value),
+                      })
+                    }
+                    style={{ width: '100%', accentColor: 'var(--cyan)', cursor: 'pointer' }}
+                  />
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginTop: 2 }}>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${videoSettings.gameplay ? 'btn-primary' : ''}`}
+                      onClick={() =>
+                        updateVideoSettings({
+                          ...videoSettings,
+                          gameplay: !videoSettings.gameplay,
+                        })
+                      }
+                      style={{ fontSize: '0.76rem' }}
+                    >
+                      Gameplay: {videoSettings.gameplay ? 'ON' : 'OFF'}
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${videoSettings.ui ? 'btn-primary' : ''}`}
+                      onClick={() =>
+                        updateVideoSettings({
+                          ...videoSettings,
+                          ui: !videoSettings.ui,
+                        })
+                      }
+                      style={{ fontSize: '0.76rem' }}
+                    >
+                      UI: {videoSettings.ui ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
               <span style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
                 {APP_VERSION}
@@ -12815,6 +12989,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   setMusicMuted(defaults.musicMuted);
                   setSfxMuted(defaults.sfxMuted);
                   setCombatHudStyle(resetCombatHudStyle());
+                  const resetVid = resetVideoSettings();
+                  videoSettingsRef.current = resetVid;
+                  setVideoSettings(resetVid);
                 }}
               >
                 Reset

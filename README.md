@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev13 (2026-12-08)
+- **Video Settings Tab & Motion Blur (`videoSettings.ts`, `PlayAdventure.tsx`)**: Added a **Video** tab in Settings with an adjustable **Motion Blur** slider (`0%–100%`, default `40%`) and independent **Gameplay** & **UI** toggles (both ON by default). Applies dynamic directional blur during 2D map movement and combat camera zoom (**Gameplay**), plus transition blur pulses on sliding skill drawers and inspect panels (**UI**), remaining crisp (`0px`) when still.
+
 ### v3.7.0-dev12 (2026-12-08)
 - **PC Skill Hover Drawer (`index.css`, `PlayAdventure.tsx`)**: Removed the `?` inspect button on PC (kept on touch/mobile) and added a `.skill-hover-drawer` that smoothly slides full skill details & Effect Blocks up from underneath the purple skill bar header on hover (including cooldown/unaffordable skills, in both Radial and Legacy HUD modes).
 
