@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev2';
+export const APP_VERSION = 'v3.7.0-dev3';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev3',
+    date: '2026-12-08',
+    type: 'mini',
+    title: 'Inline Particles Studio Tab & Rules Tab Cleanup',
+    highlights: [
+      '**Inline Particles Tab (`App.tsx`, `ParticleEditorModal.tsx`):** Converted the Studio **Particles** button into an inline Studio tab matching the other editors, while keeping modal-open support from skill/effect editors.',
+      '**Rules, Vars & Hooks Cleanup (`VariablesEditor.tsx`):** Removed the legacy Backstab Check Mode / thresholds and Battle BGM dropdown, and added **Combat Intro Transition** (`Diagonal Slash` / `Classic` / `Instant`) right in the Rules tab.',
+      '**Docs Sync (`apiDocs.ts`, `README.md`):** Updated in-app Docs and `README.md` changelog.',
+    ],
+  },
   {
     version: 'v3.7.0-dev2',
     date: '2026-12-08',

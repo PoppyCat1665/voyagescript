@@ -74,6 +74,10 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev3 (2026-12-08)
+- **Inline Particles Studio Tab (`App.tsx`, `ParticleEditorModal.tsx`)**: Converted **Particles** into an inline Studio tab alongside the other editors (while preserving modal-open from skill/effect editors).
+- **Rules, Vars & Hooks Cleanup (`VariablesEditor.tsx`)**: Removed legacy Backstab Check Mode / thresholds and Battle BGM fields, and added **Combat Intro Transition** (`Diagonal Slash` / `Classic` / `Instant`) to the Rules tab.
+
 ### v3.7.0-dev2 (2026-12-08)
 - **Diagonal Slash Combat Intro & Presets (`combatIntro.ts`, `PlayAdventure.tsx`)**: Added selectable `combatIntroPreset` (`slash` | `classic` | `instant`, default `slash`) in Audio & Visual Settings (`localStorage`), featuring an eye-view vignette + entity glow + camera zoom, a center-anchored random diagonal split with glowing cut streaks sliding apart, and mid-top `AMBUSH!!` / `DANGER!!` banner slams (with crimson tint fade for `danger`).
 
