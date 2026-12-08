@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev7';
+export const APP_VERSION = 'v3.7.0-dev8';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev8',
+    date: '2026-12-08',
+    type: 'fix',
+    title: 'Show App Version in In-Game Settings Footer',
+    highlights: [
+      '**Settings Modal Footer (`PlayAdventure.tsx`):** Replaced `"Saved automatically to this browser."` with the live `APP_VERSION` badge (e.g. `v3.7.0-dev8`).',
+    ],
+  },
   {
     version: 'v3.7.0-dev7',
     date: '2026-12-08',

@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { BUILTIN_TEXTURES, resolveTextureAsset } from '../data/builtinTextures';
+import { APP_VERSION } from '../data/changelog';
 import { idbSavePlaySave } from '../engine/autosave';
 import type {
   ActiveNpcDialogueSession,
@@ -12432,7 +12433,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
               <span style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
-                Saved automatically to this browser.
+                {APP_VERSION}
               </span>
               <button
                 type="button"

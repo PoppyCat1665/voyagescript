@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev8 (2026-12-08)
+- **Settings Modal Version Footer (`PlayAdventure.tsx`)**: Replaced `"Saved automatically to this browser."` with the live `APP_VERSION` string.
+
 ### v3.7.0-dev7 (2026-12-08)
 - **Player-Centered 1.0s Diagonal Split (`combatIntro.ts`, `PlayAdventure.tsx`)**: Anchored the diagonal slash line and split centroid directly on the player's zoomed screen position and extended the screen-splitting animation to `1.0s` (`1000ms`).
 
