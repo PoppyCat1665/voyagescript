@@ -2601,6 +2601,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   useEffect(
     () => () => {
       clearSequenceTimers();
+      const action = actionRef.current;
+      if (action) setCombatTokenOffset(action.attackerId, 0, 0);
+      actionRef.current = null;
       if (cameraRafRef.current !== null) {
         cancelAnimationFrame(cameraRafRef.current);
         cameraRafRef.current = null;
