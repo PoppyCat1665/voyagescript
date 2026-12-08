@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev2 (2026-12-08)
+- **Diagonal Slash Combat Intro & Presets (`combatIntro.ts`, `PlayAdventure.tsx`)**: Added selectable `combatIntroPreset` (`slash` | `classic` | `instant`, default `slash`) in Audio & Visual Settings (`localStorage`), featuring an eye-view vignette + entity glow + camera zoom, a center-anchored random diagonal split with glowing cut streaks sliding apart, and mid-top `AMBUSH!!` / `DANGER!!` banner slams (with crimson tint fade for `danger`).
+
 ### v3.7.0-dev1 (2026-12-07)
 - **In-Game Music & SFX Audio Settings (`PlayAdventure.tsx`, `audioEngine.ts`)**: Added an in-game Audio Settings modal (accessible via the `⚙` button next to the HUD Mute button) with independent **Music (BGM)** and **Sound Effects (SFX)** volume sliders, per-channel mute toggles, master mute, an SFX **Test** button, and **Reset**.
 - **Saved Audio Preferences**: Persisted music/SFX volume and mute settings automatically in `localStorage` (`voyagescript_audio_settings_v1`).

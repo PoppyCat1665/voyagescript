@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev1';
+export const APP_VERSION = 'v3.7.0-dev2';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev2',
+    date: '2026-12-08',
+    type: 'mini',
+    title: 'Diagonal Slash Combat Intro Transition & Presets',
+    highlights: [
+      '**Selectable Combat Intro Presets (`combatIntro.ts`, `PlayAdventure.tsx`):** Added `combatIntroPreset` (`slash` | `classic` | `instant`, default `slash`) in Audio & Visual Settings, persisted in `localStorage` (`voyagescript_combat_intro_preset_v1`).',
+      '**Diagonal Slash Sequence (`slash`):** Eye-view map vignette + entity glow + camera zoom-in toward the clash, followed by a center-anchored random diagonal split (`clip-path: polygon(...)`) with glowing cut streaks sliding apart perpendicular to the cut to reveal combat.',
+      '**Encounter-Specific Overlays:** `normal` reveals cleanly into combat; `ambush` slams an `AMBUSH!!` banner from mid-top into the HUD badge; `danger` applies a full-screen crimson-red tint that fades out as the `DANGER!!` banner locks into the HUD badge.',
+    ],
+  },
   {
     version: 'v3.7.0-dev1',
     date: '2026-12-07',

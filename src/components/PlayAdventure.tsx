@@ -79,10 +79,19 @@ import {
   type PendingSkillChoice,
 } from '../engine/levelUpEngine';
 import { audioEngine, pickRandomBgmId, resolveBgmSelection } from '../engine/audioEngine';
+import {
+  computeDiagonalSplitPolygons,
+  computeFocusPointPct,
+  getSavedCombatIntroPreset,
+  pickRandomSlashAngle,
+  resetCombatIntroPreset,
+  setSavedCombatIntroPreset,
+  type DiagonalSplitGeometry,
+} from '../engine/combatIntro';
 import { exportSaveVsp, importSaveVsp } from '../engine/scenarioIO';
 import { PARTICLE_PRESETS, ParticleSystem } from '../engine/particleEngine';
 import { computeWorldChecksum } from '../engine/worldChecksum';
-import type { ActiveParticleHazard, SkillParticleRef } from '../types/scenario';
+import type { ActiveParticleHazard, CombatIntroPreset, SkillParticleRef } from '../types/scenario';
 import {
   computeSpBarPct,
   createEncounterFromProximity,
@@ -590,10 +599,32 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
     enemyIds: string[];
     returnTurnIndex: number;
   } | null>(null);
+  const [combatIntroPreset, setCombatIntroPreset] = useState<CombatIntroPreset>(() =>
+    getSavedCombatIntroPreset(scenario.rules?.combatIntroPreset ?? 'slash')
+  );
+  const combatIntroTimersRef = useRef<number[]>([]);
+  const clearCombatIntroTimers = useCallback(() => {
+    for (const id of combatIntroTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    combatIntroTimersRef.current = [];
+  }, []);
+  useEffect(() => () => clearCombatIntroTimers(), [clearCombatIntroTimers]);
+  const combatEntryBadgeRef = useRef<HTMLSpanElement | null>(null);
   const [combatTransition, setCombatTransition] = useState<{
+    preset: CombatIntroPreset;
     variant: 'ambush' | 'danger' | 'normal';
     label?: 'AMBUSH!!' | 'DANGER!!';
     key: number;
+    phase: 'focus' | 'split' | 'banner';
+    split?: DiagonalSplitGeometry;
+    focusPct?: { xPct: number; yPct: number };
+    focusWorld?: { x: number; y: number };
+    enemyPlacementId?: string;
+    snapshotUrl?: string | null;
+    splitActive?: boolean;
+    bannerTarget?: { dx: number; dy: number; scale: number } | null;
+    dangerTintFade?: boolean;
   } | null>(null);
   const [combatEntryTag, setCombatEntryTag] = useState<'ambush' | 'danger' | null>(null);
   const [victoryResult, setVictoryResult] = useState<{
@@ -1710,6 +1741,105 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     });
   };
 
+  const captureOverworldSnapshot = (
+    heroPos: { x: number; y: number },
+    enemyPos: { x: number; y: number } | null,
+    focusPct: { xPct: number; yPct: number },
+    variant: 'ambush' | 'danger' | 'normal'
+  ): string | null => {
+    if (typeof document === 'undefined' || !activeMap) return null;
+    try {
+      const vw = Math.max(1, viewportSize.w);
+      const vh = Math.max(1, viewportSize.h);
+      const canvas = document.createElement('canvas');
+      canvas.width = vw;
+      canvas.height = vh;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+
+      ctx.fillStyle = '#090d12';
+      ctx.fillRect(0, 0, vw, vh);
+
+      const zoomOriginX = (focusPct.xPct / 100) * vw;
+      const zoomOriginY = (focusPct.yPct / 100) * vh;
+
+      ctx.save();
+      ctx.translate(zoomOriginX, zoomOriginY);
+      ctx.scale(1.14, 1.14);
+      ctx.translate(-zoomOriginX + camX, -zoomOriginY + camY);
+
+      const terrainColors: Record<string, string> = {
+        grass: '#1e3a24',
+        stone: '#334155',
+        water: '#0c4a6e',
+        sand: '#785a28',
+        wood: '#452719',
+        void: '#090d12',
+      };
+      for (const ct of liveCustomTerrains) {
+        terrainColors[ct.id] = ct.color || '#334155';
+      }
+
+      for (let ty = minVisY; ty <= maxVisY; ty++) {
+        for (let tx = minVisX; tx <= maxVisX; tx++) {
+          const tile = activeMap.tiles[ty * activeMap.width + tx] ?? 'stone';
+          ctx.fillStyle = terrainColors[tile] ?? '#1e293b';
+          ctx.fillRect(tx * TILE_PX, ty * TILE_PX, TILE_PX, TILE_PX);
+          ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+          ctx.strokeRect(tx * TILE_PX, ty * TILE_PX, TILE_PX, TILE_PX);
+        }
+      }
+
+      // Eye-view dim layer so map silhouettes remain faintly visible
+      ctx.fillStyle = 'rgba(4, 7, 14, 0.72)';
+      ctx.fillRect(minVisX * TILE_PX, minVisY * TILE_PX, (maxVisX - minVisX + 1) * TILE_PX, (maxVisY - minVisY + 1) * TILE_PX);
+
+      // Brightly lit & glowing hero token
+      const hx = (heroPos.x + 0.5) * TILE_PX;
+      const hy = (heroPos.y + 0.5) * TILE_PX;
+      const r = (TILE_PX - 12) / 2;
+      ctx.save();
+      ctx.shadowColor = '#38bdf8';
+      ctx.shadowBlur = 22;
+      ctx.fillStyle = '#0ea5e9';
+      ctx.beginPath();
+      ctx.arc(hx, hy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.stroke();
+      ctx.restore();
+
+      // Brightly lit & glowing engaging enemy token
+      if (enemyPos) {
+        const ex = (enemyPos.x + 0.5) * TILE_PX;
+        const ey = (enemyPos.y + 0.5) * TILE_PX;
+        ctx.save();
+        ctx.shadowColor = '#f87171';
+        ctx.shadowBlur = 22;
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.arc(ex, ey, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#fecaca';
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.restore();
+
+      if (variant === 'danger') {
+        ctx.fillStyle = 'rgba(185, 28, 28, 0.34)';
+        ctx.fillRect(0, 0, vw, vh);
+      }
+
+      return canvas.toDataURL('image/png');
+    } catch {
+      return null;
+    }
+  };
+
   const launchCombatWithTransition = (
     enemyIds: string[],
     reason: string,
@@ -1727,13 +1857,118 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         : 'normal';
     const label: 'AMBUSH!!' | 'DANGER!!' | undefined =
       variant === 'ambush' ? 'AMBUSH!!' : variant === 'danger' ? 'DANGER!!' : undefined;
-    setCombatTransition({ variant, label, key: Date.now() });
-    setTimeout(() => {
+
+    if (combatIntroPreset === 'instant') {
       startCombatWithEnemyIds(enemyIds, reason, advantage, placementId);
-    }, 460);
-    setTimeout(() => {
-      setCombatTransition(null);
-    }, 950);
+      return;
+    }
+
+    clearCombatIntroTimers();
+    const key = Date.now();
+
+    if (combatIntroPreset === 'classic') {
+      setCombatTransition({ preset: 'classic', variant, label, key, phase: 'focus' });
+      const t1 = window.setTimeout(() => {
+        startCombatWithEnemyIds(enemyIds, reason, advantage, placementId);
+      }, 460);
+      const t2 = window.setTimeout(() => {
+        setCombatTransition(null);
+      }, 950);
+      combatIntroTimersRef.current = [t1, t2];
+      return;
+    }
+
+    // "Diagonal Slash" (slash) choreographed 3-phase sequence
+    audioEngine.playSound(variant === 'normal' ? 'sfx_sword' : 'sfx_ambush', scenario.mediaPool ?? []);
+
+    const hw = heroWorldsRef.current[localHeroId];
+    const heroPos = hw ? { x: hw.x, y: hw.y } : { x: partyPosRef.current.x, y: partyPosRef.current.y };
+    const liveFoe = placementId ? liveEnemiesRef.current.find((e) => e.id === placementId) : undefined;
+    const mapPlacement = placementId ? activeMap?.placements.find((p) => p.id === placementId) : undefined;
+    const enemyPos = liveFoe
+      ? { x: liveFoe.x, y: liveFoe.y }
+      : mapPlacement
+      ? { x: mapPlacement.x, y: mapPlacement.y }
+      : null;
+
+    const focusPct = computeFocusPointPct(heroPos, enemyPos, camX, camY, TILE_PX, viewportSize.w, viewportSize.h);
+    const focusWorld = {
+      x: enemyPos ? (heroPos.x + enemyPos.x) / 2 + 0.5 : heroPos.x + 0.5,
+      y: enemyPos ? (heroPos.y + enemyPos.y) / 2 + 0.5 : heroPos.y + 0.5,
+    };
+    const split = computeDiagonalSplitPolygons(pickRandomSlashAngle());
+
+    setCombatTransition({
+      preset: 'slash',
+      variant,
+      label,
+      key,
+      phase: 'focus',
+      split,
+      focusPct,
+      focusWorld,
+      enemyPlacementId: placementId,
+    });
+
+    const tSplit = window.setTimeout(() => {
+      const snapshotUrl = captureOverworldSnapshot(heroPos, enemyPos, focusPct, variant);
+      startCombatWithEnemyIds(enemyIds, reason, advantage, placementId);
+      setCombatTransition((prev) =>
+        prev && prev.key === key
+          ? { ...prev, phase: 'split', snapshotUrl, splitActive: false }
+          : prev
+      );
+      const tSlide = window.setTimeout(() => {
+        setCombatTransition((prev) =>
+          prev && prev.key === key ? { ...prev, splitActive: true } : prev
+        );
+      }, 18);
+      combatIntroTimersRef.current.push(tSlide);
+    }, 340);
+
+    if (variant === 'normal') {
+      const tDone = window.setTimeout(() => {
+        setCombatTransition((prev) => (prev && prev.key === key ? null : prev));
+      }, 820);
+      combatIntroTimersRef.current = [tSplit, tDone];
+    } else {
+      const tBanner = window.setTimeout(() => {
+        setCombatTransition((prev) =>
+          prev && prev.key === key
+            ? { ...prev, phase: 'banner', bannerTarget: null, dangerTintFade: false }
+            : prev
+        );
+        const tSlam = window.setTimeout(() => {
+          const badgeEl = combatEntryBadgeRef.current;
+          const vw = Math.max(1, window.innerWidth || viewportSize.w);
+          const vh = Math.max(1, window.innerHeight || viewportSize.h);
+          let bannerTarget: { dx: number; dy: number; scale: number } = { dx: -vw * 0.25, dy: -vh * 0.2, scale: 0.35 };
+          if (badgeEl) {
+            const rect = badgeEl.getBoundingClientRect();
+            const startX = vw / 2;
+            const startY = vh * 0.25;
+            const targetX = rect.left + rect.width / 2;
+            const targetY = rect.top + rect.height / 2;
+            bannerTarget = {
+              dx: targetX - startX,
+              dy: targetY - startY,
+              scale: Math.max(0.25, Math.min(0.55, rect.height / 72)),
+            };
+          }
+          setCombatTransition((prev) =>
+            prev && prev.key === key
+              ? { ...prev, bannerTarget, dangerTintFade: true }
+              : prev
+          );
+        }, 28);
+        combatIntroTimersRef.current.push(tSlam);
+      }, 760);
+
+      const tDone = window.setTimeout(() => {
+        setCombatTransition((prev) => (prev && prev.key === key ? null : prev));
+      }, 1220);
+      combatIntroTimersRef.current = [tSplit, tBanner, tDone];
+    }
   };
 
   const pickSpreadCandidate = (
@@ -7514,7 +7749,18 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               top: 0,
               width: mapPixelW,
               height: mapPixelH,
-              transform: `translate3d(${camX}px, ${camY}px, 0)`,
+              transform:
+                combatTransition?.preset === 'slash' && combatTransition.phase === 'focus'
+                  ? `translate3d(${camX}px, ${camY}px, 0) scale(1.14)`
+                  : `translate3d(${camX}px, ${camY}px, 0)`,
+              transformOrigin:
+                combatTransition?.preset === 'slash' && combatTransition.focusWorld
+                  ? `${combatTransition.focusWorld.x * TILE_PX}px ${combatTransition.focusWorld.y * TILE_PX}px`
+                  : '50% 50%',
+              transition:
+                combatTransition?.preset === 'slash' && combatTransition.phase === 'focus'
+                  ? 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)'
+                  : undefined,
               cursor: 'crosshair',
             }}
           >
@@ -7846,6 +8092,18 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       fontSize: '0.68rem',
                       fontWeight: 800,
                       border: foe.roamMode === 'stationary' ? '2px solid #fbbf24' : '2px solid rgba(255,255,255,0.65)',
+                      zIndex:
+                        combatTransition?.preset === 'slash' &&
+                        combatTransition.phase === 'focus' &&
+                        combatTransition.enemyPlacementId === foe.id
+                          ? 42
+                          : undefined,
+                      filter:
+                        combatTransition?.preset === 'slash' &&
+                        combatTransition.phase === 'focus' &&
+                        combatTransition.enemyPlacementId === foe.id
+                          ? 'drop-shadow(0 0 14px rgba(248, 113, 113, 0.95)) drop-shadow(0 0 4px rgba(255, 255, 255, 0.9))'
+                          : undefined,
                       transition: multiplayerRole === 'peer' ? 'left 110ms linear, top 110ms linear' : undefined,
                     }}
                   >
@@ -7960,7 +8218,16 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     color: '#fff',
                     fontSize: '0.68rem',
                     fontWeight: 900,
-                    zIndex: isLocal ? 12 : 11,
+                    zIndex:
+                      combatTransition?.preset === 'slash' && combatTransition.phase === 'focus' && isLocal
+                        ? 42
+                        : isLocal
+                        ? 12
+                        : 11,
+                    filter:
+                      combatTransition?.preset === 'slash' && combatTransition.phase === 'focus' && isLocal
+                        ? 'drop-shadow(0 0 14px rgba(56, 189, 248, 0.95)) drop-shadow(0 0 4px rgba(255, 255, 255, 0.9))'
+                        : undefined,
                     pointerEvents: 'none',
                     transition: !isLocal ? 'left 100ms linear, top 100ms linear' : undefined,
                   }}
@@ -8074,6 +8341,25 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 zIndex: 18,
               }}
             />
+            {/* Eye-View Vignette (Phase 1 of Diagonal Slash intro) */}
+            {combatTransition?.preset === 'slash' && combatTransition.phase === 'focus' && (
+              <div
+                style={{
+                  position: 'absolute',
+                  left: 0,
+                  top: 0,
+                  width: mapPixelW,
+                  height: mapPixelH,
+                  zIndex: 40,
+                  pointerEvents: 'none',
+                  background: `radial-gradient(ellipse 36% 24% at ${
+                    combatTransition.focusWorld ? combatTransition.focusWorld.x * TILE_PX : mapPixelW / 2
+                  }px ${
+                    combatTransition.focusWorld ? combatTransition.focusWorld.y * TILE_PX : mapPixelH / 2
+                  }px, rgba(4, 7, 14, 0.24) 0%, rgba(4, 7, 14, 0.68) 60%, rgba(4, 7, 14, 0.84) 100%)`,
+                }}
+              />
+            )}
           </div>
 
           {/* TOP-LEFT OVERLAY: Area Header + Compact Collapsible Party Stats */}
@@ -8654,6 +8940,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 if (!effectiveEntryTag) return null;
                 return (
                 <span
+                  ref={combatEntryBadgeRef}
+                  data-combat-entry-badge="true"
                   style={{
                     transform: 'skewX(-12deg)',
                     padding: isCompactMobile ? '2px 10px' : '4px 18px',
@@ -8672,6 +8960,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     letterSpacing: '0.1em',
                     textShadow: '0 2px 6px rgba(0,0,0,0.85)',
                     userSelect: 'none',
+                    opacity: combatTransition?.preset === 'slash' && combatTransition.variant !== 'normal' ? 0 : 1,
                   }}
                 >
                   {effectiveEntryTag === 'ambush' ? 'AMBUSH!!' : 'DANGER!!'}
@@ -10034,8 +10323,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         );
       })()}
 
-      {/* Persona/JRPG-style Combat Entry Transition */}
-      {combatTransition && (
+      {/* Combat Entry Transition (Classic & Diagonal Slash) */}
+      {combatTransition && combatTransition.preset === 'classic' && (
         <div
           key={combatTransition.key}
           className="combat-transition-backdrop"
@@ -10148,6 +10437,200 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 letterSpacing: '0.1em',
                 textShadow: '0 4px 14px rgba(0,0,0,0.85)',
                 userSelect: 'none',
+              }}
+            >
+              {combatTransition.label}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Diagonal Slash Combat Entry Transition */}
+      {combatTransition && combatTransition.preset === 'slash' && (
+        <div
+          key={combatTransition.key}
+          data-combat-slash-phase={combatTransition.phase}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 90,
+            pointerEvents: 'all',
+            overflow: 'hidden',
+          }}
+        >
+          {/* Danger crimson-red screen tint (active in focus/split, fades to 0 as DANGER banner locks in) */}
+          {combatTransition.variant === 'danger' && (
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                zIndex: 3,
+                pointerEvents: 'none',
+                background: 'radial-gradient(circle, rgba(185, 28, 28, 0.28) 0%, rgba(127, 29, 29, 0.48) 100%)',
+                opacity: combatTransition.phase === 'banner' && combatTransition.dangerTintFade ? 0 : 1,
+                transition: 'opacity 420ms ease-out',
+              }}
+            />
+          )}
+
+          {/* Phase 2: Center-anchored Diagonal Split halves + Glowing Cut Edge */}
+          {combatTransition.phase === 'split' && combatTransition.split && (
+            <>
+              {/* Half A */}
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  clipPath: combatTransition.split.halfAPolygon,
+                  transform: combatTransition.splitActive
+                    ? `translate3d(calc(${combatTransition.split.normalX} * 115vmax), calc(${combatTransition.split.normalY} * 115vmax), 0)`
+                    : 'translate3d(0, 0, 0)',
+                  transition: 'transform 440ms cubic-bezier(0.16, 1, 0.3, 1)',
+                  willChange: 'transform',
+                }}
+              >
+                {combatTransition.snapshotUrl ? (
+                  <img
+                    src={combatTransition.snapshotUrl}
+                    alt=""
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  />
+                ) : (
+                  <div style={{ width: '100%', height: '100%', background: 'rgba(9, 13, 18, 0.92)' }} />
+                )}
+              </div>
+
+              {/* Half B */}
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  clipPath: combatTransition.split.halfBPolygon,
+                  transform: combatTransition.splitActive
+                    ? `translate3d(calc(${-combatTransition.split.normalX} * 115vmax), calc(${-combatTransition.split.normalY} * 115vmax), 0)`
+                    : 'translate3d(0, 0, 0)',
+                  transition: 'transform 440ms cubic-bezier(0.16, 1, 0.3, 1)',
+                  willChange: 'transform',
+                }}
+              >
+                {combatTransition.snapshotUrl ? (
+                  <img
+                    src={combatTransition.snapshotUrl}
+                    alt=""
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  />
+                ) : (
+                  <div style={{ width: '100%', height: '100%', background: 'rgba(9, 13, 18, 0.92)' }} />
+                )}
+              </div>
+
+              {/* Glowing Edge Streak A (slides with Half A) */}
+              <div
+                style={{
+                  position: 'absolute',
+                  left: '50%',
+                  top: '50%',
+                  width: '165vmax',
+                  height: 5,
+                  zIndex: 4,
+                  pointerEvents: 'none',
+                  background:
+                    combatTransition.variant === 'danger'
+                      ? 'linear-gradient(90deg, transparent, #fecaca 20%, #ef4444 50%, #fecaca 80%, transparent)'
+                      : 'linear-gradient(90deg, transparent, #fde047 20%, #ffffff 50%, #38bdf8 80%, transparent)',
+                  boxShadow:
+                    combatTransition.variant === 'danger'
+                      ? '0 0 22px 5px rgba(239, 68, 68, 0.95)'
+                      : '0 0 22px 5px rgba(56, 189, 248, 0.9), 0 0 12px 2px rgba(250, 204, 21, 0.85)',
+                  transform: combatTransition.splitActive
+                    ? `translate3d(calc(-50% + ${combatTransition.split.normalX} * 115vmax), calc(-50% + ${combatTransition.split.normalY} * 115vmax), 0) rotate(${combatTransition.split.angleDeg}deg)`
+                    : `translate3d(-50%, -50%, 0) rotate(${combatTransition.split.angleDeg}deg)`,
+                  transition: 'transform 440ms cubic-bezier(0.16, 1, 0.3, 1)',
+                }}
+              />
+
+              {/* Glowing Edge Streak B (slides with Half B) */}
+              <div
+                style={{
+                  position: 'absolute',
+                  left: '50%',
+                  top: '50%',
+                  width: '165vmax',
+                  height: 5,
+                  zIndex: 4,
+                  pointerEvents: 'none',
+                  background:
+                    combatTransition.variant === 'danger'
+                      ? 'linear-gradient(90deg, transparent, #fecaca 20%, #ef4444 50%, #fecaca 80%, transparent)'
+                      : 'linear-gradient(90deg, transparent, #38bdf8 20%, #ffffff 50%, #fde047 80%, transparent)',
+                  boxShadow:
+                    combatTransition.variant === 'danger'
+                      ? '0 0 22px 5px rgba(239, 68, 68, 0.95)'
+                      : '0 0 22px 5px rgba(56, 189, 248, 0.9), 0 0 12px 2px rgba(250, 204, 21, 0.85)',
+                  transform: combatTransition.splitActive
+                    ? `translate3d(calc(-50% + ${-combatTransition.split.normalX} * 115vmax), calc(-50% + ${-combatTransition.split.normalY} * 115vmax), 0) rotate(${combatTransition.split.angleDeg}deg)`
+                    : `translate3d(-50%, -50%, 0) rotate(${combatTransition.split.angleDeg}deg)`,
+                  transition: 'transform 440ms cubic-bezier(0.16, 1, 0.3, 1)',
+                }}
+              />
+
+              {/* Center-Anchored Initial Slash Flash */}
+              <div
+                style={{
+                  position: 'absolute',
+                  left: '50%',
+                  top: '50%',
+                  width: '165vmax',
+                  height: 8,
+                  zIndex: 5,
+                  pointerEvents: 'none',
+                  borderRadius: 999,
+                  background: combatTransition.variant === 'danger' ? '#fee2e2' : '#ffffff',
+                  boxShadow:
+                    combatTransition.variant === 'danger'
+                      ? '0 0 32px 10px rgba(239, 68, 68, 0.95)'
+                      : '0 0 32px 10px rgba(56, 189, 248, 0.95), 0 0 18px 6px rgba(250, 204, 21, 0.9)',
+                  transform: `translate(-50%, -50%) rotate(${combatTransition.split.angleDeg}deg)`,
+                  opacity: combatTransition.splitActive ? 0 : 1,
+                  transition: 'opacity 220ms ease-out',
+                }}
+              />
+            </>
+          )}
+
+          {/* Phase 3: Mid-Top Banner Slam -> Locks into HUD Badge (ambush & danger only) */}
+          {combatTransition.phase === 'banner' && combatTransition.label && (
+            <div
+              style={{
+                position: 'absolute',
+                left: '50%',
+                top: '25%',
+                zIndex: 6,
+                padding: '12px 36px',
+                background:
+                  combatTransition.variant === 'ambush'
+                    ? 'linear-gradient(135deg, rgba(6,78,59,0.96), rgba(16,185,129,0.92))'
+                    : 'linear-gradient(135deg, rgba(127,29,29,0.96), rgba(220,38,38,0.92))',
+                border:
+                  combatTransition.variant === 'ambush'
+                    ? '3px solid #fde047'
+                    : '3px solid #fca5a5',
+                boxShadow:
+                  combatTransition.variant === 'ambush'
+                    ? '0 0 42px rgba(250,204,21,0.75), 0 10px 28px rgba(0,0,0,0.8)'
+                    : '0 0 42px rgba(239,68,68,0.82), 0 10px 28px rgba(0,0,0,0.8)',
+                color: combatTransition.variant === 'ambush' ? '#fef08a' : '#fff',
+                fontSize: 'clamp(2rem, 5.5vw, 3.4rem)',
+                fontWeight: 900,
+                letterSpacing: '0.1em',
+                textShadow: '0 4px 14px rgba(0,0,0,0.85)',
+                userSelect: 'none',
+                whiteSpace: 'nowrap',
+                transform: combatTransition.bannerTarget
+                  ? `translate3d(calc(-50% + ${combatTransition.bannerTarget.dx}px), calc(-50% + ${combatTransition.bannerTarget.dy}px), 0) scale(${combatTransition.bannerTarget.scale}) skewX(-12deg)`
+                  : 'translate3d(-50%, -50%, 0) scale(1.15) skewX(-12deg)',
+                transition: 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1)',
+                willChange: 'transform',
               }}
             >
               {combatTransition.label}
@@ -11695,13 +12178,13 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Settings size={16} color="var(--cyan)" />
-                <strong style={{ fontSize: '1rem', color: 'var(--text)' }}>Audio Settings</strong>
+                <strong style={{ fontSize: '1rem', color: 'var(--text)' }}>Audio &amp; Visual Settings</strong>
               </div>
               <button
                 type="button"
                 className="btn btn-sm"
                 onClick={() => setAudioSettingsOpen(false)}
-                title="Close Audio Settings"
+                title="Close Settings"
               >
                 <X size={14} />
               </button>
@@ -11858,6 +12341,50 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               />
             </div>
 
+            {/* Combat Intro Preset */}
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+                padding: '10px 12px',
+                borderRadius: 8,
+                background: 'var(--surface-2)',
+                border: '1px solid var(--border)',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
+                  <Swords size={14} color="var(--gold)" /> Combat Intro Transition
+                </span>
+                <span className="badge badge-purple" style={{ fontSize: '0.7rem' }}>
+                  {combatIntroPreset === 'slash' ? 'Diagonal Slash' : combatIntroPreset === 'classic' ? 'Classic' : 'Instant'}
+                </span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                {(
+                  [
+                    { id: 'slash', label: 'Diagonal Slash' },
+                    { id: 'classic', label: 'Classic' },
+                    { id: 'instant', label: 'Instant' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`btn btn-sm ${combatIntroPreset === opt.id ? 'btn-primary' : ''}`}
+                    onClick={() => {
+                      setSavedCombatIntroPreset(opt.id);
+                      setCombatIntroPreset(opt.id);
+                    }}
+                    style={{ fontSize: '0.74rem', padding: '5px 6px' }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
               <span style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
                 Saved automatically to this browser.
@@ -11872,6 +12399,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   setSfxVolume(defaults.sfxVolume);
                   setMusicMuted(defaults.musicMuted);
                   setSfxMuted(defaults.sfxMuted);
+                  setCombatIntroPreset(resetCombatIntroPreset());
                 }}
               >
                 Reset

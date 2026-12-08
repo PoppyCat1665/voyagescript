@@ -567,7 +567,10 @@ export interface ScenarioRules {
   bossBgmIds?: string[];
   customPlaylists?: CustomBgmPlaylist[];
   audioOverrides?: Record<string, string>;
+  combatIntroPreset?: CombatIntroPreset;
 }
+
+export type CombatIntroPreset = 'slash' | 'classic' | 'instant';
 
 export interface CustomBgmPlaylist {
   id: string;

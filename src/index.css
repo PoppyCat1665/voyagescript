@@ -569,6 +569,13 @@ textarea:focus {
   animation: combatBannerSlam 0.92s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes slashLineFlash {
+  0% { opacity: 0; transform: translate(-50%, -50%) scaleX(0.15); }
+  25% { opacity: 1; transform: translate(-50%, -50%) scaleX(1.05); }
+  75% { opacity: 0.95; transform: translate(-50%, -50%) scaleX(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scaleX(1.08); }
+}
+
 @keyframes screenCrossFade {
   0% { opacity: 0; }
   40% { opacity: 1; }
