@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev5';
+export const APP_VERSION = 'v3.7.0-dev6';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev6',
+    date: '2026-12-08',
+    type: 'fix',
+    title: 'Diagonal Slash 1.0s Hold & 0.6s Split Timing Tune',
+    highlights: [
+      '**Diagonal Slash Timing (`PlayAdventure.tsx`):** Extended the Phase 1/2 slash-line + eye-view focus hold to `1.0s` (`1000ms`) and extended the left/right diagonal screen-split animation to `0.6s` (`600ms`).',
+    ],
+  },
   {
     version: 'v3.7.0-dev5',
     date: '2026-12-08',
