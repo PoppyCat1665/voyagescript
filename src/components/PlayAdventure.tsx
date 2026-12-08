@@ -438,6 +438,105 @@ function renderVarBadges(vars: Record<string, VariableState> | undefined) {
   );
 }
 
+type CoinAnchorSide = 'below' | 'left' | 'right';
+
+interface CoinAnchor {
+  x: number;
+  y: number;
+  side: CoinAnchorSide;
+}
+
+interface CameraPoint {
+  x: number;
+  y: number;
+}
+
+type CombatCameraMode =
+  | { type: 'neutral'; lambda: number }
+  | { type: 'follow'; point: CameraPoint; scale: number; lambda: number }
+  | { type: 'centered'; point: CameraPoint; scale: number; lambda: number }
+  | {
+      type: 'whip';
+      from: { x: number; y: number; scale: number };
+      toPoint: CameraPoint;
+      toScale: number;
+      startAt: number;
+      duration: number;
+      recoilX: number;
+      recoilY: number;
+    };
+
+interface ActiveCombatAction {
+  id: string;
+  attackerId: string;
+  targetId?: string;
+  attackType: SkillAttackType;
+  phase: 'walk' | 'stance' | 'projectile' | 'whip' | 'rebound' | 'retreat' | 'done';
+  startAt: number;
+  walkDuration: number;
+  startPoint: CameraPoint;
+  stopPoint: CameraPoint;
+  walkDx: number;
+  walkDy: number;
+  targetPoint: CameraPoint;
+  attackerRadius: number;
+  projectile?: {
+    start: CameraPoint;
+    end: CameraPoint;
+    startAt: number;
+    duration: number;
+    scaleStart: number;
+    scaleEnd: number;
+  };
+  retreatStartAt?: number;
+  retreatDuration?: number;
+  retreatFromX?: number;
+  retreatFromY?: number;
+}
+
+interface AttackSequenceOptions {
+  attackerId: string;
+  targetId?: string;
+  attackType: SkillAttackType;
+  onImpact: () => void;
+  particleRef?: SkillParticleRef;
+  luckEvents?: LuckEvent[];
+  luckActorName: string;
+  luckSkillName: string;
+  beforeUnits: CombatantState[];
+  afterUnits: CombatantState[];
+  remote?: boolean;
+}
+
+const APPROACH_MS = 800;
+const PROJECTILE_MS = 440;
+const STRIKE_WINDUP_MS = 90;
+const STANCE_HOLD_MS = 300;
+const WHIP_MS = 135;
+const REBOUND_HIT_MS = 180;
+const REBOUND_HOLD_MS = 340;
+const RETREAT_MS = 460;
+const CAMERA_WALK_START_SCALE = 1.12;
+const CAMERA_WALK_END_SCALE = 1.18;
+const CAMERA_STANCE_SCALE = 1.24;
+const CAMERA_PROJECTILE_START_SCALE = 1.13;
+const CAMERA_PROJECTILE_END_SCALE = 1.24;
+const CAMERA_REBOUND_SCALE = 1.12;
+const CAMERA_NEUTRAL_LAMBDA = 5.2;
+
+function clampNumber(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function easeInOutCubic(t: number): number {
+  const u = clampNumber(t, 0, 1);
+  return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+}
+
+function lerpNumber(from: number, to: number, t: number): number {
+  return from + (to - from) * t;
+}
+
 export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   scenario,
   partyGold,
@@ -696,14 +795,15 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
     attackerId: string;
     targetId?: string;
     kind: SkillAttackType;
-    phase: 'lunge' | 'travel' | 'impact' | 'return';
-    lungeDx?: number;
-    lungeDy?: number;
+    phase: 'walk' | 'stance' | 'travel' | 'impact' | 'return';
     projStartX?: number;
     projStartY?: number;
     projEndX?: number;
     projEndY?: number;
+    projDuration?: number;
   } | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [skillBarHidden, setSkillBarHidden] = useState(false);
   const [enemyAiPreview, setEnemyAiPreview] = useState<{
     skillId: string;
     targetId: string;
@@ -716,6 +816,7 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
     skillName: string;
     events: LuckEvent[];
     phase: 'rolling' | 'settled';
+    anchor?: CoinAnchor | null;
   } | null>(null);
   const [floatingPopups, setFloatingPopups] = useState<
     Array<{ id: string; targetId: string; text: string; color: string }>
@@ -729,7 +830,13 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   const lastSeenCombatAnimIdRef = useRef<string | null>(null);
   const lastSeenLuckAnimIdRef = useRef<string | null>(null);
   const playLuckAnimationRef = useRef<
-    ((actorName: string, skillName: string, events: LuckEvent[], onDone: () => void) => void) | null
+    ((
+      actorName: string,
+      skillName: string,
+      events: LuckEvent[],
+      onDone: () => void,
+      anchor?: CoinAnchor | null
+    ) => void) | null
   >(null);
   const triggerCombatAnimationRef = useRef<
     ((
@@ -741,6 +848,13 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   >(null);
   const lastSwingAtRef = useRef<number>(0);
   const battleContainerRef = useRef<HTMLDivElement>(null);
+  const cameraLayerRef = useRef<HTMLDivElement>(null);
+  const cameraStateRef = useRef({ x: 0, y: 0, scale: 1 });
+  const cameraModeRef = useRef<CombatCameraMode>({ type: 'neutral', lambda: CAMERA_NEUTRAL_LAMBDA });
+  const cameraRafRef = useRef<number | null>(null);
+  const cameraLastTsRef = useRef<number>(0);
+  const actionRef = useRef<ActiveCombatAction | null>(null);
+  const sequenceTimersRef = useRef<number[]>([]);
   const arenaRef = useRef<HTMLDivElement>(null);
   const skillGridRef = useRef<HTMLDivElement>(null);
   const mapParticleCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -962,6 +1076,61 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [inspectedCombatantId, closeCombatantInspect]);
+
+  const inspectedCombatantIdRef = useRef<string | null>(null);
+  inspectedCombatantIdRef.current = inspectedCombatantId;
+
+  const getCombatTokenEl = (instanceId: string): HTMLElement | null =>
+    (cameraLayerRef.current?.querySelector(
+      `[data-combatant-id="${instanceId}"]`
+    ) as HTMLElement | null) ?? null;
+
+  const getCombatTokenRowEl = (instanceId: string): HTMLElement | null =>
+    (cameraLayerRef.current?.querySelector(
+      `[data-combatant-row="${instanceId}"]`
+    ) as HTMLElement | null) ?? null;
+
+  const getCombatLocalCenter = (el: HTMLElement | null): CameraPoint | null => {
+    const layer = cameraLayerRef.current;
+    if (!el || !layer) return null;
+    let x = 0;
+    let y = 0;
+    let node: HTMLElement | null = el;
+    while (node && node !== layer) {
+      x += node.offsetLeft;
+      y += node.offsetTop;
+      node = node.offsetParent as HTMLElement | null;
+    }
+    if (node === layer) {
+      return { x: x + el.offsetWidth / 2, y: y + el.offsetHeight / 2 };
+    }
+    const elRect = el.getBoundingClientRect();
+    const layerRect = layer.getBoundingClientRect();
+    const scale = cameraStateRef.current.scale || 1;
+    return {
+      x: (elRect.left + elRect.width / 2 - layerRect.left) / scale,
+      y: (elRect.top + elRect.height / 2 - layerRect.top) / scale,
+    };
+  };
+
+  const setCombatTokenOffset = (instanceId: string, x: number, y: number) => {
+    const row = getCombatTokenRowEl(instanceId);
+    if (!row) return;
+    row.style.setProperty('--action-offset-x', `${x}px`);
+    row.style.setProperty('--action-offset-y', `${y}px`);
+  };
+
+  const clearSequenceTimers = useCallback(() => {
+    for (const id of sequenceTimersRef.current) window.clearTimeout(id);
+    sequenceTimersRef.current = [];
+  }, []);
+
+  const scheduleSequence = useCallback((fn: () => void, ms: number) => {
+    const id = window.setTimeout(fn, ms);
+    sequenceTimersRef.current.push(id);
+    return id;
+  }, []);
+
   const [revealedEnemySkills, setRevealedEnemySkills] = useState<Record<string, string[]>>(
     () => initialSave?.revealedEnemySkills ?? {}
   );
@@ -2417,8 +2586,28 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     if (!inCombat) {
       setInspectedCombatantId(null);
       setInspectedSkill(null);
+      clearSequenceTimers();
+      const action = actionRef.current;
+      if (action) setCombatTokenOffset(action.attackerId, 0, 0);
+      actionRef.current = null;
+      setBattleAnim(null);
+      setLuckAnim(null);
+      setActionBusy(false);
+      setSkillBarHidden(false);
+      cameraModeRef.current = { type: 'neutral', lambda: CAMERA_NEUTRAL_LAMBDA };
     }
-  }, [inCombat]);
+  }, [inCombat, clearSequenceTimers]);
+
+  useEffect(
+    () => () => {
+      clearSequenceTimers();
+      if (cameraRafRef.current !== null) {
+        cancelAnimationFrame(cameraRafRef.current);
+        cameraRafRef.current = null;
+      }
+    },
+    [clearSequenceTimers]
+  );
 
   const exploreResolvedBgmId = useMemo(
     () =>
@@ -3215,78 +3404,116 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     );
   };
 
-  const playSkillAnimation = (
-    attackerId: string,
-    targetId: string | undefined,
-    attackType: SkillAttackType,
-    onImpact: () => void,
-    particleRef?: SkillParticleRef
-  ) => {
-    const attackerUnit = combatants.find((c) => c.instanceId === attackerId);
+  const runAttackSequence = (opts: AttackSequenceOptions) => {
+    const seqId = `act_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    clearSequenceTimers();
+
+    const previousAction = actionRef.current;
+    if (previousAction) {
+      setCombatTokenOffset(previousAction.attackerId, 0, 0);
+      actionRef.current = null;
+    }
+
+    const attackerUnit =
+      opts.beforeUnits.find((c) => c.instanceId === opts.attackerId) ??
+      combatants.find((c) => c.instanceId === opts.attackerId);
     const resolvedTargetId =
-      targetId ??
+      opts.targetId ??
       combatants.find(
         (c) => c.currentHp > 0 && attackerUnit && c.kind !== attackerUnit.kind
       )?.instanceId;
+    const targetUnit = resolvedTargetId
+      ? opts.beforeUnits.find((c) => c.instanceId === resolvedTargetId) ??
+        combatants.find((c) => c.instanceId === resolvedTargetId)
+      : undefined;
 
-    const atkEl = battleContainerRef.current?.querySelector(`[data-combatant-id="${attackerId}"]`);
-    const tgtEl = resolvedTargetId
-      ? battleContainerRef.current?.querySelector(`[data-combatant-id="${resolvedTargetId}"]`)
-      : null;
-    const arenaRect = arenaRef.current?.getBoundingClientRect();
-    const atkRect = atkEl?.getBoundingClientRect();
-    const tgtRect = tgtEl?.getBoundingClientRect();
+    const atkEl = getCombatTokenEl(opts.attackerId);
+    const tgtEl = resolvedTargetId ? getCombatTokenEl(resolvedTargetId) : null;
+    const startPoint = getCombatLocalCenter(atkEl) ?? { x: 0, y: 0 };
+    const targetPoint = getCombatLocalCenter(tgtEl) ?? startPoint;
+    const attackerRadius = atkEl ? atkEl.offsetWidth / 2 : 26;
+    const targetRadius = tgtEl ? tgtEl.offsetWidth / 2 : 26;
+    const dx = targetPoint.x - startPoint.x;
+    const dy = targetPoint.y - startPoint.y;
+    const distance = Math.hypot(dx, dy) || 1;
+    const isWalking =
+      !opts.remote &&
+      opts.attackType === 'melee' &&
+      Boolean(resolvedTargetId) &&
+      resolvedTargetId !== opts.attackerId &&
+      Boolean(targetUnit && attackerUnit && targetUnit.kind !== attackerUnit.kind);
+    const stopGap = (attackerRadius + targetRadius) * 0.96;
+    const walkDistance = isWalking ? Math.max(0, distance - stopGap) : 0;
+    const walkDx = (dx / distance) * walkDistance;
+    const walkDy = (dy / distance) * walkDistance;
+    const stopPoint = { x: startPoint.x + walkDx, y: startPoint.y + walkDy };
+    const now = performance.now();
 
-    let lungeDx: number | undefined;
-    let lungeDy: number | undefined;
-    let projStartX: number | undefined;
-    let projStartY: number | undefined;
-    let projEndX: number | undefined;
-    let projEndY: number | undefined;
+    actionRef.current = {
+      id: seqId,
+      attackerId: opts.attackerId,
+      targetId: resolvedTargetId,
+      attackType: opts.attackType,
+      phase: isWalking ? 'walk' : 'stance',
+      startAt: now,
+      walkDuration: APPROACH_MS,
+      startPoint,
+      stopPoint,
+      walkDx,
+      walkDy,
+      targetPoint,
+      attackerRadius,
+    };
 
-    if (atkRect && tgtRect) {
-      const ax = atkRect.left + atkRect.width / 2;
-      const ay = atkRect.top + atkRect.height / 2;
-      const tx = tgtRect.left + tgtRect.width / 2;
-      const ty = tgtRect.top + tgtRect.height / 2;
-      const dx = tx - ax;
-      const dy = ty - ay;
-      const dist = Math.hypot(dx, dy) || 1;
-      const stopGap = (atkRect.width + tgtRect.width) * 0.48;
-      const ratio = Math.max(0, (dist - stopGap) / dist);
-      lungeDx = dx * ratio;
-      lungeDy = dy * ratio;
+    setCombatTokenOffset(opts.attackerId, 0, 0);
+    setActionBusy(true);
+    setSkillBarHidden(true);
+    setBattleAnim({
+      attackerId: opts.attackerId,
+      targetId: resolvedTargetId,
+      kind: opts.attackType,
+      phase: isWalking ? 'walk' : 'stance',
+    });
+    cameraModeRef.current = isWalking
+      ? {
+          type: 'follow',
+          point: startPoint,
+          scale: CAMERA_WALK_START_SCALE,
+          lambda: 8,
+        }
+      : {
+          type: 'follow',
+          point: stopPoint,
+          scale: CAMERA_PROJECTILE_START_SCALE,
+          lambda: 8,
+        };
 
-      if (arenaRect) {
-        projStartX = ax - arenaRect.left;
-        projStartY = ay - arenaRect.top;
-        projEndX = tx - arenaRect.left;
-        projEndY = ty - arenaRect.top;
-      }
-    } else if (atkRect && arenaRect) {
-      projStartX = atkRect.left + atkRect.width / 2 - arenaRect.left;
-      projStartY = atkRect.top + atkRect.height / 2 - arenaRect.top;
-      projEndX = projStartX;
-      projEndY = projStartY;
+    const particleCfg = resolveParticleConfig(opts.particleRef?.emitterId);
+    const pScale = opts.particleRef?.scale ?? 1;
+    const pRot = opts.particleRef?.rotation ?? 0;
+    const pOffX = opts.particleRef?.offsetX ?? 0;
+    const pOffY = opts.particleRef?.offsetY ?? 0;
+
+    if (particleCfg && opts.particleRef?.mode === 'caster') {
+      combatParticleSysRef.current?.spawnBurst(
+        particleCfg,
+        startPoint.x + pOffX,
+        startPoint.y + pOffY,
+        pRot,
+        pScale
+      );
     }
 
-    const particleCfg = resolveParticleConfig(particleRef?.emitterId);
-    const pScale = particleRef?.scale ?? 1;
-    const pRot = particleRef?.rotation ?? 0;
-    const pOffX = particleRef?.offsetX ?? 0;
-    const pOffY = particleRef?.offsetY ?? 0;
+    const seqAlive = () => actionRef.current?.id === seqId;
 
-    if (particleCfg && particleRef?.mode === 'caster' && projStartX !== undefined && projStartY !== undefined) {
-      combatParticleSysRef.current?.spawnBurst(particleCfg, projStartX + pOffX, projStartY + pOffY, pRot, pScale);
-    }
-
-    if (multiplayerRole === 'host' && effectiveEncounterId) {
-      const animPayload = {
+    const broadcastStrike = () => {
+      if (opts.remote || multiplayerRole !== 'host' || !effectiveEncounterId) return;
+      const animPayload: NonNullable<WorldSnapshot['lastCombatAnim']> = {
         id: `anim_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         encounterId: effectiveEncounterId,
-        attackerId,
+        attackerId: opts.attackerId,
         targetId: resolvedTargetId,
-        kind: attackType,
+        kind: opts.attackType,
         at: Date.now(),
       };
       lastCombatAnimRef.current = animPayload;
@@ -3294,60 +3521,297 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         lastCombatAnim: animPayload,
         includeStaticWorld: false,
       });
-    }
+    };
 
-    if (attackType === 'support') {
-      setBattleAnim({ attackerId, targetId: resolvedTargetId, kind: 'support', phase: 'impact' });
-      if (particleCfg && particleRef?.mode !== 'caster' && projEndX !== undefined && projEndY !== undefined) {
-        combatParticleSysRef.current?.spawnBurst(particleCfg, projEndX + pOffX, projEndY + pOffY, pRot, pScale);
+    const spawnImpactBurst = () => {
+      if (particleCfg && opts.particleRef?.mode !== 'caster') {
+        combatParticleSysRef.current?.spawnBurst(
+          particleCfg,
+          targetPoint.x + pOffX,
+          targetPoint.y + pOffY,
+          pRot,
+          pScale
+        );
       }
-      onImpact();
-      setTimeout(() => setBattleAnim(null), 260);
-      return;
-    }
+    };
 
-    setBattleAnim({
-      attackerId,
-      targetId: resolvedTargetId,
-      kind: attackType,
-      phase: 'lunge',
-      lungeDx,
-      lungeDy,
-      projStartX,
-      projStartY,
-      projEndX,
-      projEndY,
-    });
+    const finishSequence = () => {
+      if (!seqAlive()) return;
+      const action = actionRef.current;
+      if (action) setCombatTokenOffset(action.attackerId, 0, 0);
+      actionRef.current = null;
+      setBattleAnim(null);
+      setActionBusy(false);
+      setSkillBarHidden(false);
+      cameraModeRef.current = { type: 'neutral', lambda: CAMERA_NEUTRAL_LAMBDA };
+    };
 
-    if (attackType === 'ranged' || attackType === 'magic') {
-      requestAnimationFrame(() => {
-        setBattleAnim((cur) => (cur && cur.phase === 'lunge' ? { ...cur, phase: 'travel' } : cur));
+    const beginRetreat = () => {
+      if (!seqAlive()) return;
+      if (opts.remote) {
+        setBattleAnim(null);
+        finishSequence();
+        return;
+      }
+      const action = actionRef.current;
+      if (!action) return;
+      action.phase = 'retreat';
+      action.retreatStartAt = performance.now();
+      action.retreatDuration = RETREAT_MS;
+      action.retreatFromX = action.walkDx;
+      action.retreatFromY = action.walkDy;
+      cameraModeRef.current = { type: 'neutral', lambda: CAMERA_NEUTRAL_LAMBDA };
+      scheduleSequence(finishSequence, RETREAT_MS);
+    };
+
+    const impact = () => {
+      if (!seqAlive()) return;
+      const action = actionRef.current;
+      if (!action) return;
+      action.phase = 'whip';
+      setBattleAnim({
+        attackerId: opts.attackerId,
+        targetId: resolvedTargetId,
+        kind: opts.attackType,
+        phase: 'impact',
+        ...(action.projectile
+          ? {
+              projStartX: action.projectile.start.x,
+              projStartY: action.projectile.start.y,
+              projEndX: action.projectile.end.x,
+              projEndY: action.projectile.end.y,
+              projDuration: action.projectile.duration,
+            }
+          : {}),
       });
-      if (particleCfg && particleRef?.mode === 'projectile' && projStartX !== undefined && projStartY !== undefined && projEndX !== undefined && projEndY !== undefined) {
-        const midX = (projStartX + projEndX) * 0.5;
-        const midY = (projStartY + projEndY) * 0.5;
-        combatParticleSysRef.current?.spawnBurst(particleCfg, projStartX + pOffX, projStartY + pOffY, pRot, pScale * 0.7);
-        setTimeout(() => {
-          combatParticleSysRef.current?.spawnBurst(particleCfg, midX + pOffX, midY + pOffY, pRot, pScale * 0.85);
-        }, 100);
-      }
-    }
+      spawnImpactBurst();
+      opts.onImpact();
 
-    setTimeout(() => {
-      setBattleAnim((cur) => (cur ? { ...cur, phase: 'impact' } : null));
-      if (particleCfg && particleRef?.mode !== 'caster' && projEndX !== undefined && projEndY !== undefined) {
-        combatParticleSysRef.current?.spawnBurst(particleCfg, projEndX + pOffX, projEndY + pOffY, pRot, pScale);
-      }
-      onImpact();
-      setTimeout(() => {
-        if (attackType === 'melee') {
-          setBattleAnim((cur) => (cur ? { ...cur, phase: 'return' } : null));
-          setTimeout(() => setBattleAnim(null), 180);
-        } else {
+      const beforeTarget = resolvedTargetId
+        ? opts.beforeUnits.find((c) => c.instanceId === resolvedTargetId)
+        : undefined;
+      const afterTarget = resolvedTargetId
+        ? opts.afterUnits.find((c) => c.instanceId === resolvedTargetId)
+        : undefined;
+      const damage =
+        Math.max(0, (beforeTarget?.currentHp ?? 0) - (afterTarget?.currentHp ?? 0)) +
+        Math.max(0, (beforeTarget?.shield ?? 0) - (afterTarget?.shield ?? 0));
+      const targetMaxHp = Math.max(
+        1,
+        targetUnit?.maxHp ?? beforeTarget?.maxHp ?? 1
+      );
+      const ratio = clampNumber(damage / targetMaxHp, 0, 1);
+      const peakScale = 1.32 + 0.34 * (1 - Math.exp(-3.5 * ratio));
+      const dirLength =
+        Math.hypot(action.targetPoint.x - action.stopPoint.x, action.targetPoint.y - action.stopPoint.y) || 1;
+      const dirX = (action.targetPoint.x - action.stopPoint.x) / dirLength;
+      const dirY = (action.targetPoint.y - action.stopPoint.y) / dirLength;
+
+      cameraModeRef.current = {
+        type: 'whip',
+        from: { ...cameraStateRef.current },
+        toPoint: action.targetPoint,
+        toScale: peakScale,
+        startAt: performance.now(),
+        duration: WHIP_MS,
+        recoilX: dirX * 10,
+        recoilY: dirY * 10,
+      };
+
+      scheduleSequence(() => {
+        if (!seqAlive()) return;
+        const reboundAction = actionRef.current;
+        if (!reboundAction) return;
+        reboundAction.phase = 'rebound';
+        cameraModeRef.current = {
+          type: 'centered',
+          point: reboundAction.targetPoint,
+          scale: CAMERA_REBOUND_SCALE,
+          lambda: 9.5,
+        };
+        scheduleSequence(() => {
+          if (!seqAlive()) return;
+          setBattleAnim((cur) =>
+            cur && cur.attackerId === opts.attackerId
+              ? { ...cur, phase: 'return' }
+              : cur
+          );
+        }, REBOUND_HIT_MS);
+        scheduleSequence(() => {
+          if (!seqAlive()) return;
           setBattleAnim(null);
+          beginRetreat();
+        }, REBOUND_HOLD_MS);
+      }, WHIP_MS);
+    };
+
+    const beginStrike = () => {
+      if (!seqAlive()) return;
+      const action = actionRef.current;
+      if (!action) return;
+      action.phase = 'stance';
+      broadcastStrike();
+
+      if (opts.attackType === 'ranged' || opts.attackType === 'magic') {
+        action.projectile = {
+          start: action.stopPoint,
+          end: action.targetPoint,
+          startAt: performance.now(),
+          duration: PROJECTILE_MS,
+          scaleStart: CAMERA_PROJECTILE_START_SCALE,
+          scaleEnd: CAMERA_PROJECTILE_END_SCALE,
+        };
+        setBattleAnim({
+          attackerId: opts.attackerId,
+          targetId: resolvedTargetId,
+          kind: opts.attackType,
+          phase: 'stance',
+          projStartX: action.stopPoint.x,
+          projStartY: action.stopPoint.y,
+          projEndX: action.targetPoint.x,
+          projEndY: action.targetPoint.y,
+          projDuration: PROJECTILE_MS,
+        });
+        if (
+          particleCfg &&
+          opts.particleRef?.mode === 'projectile'
+        ) {
+          const midX = (action.stopPoint.x + action.targetPoint.x) * 0.5;
+          const midY = (action.stopPoint.y + action.targetPoint.y) * 0.5;
+          combatParticleSysRef.current?.spawnBurst(
+            particleCfg,
+            action.stopPoint.x + pOffX,
+            action.stopPoint.y + pOffY,
+            pRot,
+            pScale * 0.7
+          );
+          scheduleSequence(() => {
+            if (!seqAlive()) return;
+            combatParticleSysRef.current?.spawnBurst(
+              particleCfg,
+              midX + pOffX,
+              midY + pOffY,
+              pRot,
+              pScale * 0.85
+            );
+          }, 100);
         }
-      }, 180);
-    }, 220);
+        requestAnimationFrame(() => {
+          if (!seqAlive()) return;
+          const current = actionRef.current;
+          if (!current) return;
+          current.phase = 'projectile';
+          if (current.projectile) current.projectile.startAt = performance.now();
+          setBattleAnim((cur) =>
+            cur && cur.attackerId === opts.attackerId && cur.phase === 'stance'
+              ? { ...cur, phase: 'travel' }
+              : cur
+          );
+        });
+        scheduleSequence(impact, PROJECTILE_MS + 20);
+      } else {
+        scheduleSequence(impact, STRIKE_WINDUP_MS);
+      }
+    };
+
+    const runStance = () => {
+      if (!seqAlive()) return;
+      const action = actionRef.current;
+      if (!action) return;
+      action.phase = 'stance';
+      setCombatTokenOffset(opts.attackerId, action.walkDx, action.walkDy);
+      setBattleAnim((cur) =>
+        cur && cur.attackerId === opts.attackerId ? { ...cur, phase: 'stance' } : cur
+      );
+      cameraModeRef.current = {
+        type: 'follow',
+        point: action.stopPoint,
+        scale:
+          opts.attackType === 'melee'
+            ? CAMERA_STANCE_SCALE
+            : CAMERA_PROJECTILE_START_SCALE,
+        lambda: 9,
+      };
+
+      const attackerKind = attackerUnit?.kind;
+      const side: CoinAnchorSide =
+        opts.attackType === 'melee'
+          ? 'below'
+          : attackerKind === 'hero'
+          ? 'right'
+          : 'left';
+      const anchor: CoinAnchor =
+        side === 'below'
+          ? {
+              x: action.stopPoint.x,
+              y: action.stopPoint.y + action.attackerRadius + 10,
+              side,
+            }
+          : side === 'right'
+          ? {
+              x: action.stopPoint.x + action.attackerRadius + 14,
+              y: action.stopPoint.y,
+              side,
+            }
+          : {
+              x: action.stopPoint.x - action.attackerRadius - 14,
+              y: action.stopPoint.y,
+              side,
+            };
+
+      const proceed = () => beginStrike();
+      const hasLuck =
+        !opts.remote &&
+        Boolean(
+          opts.luckEvents &&
+            opts.luckEvents.some((ev) => ev.kind === 'coin' || ev.kind === 'dice')
+        );
+      const luckFn = playLuckAnimationRef.current;
+      if (hasLuck && luckFn) {
+        luckFn(
+          opts.luckActorName,
+          opts.luckSkillName,
+          opts.luckEvents ?? [],
+          () => {
+            if (!seqAlive()) return;
+            scheduleSequence(proceed, 0);
+          },
+          anchor
+        );
+      } else {
+        scheduleSequence(proceed, STANCE_HOLD_MS);
+      }
+    };
+
+    if (opts.remote) {
+      beginStrike();
+    } else if (isWalking) {
+      scheduleSequence(runStance, APPROACH_MS);
+    } else {
+      scheduleSequence(runStance, 0);
+    }
+  };
+
+  // Remote snapshot playback: no walk/coin, the host already broadcast the coin toss.
+  const playSkillAnimation = (
+    attackerId: string,
+    targetId: string | undefined,
+    attackType: SkillAttackType,
+    onImpact: () => void,
+    particleRef?: SkillParticleRef
+  ) => {
+    runAttackSequence({
+      attackerId,
+      targetId,
+      attackType,
+      onImpact,
+      particleRef,
+      remote: true,
+      luckActorName: '',
+      luckSkillName: '',
+      beforeUnits: combatants,
+      afterUnits: combatants,
+    });
   };
   triggerCombatAnimationRef.current = playSkillAnimation;
 
@@ -3474,6 +3938,144 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     return () => cancelAnimationFrame(raf);
   }, [inCombat, victoryResult]);
 
+  useEffect(() => {
+    const cameraActive = inCombat || Boolean(victoryResult);
+    if (!cameraActive) {
+      if (cameraRafRef.current !== null) {
+        cancelAnimationFrame(cameraRafRef.current);
+        cameraRafRef.current = null;
+      }
+      const layer = cameraLayerRef.current;
+      if (layer) layer.style.transform = 'translate3d(0px, 0px, 0) scale(1)';
+      cameraStateRef.current = { x: 0, y: 0, scale: 1 };
+      cameraModeRef.current = { type: 'neutral', lambda: CAMERA_NEUTRAL_LAMBDA };
+      return;
+    }
+
+    cameraLastTsRef.current = performance.now();
+
+    const tick = (now: number) => {
+      const dt = clampNumber((now - cameraLastTsRef.current) / 1000, 0.001, 0.05);
+      cameraLastTsRef.current = now;
+      const layer = cameraLayerRef.current;
+      if (layer) {
+        const width = layer.clientWidth || 1;
+        const height = layer.clientHeight || 1;
+        const centerX = width / 2;
+        const centerY = height / 2;
+        const action = actionRef.current;
+        let mode: CombatCameraMode = cameraModeRef.current;
+
+        if (action) {
+          if (action.phase === 'walk') {
+            const u = clampNumber((now - action.startAt) / action.walkDuration, 0, 1);
+            const eased = easeInOutCubic(u);
+            setCombatTokenOffset(
+              action.attackerId,
+              action.walkDx * eased,
+              action.walkDy * eased
+            );
+            mode = {
+              type: 'follow',
+              point: {
+                x: lerpNumber(action.startPoint.x, action.stopPoint.x, eased),
+                y: lerpNumber(action.startPoint.y, action.stopPoint.y, eased),
+              },
+              scale: lerpNumber(
+                CAMERA_WALK_START_SCALE,
+                CAMERA_WALK_END_SCALE,
+                eased
+              ),
+              lambda: 8,
+            };
+          } else if (action.phase === 'projectile' && action.projectile) {
+            const u = clampNumber(
+              (now - action.projectile.startAt) / action.projectile.duration,
+              0,
+              1
+            );
+            const eased = easeInOutCubic(u);
+            mode = {
+              type: 'follow',
+              point: {
+                x: lerpNumber(action.projectile.start.x, action.projectile.end.x, eased),
+                y: lerpNumber(action.projectile.start.y, action.projectile.end.y, eased),
+              },
+              scale: lerpNumber(
+                action.projectile.scaleStart,
+                action.projectile.scaleEnd,
+                eased
+              ),
+              lambda: 16,
+            };
+          } else if (action.phase === 'retreat') {
+            const retreatStart = action.retreatStartAt ?? now;
+            const retreatDuration = action.retreatDuration ?? RETREAT_MS;
+            const u = clampNumber((now - retreatStart) / retreatDuration, 0, 1);
+            const eased = easeInOutCubic(u);
+            setCombatTokenOffset(
+              action.attackerId,
+              lerpNumber(action.retreatFromX ?? 0, 0, eased),
+              lerpNumber(action.retreatFromY ?? 0, 0, eased)
+            );
+          }
+        }
+
+        if (inspectedCombatantIdRef.current) {
+          mode = { type: 'neutral', lambda: 14 };
+        }
+
+        const cam = cameraStateRef.current;
+        if (mode.type === 'whip') {
+          const u = clampNumber((now - mode.startAt) / mode.duration, 0, 1);
+          const eased = Math.pow(u, 2.2);
+          const endX = -(mode.toPoint.x - centerX) * mode.toScale;
+          const endY = -(mode.toPoint.y - centerY) * mode.toScale;
+          cam.scale = lerpNumber(mode.from.scale, mode.toScale, eased);
+          cam.x = lerpNumber(mode.from.x, endX, eased) + mode.recoilX * (1 - eased);
+          cam.y = lerpNumber(mode.from.y, endY, eased) + mode.recoilY * (1 - eased);
+        } else if (mode.type === 'centered') {
+          const alpha = 1 - Math.exp(-mode.lambda * dt);
+          cam.scale += (mode.scale - cam.scale) * alpha;
+          cam.x = -(mode.point.x - centerX) * cam.scale;
+          cam.y = -(mode.point.y - centerY) * cam.scale;
+        } else if (mode.type === 'follow') {
+          const alpha = 1 - Math.exp(-mode.lambda * dt);
+          cam.scale += (mode.scale - cam.scale) * alpha;
+          const desiredX = -(mode.point.x - centerX) * cam.scale;
+          const desiredY = -(mode.point.y - centerY) * cam.scale;
+          cam.x += (desiredX - cam.x) * alpha;
+          cam.y += (desiredY - cam.y) * alpha;
+        } else {
+          const alpha = 1 - Math.exp(-mode.lambda * dt);
+          cam.x += (0 - cam.x) * alpha;
+          cam.y += (0 - cam.y) * alpha;
+          cam.scale += (1 - cam.scale) * alpha;
+        }
+
+        cam.scale = clampNumber(cam.scale, 1, 2.4);
+        const maxX = Math.max(0, (cam.scale - 1) * centerX);
+        const maxY = Math.max(0, (cam.scale - 1) * centerY);
+        cam.x = clampNumber(cam.x, -maxX, maxX);
+        cam.y = clampNumber(cam.y, -maxY, maxY);
+
+        layer.style.transform = `translate3d(${cam.x.toFixed(2)}px, ${cam.y.toFixed(
+          2
+        )}px, 0) scale(${cam.scale.toFixed(4)})`;
+        layer.style.setProperty('--camera-scale', cam.scale.toFixed(4));
+      }
+      cameraRafRef.current = requestAnimationFrame(tick);
+    };
+
+    cameraRafRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (cameraRafRef.current !== null) {
+        cancelAnimationFrame(cameraRafRef.current);
+        cameraRafRef.current = null;
+      }
+    };
+  }, [inCombat, victoryResult]);
+
   const spawnPopupsFromDiff = (before: CombatantState[], after: CombatantState[]) => {
     const nextPopups: Array<{ id: string; targetId: string; text: string; color: string }> = [];
     for (const a of after) {
@@ -3514,7 +4116,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     }
   };
 
-  const isBusyAnimating = Boolean(battleAnim) || Boolean(luckAnim);
+  const isBusyAnimating = Boolean(battleAnim) || Boolean(luckAnim) || actionBusy;
 
   const isLocalPlayersTurn =
     multiplayerRole === 'singleplayer' ||
@@ -3755,8 +4357,17 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         getBagForController(target.controllerId ?? localControllerId)
       );
 
-      const finishEnemySkill = () => {
-        playSkillAnimation(activeActor.instanceId, target.instanceId, atkType, () => {
+      runAttackSequence({
+        attackerId: activeActor.instanceId,
+        targetId: target.instanceId,
+        attackType: atkType,
+        particleRef: chosenSkill.particleRef,
+        luckEvents: res.luckEvents,
+        luckActorName: activeActor.name,
+        luckSkillName: chosenSkill.name,
+        beforeUnits: latestCombatants,
+        afterUnits: res.updatedCombatants,
+        onImpact: () => {
           playScriptSounds(res.soundTriggers);
           spawnPopupsFromDiff(latestCombatants, res.updatedCombatants);
           const cc = consumeScriptResultTelemetry(res, undefined, res.updatedCombatants);
@@ -3774,14 +4385,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             return;
           }
           runLifecycleAndAdvance(activeActor, res.updatedCombatants, res.updatedGlobalVars, encId ?? undefined);
-        }, chosenSkill.particleRef);
-      };
-
-      if (res.luckEvents && res.luckEvents.length > 0) {
-        playLuckAnimation(activeActor.name, chosenSkill.name, res.luckEvents, finishEnemySkill);
-      } else {
-        finishEnemySkill();
-      }
+        },
+      });
     }, 1450);
 
     return () => {
@@ -3878,7 +4483,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     actorName: string,
     skillName: string,
     events: LuckEvent[],
-    onDone: () => void
+    onDone: () => void,
+    anchor?: CoinAnchor | null
   ) => {
     if (multiplayerRole === 'host' && effectiveEncounterId) {
       broadcastWorldSnapshot({
@@ -3897,10 +4503,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const hasDice = events.some((e) => e.kind === 'dice');
     if (hasCoin) audioEngine.playSound('sfx_coin', scenario.mediaPool ?? []);
     if (hasDice) audioEngine.playSound('sfx_dice', scenario.mediaPool ?? []);
-    setLuckAnim({ actorName, skillName, events, phase: 'rolling' });
-    setTimeout(() => {
+    setLuckAnim({ actorName, skillName, events, phase: 'rolling', anchor: anchor ?? null });
+    scheduleSequence(() => {
       setLuckAnim((prev) => (prev ? { ...prev, phase: 'settled' } : null));
-      setTimeout(() => {
+      scheduleSequence(() => {
         setLuckAnim(null);
         onDone();
       }, 500);
@@ -3909,7 +4515,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   playLuckAnimationRef.current = playLuckAnimation;
 
   const executeHeroSkillOnTarget = (skill: Skill, explicitTargetId?: string) => {
-    if (!activeActor || activeActor.kind !== 'hero' || battleAnim || luckAnim) return;
+    if (!activeActor || activeActor.kind !== 'hero' || battleAnim || luckAnim || actionBusy) return;
     if (!isLocalPlayersTurn) {
       setBanner(`Waiting for ${activeActor.name}'s player...`);
       return;
@@ -3993,8 +4599,17 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       getBagForController(actorCtrlId)
     );
 
-    const finishHeroSkill = () => {
-      playSkillAnimation(activeActor.instanceId, target?.instanceId, atkType, () => {
+    runAttackSequence({
+      attackerId: activeActor.instanceId,
+      targetId: target?.instanceId,
+      attackType: atkType,
+      particleRef: skill.particleRef,
+      luckEvents: res.luckEvents,
+      luckActorName: activeActor.name,
+      luckSkillName: skill.name,
+      beforeUnits: combatants,
+      afterUnits: res.updatedCombatants,
+      onImpact: () => {
         audioEngine.playSound(atkType === 'magic' || atkType === 'support' ? 'sfx_magic' : 'sfx_hit', scenario.mediaPool ?? []);
         playScriptSounds(res.soundTriggers);
         spawnPopupsFromDiff(combatants, res.updatedCombatants);
@@ -4016,18 +4631,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           return;
         }
         runLifecycleAndAdvance(activeActor, res.updatedCombatants, res.updatedGlobalVars, localEncounterId ?? undefined);
-      }, skill.particleRef);
-    };
-
-    if (res.luckEvents && res.luckEvents.length > 0) {
-      playLuckAnimation(activeActor.name, skill.name, res.luckEvents, finishHeroSkill);
-    } else {
-      finishHeroSkill();
-    }
+      },
+    });
   };
 
   const handleHeroSkill = (skill: Skill) => {
-    if (!activeActor || activeActor.kind !== 'hero' || battleAnim || luckAnim) return;
+    if (!activeActor || activeActor.kind !== 'hero' || battleAnim || luckAnim || actionBusy) return;
     const cdLeft = activeActor.skillCooldowns?.[skill.id] ?? 0;
     if (cdLeft > 0) {
       setBanner(`${skill.name} is on cooldown (${cdLeft}T remaining)!`);
@@ -7282,6 +7891,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       isBossCombat ||
       battleAnim ||
       luckAnim ||
+      actionBusy ||
       escapeBonusQueue ||
       !isLocalPlayersTurn ||
       activeActor?.kind !== 'hero'
@@ -7586,16 +8196,34 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             : 'support');
         const finishPeerSkill = () => {
           if (enc.encounterId === effectiveEncounterId) {
-            playSkillAnimation(
-              actor.instanceId,
+            runAttackSequence({
+              attackerId: actor.instanceId,
               targetId,
-              peerAtkType,
-              () => {
+              attackType: peerAtkType,
+              particleRef: skill.particleRef,
+              luckEvents: res.luckEvents,
+              luckActorName: actor.name,
+              luckSkillName: skill.name,
+              beforeUnits: enc.combatants,
+              afterUnits: res.updatedCombatants,
+              onImpact: () => {
                 runLifecycleAndAdvance(actor, res.updatedCombatants, res.updatedGlobalVars, enc.encounterId);
               },
-              skill.particleRef
-            );
+            });
           } else {
+            if (res.luckEvents && res.luckEvents.length > 0) {
+              broadcastWorldSnapshot({
+                lastLuckAnim: {
+                  id: `luck_peer_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                  encounterId: enc.encounterId,
+                  actorName: actor.name,
+                  skillName: skill.name,
+                  events: res.luckEvents,
+                  at: Date.now(),
+                },
+                includeStaticWorld: false,
+              });
+            }
             broadcastWorldSnapshot({
               lastCombatAnim: {
                 id: `anim_peer_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -7613,26 +8241,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           }
         };
 
-        if (res.luckEvents && res.luckEvents.length > 0) {
-          if (enc.encounterId === effectiveEncounterId) {
-            playLuckAnimation(actor.name, skill.name, res.luckEvents, finishPeerSkill);
-          } else {
-            broadcastWorldSnapshot({
-              lastLuckAnim: {
-                id: `luck_peer_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-                encounterId: enc.encounterId,
-                actorName: actor.name,
-                skillName: skill.name,
-                events: res.luckEvents,
-                at: Date.now(),
-              },
-              includeStaticWorld: false,
-            });
-            window.setTimeout(finishPeerSkill, 1020);
-          }
-        } else {
-          finishPeerSkill();
-        }
+        finishPeerSkill();
         return;
       }
 
@@ -9339,11 +9948,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               minHeight: 0,
               overflow: combatHudStyle === 'radial' && inspectedCombatantId ? 'visible' : 'auto',
               position: 'relative',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
               padding: isCompactMobile ? '2px 2vw' : '0 6vw',
               gap: isCompactMobile ? 12 : 40,
+              boxSizing: 'border-box',
               transform:
                 combatHudStyle === 'radial' && inspectedCombatantId
                   ? inspectCameraTransform
@@ -9352,6 +9959,21 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               willChange: 'transform',
             }}
           >
+            <div
+              ref={cameraLayerRef}
+              style={{
+                position: 'relative',
+                width: '100%',
+                height: '100%',
+                boxSizing: 'border-box',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: isCompactMobile ? 12 : 40,
+                transformOrigin: '50% 50%',
+                willChange: 'transform',
+              }}
+            >
             <canvas
               ref={combatParticleCanvasRef}
               style={{
@@ -9382,16 +10004,13 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 const manaMax = h.maxMana ?? 50;
                 const manaCur = h.currentMana ?? manaMax;
                 const manaPct = manaMax > 0 ? Math.max(0, Math.min(100, (manaCur / manaMax) * 100)) : 0;
-                const isLunging =
-                  battleAnim?.attackerId === h.instanceId &&
-                  battleAnim.kind === 'melee' &&
-                  (battleAnim.phase === 'lunge' || battleAnim.phase === 'impact');
                 const isHit = battleAnim?.targetId === h.instanceId && battleAnim.phase === 'impact';
 
                 return (
                   <div
                     key={h.instanceId}
                     data-combatant-token="true"
+                    data-combatant-row={h.instanceId}
                     onClick={(e) => {
                       if (combatHudStage !== 'ready' || h.currentHp <= 0) return;
                       if (pendingConfirmSkill && isAllyConfirmTarget) {
@@ -9423,12 +10042,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       cursor: combatHudStage === 'ready' && h.currentHp > 0 ? 'pointer' : 'default',
                       pointerEvents: combatHudStage === 'ready' ? 'auto' : 'none',
                       opacity: h.currentHp <= 0 ? 0.35 : 1,
-                      transform: isLunging
-                        ? `translate(${battleAnim?.lungeDx ?? (isCompactMobile ? 120 : 260)}px, ${battleAnim?.lungeDy ?? 0}px) scale(1.08)`
-                        : isHit
+                      transform: isHit
                         ? 'translateX(-12px)'
-                        : 'translateX(0)',
-                      transition: 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)',
+                        : 'translate3d(var(--action-offset-x, 0px), var(--action-offset-y, 0px), 0)',
+                      transition: isHit ? 'transform 0.18s cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
                     }}
                   >
                     {combatHudStyle === 'radial' ? (
@@ -9558,19 +10175,24 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             </div>
 
             {/* Ranged / Magic Projectile Visual */}
-            {battleAnim && (battleAnim.kind === 'ranged' || battleAnim.kind === 'magic') && (
+            {battleAnim &&
+              (battleAnim.kind === 'ranged' || battleAnim.kind === 'magic') &&
+              battleAnim.projStartX !== undefined &&
+              (battleAnim.phase === 'stance' ||
+                battleAnim.phase === 'travel' ||
+                battleAnim.phase === 'impact') && (
               <div
                 style={{
                   position: 'absolute',
                   left:
                     battleAnim.projStartX !== undefined && battleAnim.projEndX !== undefined
-                      ? battleAnim.phase === 'lunge'
+                      ? battleAnim.phase === 'stance'
                         ? battleAnim.projStartX
                         : battleAnim.projEndX
                       : '50%',
                   top:
                     battleAnim.projStartY !== undefined && battleAnim.projEndY !== undefined
-                      ? battleAnim.phase === 'lunge'
+                      ? battleAnim.phase === 'stance'
                         ? battleAnim.projStartY
                         : battleAnim.projEndY
                       : '50%',
@@ -9579,10 +10201,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       ? battleAnim.phase === 'impact'
                         ? 'translate(-50%, -50%) scale(1.6)'
                         : 'translate(-50%, -50%) scale(1)'
-                      : battleAnim.phase === 'lunge'
+                      : battleAnim.phase === 'stance'
                       ? 'translate(-120px, -50%) scale(1)'
                       : 'translate(140px, -50%) scale(1.5)',
-                  transition: 'left 0.2s ease-out, top 0.2s ease-out, transform 0.16s ease-out',
+                  transition: `left ${battleAnim.projDuration ?? PROJECTILE_MS}ms cubic-bezier(0.45, 0, 0.55, 1), top ${
+                    battleAnim.projDuration ?? PROJECTILE_MS
+                  }ms cubic-bezier(0.45, 0, 0.55, 1), transform 0.16s ease-out`,
                   width: isCompactMobile ? 18 : 24,
                   height: isCompactMobile ? 18 : 24,
                   borderRadius: '50%',
@@ -9629,16 +10253,13 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 const spMax = c.maxSp ?? 100;
                 const spCur = c.currentSp ?? spMax;
                 const spPct = computeSpBarPct(spCur, spMax, c.minSp ?? 0);
-                const isLunging =
-                  battleAnim?.attackerId === c.instanceId &&
-                  battleAnim.kind === 'melee' &&
-                  (battleAnim.phase === 'lunge' || battleAnim.phase === 'impact');
                 const isHit = battleAnim?.targetId === c.instanceId && battleAnim.phase === 'impact';
 
                 return (
                   <div
                     key={c.instanceId}
                     data-combatant-token="true"
+                    data-combatant-row={c.instanceId}
                     onClick={(e) => {
                       if (combatHudStage !== 'ready' || c.currentHp <= 0) return;
                       if (pendingConfirmSkill && isEnemyConfirmTarget) {
@@ -9671,12 +10292,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       cursor: combatHudStage === 'ready' && c.currentHp > 0 ? 'pointer' : 'default',
                       pointerEvents: combatHudStage === 'ready' ? 'auto' : 'none',
                       opacity: c.currentHp <= 0 ? 0.3 : 1,
-                      transform: isLunging
-                        ? `translate(${battleAnim?.lungeDx ?? -(isCompactMobile ? 120 : 260)}px, ${battleAnim?.lungeDy ?? 0}px) scale(1.08)`
-                        : isHit
+                      transform: isHit
                         ? 'translateX(14px)'
-                        : 'translateX(0)',
-                      transition: 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)',
+                        : 'translate3d(var(--action-offset-x, 0px), var(--action-offset-y, 0px), 0)',
+                      transition: isHit ? 'transform 0.18s cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
                     }}
                   >
                     {combatHudStyle === 'radial' ? (
@@ -9849,9 +10468,22 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               <div
                 style={{
                   position: 'absolute',
-                  bottom: 14,
-                  left: '50%',
-                  transform: 'translateX(-50%)',
+                  ...(luckAnim.anchor
+                    ? {
+                        left: luckAnim.anchor.x,
+                        top: luckAnim.anchor.y,
+                        transform:
+                          luckAnim.anchor.side === 'below'
+                            ? 'translate(-50%, 0)'
+                            : luckAnim.anchor.side === 'right'
+                            ? 'translate(0, -50%)'
+                            : 'translate(-100%, -50%)',
+                      }
+                    : {
+                        bottom: 14,
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                      }),
                   zIndex: 35,
                   pointerEvents: 'none',
                   display: 'flex',
@@ -9941,13 +10573,16 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 </div>
               </div>
             )}
+            </div>
           </div>
 
           {/* Bottom-Center HUD: Active Player HP/SP + Usable Skills */}
           <div
             ref={skillBarRef}
             className={`combat-skill-bar ${
-              combatHudStage === 'hidden' || (combatHudStyle === 'radial' && Boolean(inspectedCombatantId))
+              combatHudStage === 'hidden' ||
+              skillBarHidden ||
+              (combatHudStyle === 'radial' && Boolean(inspectedCombatantId))
                 ? 'hidden'
                 : ''
             }`}
@@ -9957,10 +10592,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               margin: '0 auto',
               zIndex: 10,
               flexShrink: 0,
-              pointerEvents:
-                combatHudStage === 'ready' && !(combatHudStyle === 'radial' && Boolean(inspectedCombatantId))
-                  ? 'auto'
-                  : 'none',
             }}
           >
             {/* PC Skill Hover Drawer — slides up smoothly from underneath the purple bar */}

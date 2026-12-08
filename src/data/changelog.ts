@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev19';
+export const APP_VERSION = 'v3.7.0-dev20';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,19 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev20',
+    date: '2026-12-08',
+    type: 'mini',
+    title: 'Dynamic Combat Camera, Cinematic Attacks & In-Arena Coin Toss',
+    highlights: [
+      '**Frame-Rate-Independent Combat Camera (`PlayAdventure.tsx`):** Wrapped the battle stage in a GPU `translate3d(...) scale(...)` layer driven by `requestAnimationFrame` with `deltaTime` exponential damping (`1 - Math.exp(-lambda * dt)`), clamped arena-edge translation, and higher-priority neutral framing while a unit inspection is open.',
+      '**0.8s Attack Choreography:** Melee skills now walk the attacker to the target over `800ms` while the camera rides their live position (`1.12 -> 1.18`) and tightens to `~1.24x`, holding stance for the SP coin toss before the strike.',
+      '**In-Arena Contextual Coin Toss:** Melee coin tosses appear directly under the attacker; ranged/stationary Hero skills place it to the right of the Hero and monster skills to the left, facing the arena center.',
+      '**Projectile Tracking & Peak-Speed Whip-Zoom:** Ranged projectiles are tracked by the camera (`1.13 -> 1.24`, `lambda = 16`), impact computes `peakScale = 1.32 + 0.34 * (1 - Math.exp(-3.5 * ratio))`, whips inward over `135ms` (`u^2.2`) with hit recoil, rebounds to `~1.12x` centered on the enemy (`lambda = 9.5`), waits `340ms`, then retreats with a neutral camera reset (`lambda = 5.2`).',
+      '**Skill Bar Auto-Hide & Cleanup:** The bottom skill HUD slides out during actions and returns only after the retreat finishes; all combat camera rAF loops, coin timers, and sequence timeouts are cancelled on combat exit or unmount.',
+    ],
+  },
   {
     version: 'v3.7.0-dev19',
     date: '2026-12-08',

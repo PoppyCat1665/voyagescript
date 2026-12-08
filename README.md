@@ -74,6 +74,13 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev20 (2026-12-08)
+- **Dynamic Frame-Rate-Independent Combat Camera (`PlayAdventure.tsx`)**: Wrapped the battle stage in a GPU `translate3d(x, y, 0) scale(s)` layer driven by `requestAnimationFrame` with `deltaTime` exponential damping (`1 - Math.exp(-lambda * dt)`), clamped arena-edge translation, and neutral framing while a unit inspection modal is open.
+- **Cinematic `0.8s` Attack Choreography**: Melee attackers walk to their target over `800ms` while the camera follows their live position (`1.12 -> 1.18`) and tightens to `~1.24x`; ranged/magic skills track the projectile (`1.13 -> 1.24`, `lambda = 16`) until impact.
+- **Contextual In-Arena SP Coin Toss**: Coin tosses appear under the attacker for melee, to the right of Hero tokens for ranged/stationary skills, and to the left of monster tokens — facing the arena center — before the strike.
+- **Peak-Speed Whip-Zoom & Rebound**: Impact computes `peakScale = 1.32 + 0.34 * (1 - Math.exp(-3.5 * ratio))`, accelerates inward over `135ms` (`u^2.2`) with hit recoil, rebounds to `~1.12x` centered on the enemy (`lambda = 9.5`), waits `340ms`, then retreats and resets the camera to `{ x: 0, y: 0, scale: 1 }` (`lambda = 5.2`).
+- **Bottom Skill Bar Auto-Hide & Cleanup**: The skill HUD slides down (`translateY(140%)`) during actions and returns after the retreat; all camera rAF loops, coin timers, and sequence timeouts are cleaned up on combat exit/unmount.
+
 ### v3.7.0-dev19 (2026-12-08)
 - **Exact 360° Sword Swing Aiming (`PlayAdventure.tsx`, `index.css`)**: Left-clicking on PC aims the sword swing arc and hit cone at the exact mouse cursor angle (`Math.atan2`), and mobile Sword swings follow the exact active joystick direction (`-75deg` to `+75deg` symmetric sweep).
 
