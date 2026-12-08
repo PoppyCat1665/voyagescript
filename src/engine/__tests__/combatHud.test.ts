@@ -1,0 +1,77 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  COMBAT_HUD_STYLE_STORAGE_KEY,
+  computeRadialDashOffset,
+  DEFAULT_COMBAT_HUD_STYLE,
+  describeSvgArc,
+  getSavedCombatHudStyle,
+  getSpDynamicColor,
+  resetCombatHudStyle,
+  setSavedCombatHudStyle,
+} from '../combatHud';
+
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.get(key) ?? null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
+  };
+}
+
+describe('combatHud style persistence & radial helpers', () => {
+  beforeEach(() => {
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: createMemoryStorage(),
+      configurable: true,
+      writable: true,
+    });
+  });
+
+  it('defaults to radial and persists style in localStorage', () => {
+    expect(getSavedCombatHudStyle()).toBe(DEFAULT_COMBAT_HUD_STYLE);
+    setSavedCombatHudStyle('legacy');
+    expect(getSavedCombatHudStyle()).toBe('legacy');
+    expect(globalThis.localStorage.getItem(COMBAT_HUD_STYLE_STORAGE_KEY)).toBe('legacy');
+
+    globalThis.localStorage.setItem(COMBAT_HUD_STYLE_STORAGE_KEY, 'unknown');
+    expect(getSavedCombatHudStyle('radial')).toBe('radial');
+
+    expect(resetCombatHudStyle()).toBe('radial');
+    expect(getSavedCombatHudStyle()).toBe('radial');
+  });
+
+  it('computes dynamic SP color from grey at 0 to crimson -> vivid blue', () => {
+    expect(getSpDynamicColor(0, 100)).toBe('#8e96a4');
+    expect(getSpDynamicColor(-10, 100)).toBe('#8e96a4');
+    expect(getSpDynamicColor(100, 100)).toBe('rgb(56, 189, 248)');
+    expect(getSpDynamicColor(1, 100)).toBe('rgb(237, 69, 70)');
+    expect(getSpDynamicColor(50, 100)).toBe('rgb(148, 129, 158)');
+  });
+
+  it('computes radial dashoffset and SVG arc path accurately', () => {
+    expect(computeRadialDashOffset(100, 100, 200)).toBeCloseTo(0, 5);
+    expect(computeRadialDashOffset(50, 100, 200)).toBeCloseTo(100, 5);
+    expect(computeRadialDashOffset(0, 100, 200)).toBeCloseTo(200, 5);
+    expect(computeRadialDashOffset(-5, 100, 200)).toBeCloseTo(200, 5);
+
+    const arc = describeSvgArc(50, 50, 40, 190, 255, 1);
+    expect(arc.startsWith('M ')).toBe(true);
+    expect(arc).toContain(' A 40.00 40.00 0 0 1 ');
+  });
+});

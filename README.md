@@ -74,6 +74,10 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev9 (2026-12-08)
+- **Radial Combat HUD & Inspect Camera (`RadialCombatToken.tsx`, `combatHud.ts`, `PlayAdventure.tsx`)**: Added SVG radial token HUD (CW HP ring + current HP number, curved Mana arc + curved `<textPath>` number, dynamic-color SP number), synchronized `0.4s` HUD pop-out & skill bar slide-in, center-sliding PC hover cards, and click-to-inspect camera zoom with opposite-side Skills panel (`Back` / outside click / `Escape`).
+- **Audio & Interface Settings Sections**: Split in-game Settings into **Audio** and **Interface**, with a persisted **Combat HUD** dropdown (`Radial` vs `Legacy`).
+
 ### v3.7.0-dev8 (2026-12-08)
 - **Settings Modal Version Footer (`PlayAdventure.tsx`)**: Replaced `"Saved automatically to this browser."` with the live `APP_VERSION` string.
 

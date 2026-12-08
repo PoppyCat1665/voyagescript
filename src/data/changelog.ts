@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev8';
+export const APP_VERSION = 'v3.7.0-dev9';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,18 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev9',
+    date: '2026-12-08',
+    type: 'mini',
+    title: 'Radial Combat HUD, Synchronized 0.4s Entrance, Inspect Camera & Settings Sections',
+    highlights: [
+      '**Radial Token Stat HUD (`RadialCombatToken.tsx`, `combatHud.ts`):** Added SVG radial HP ring (12 o’clock CW drain + bottom current HP number), curved purple Mana arc with `<textPath>` curved digit (draining top-to-bottom), and dynamic-color SP number (grey at 0, crimson → vivid blue as SP fills), mirrored for monsters.',
+      '**Synchronized 0.4s Pop-Out & Slide-In (`PlayAdventure.tsx`):** Keeps radial HUDs and bottom skill bar hidden until the Diagonal Slash finishes (or `AMBUSH!!`/`DANGER!!` banner starts shrinking), then pops out radial HUDs and slides up the skill bar over `0.4s` before enabling hover/click inputs.',
+      '**Center-Sliding PC Hover Cards & Click-to-Inspect Camera:** Hover cards slide outward toward screen center beside each unit; clicking a hero or monster slides down the skill bar, zooms the camera onto the unit, and slides in the Equipped/Enemy Skills panel from the opposite side (`Back`, click outside, or `Escape` returns to combat).',
+      '**Audio & Interface Settings Sections:** Split the in-game Settings modal into **Audio** and **Interface** sections, with a **Combat HUD** dropdown (`Radial` vs `Legacy`) saved in `localStorage`.',
+    ],
+  },
   {
     version: 'v3.7.0-dev8',
     date: '2026-12-08',

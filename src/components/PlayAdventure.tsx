@@ -81,6 +81,12 @@ import {
 } from '../engine/levelUpEngine';
 import { audioEngine, pickRandomBgmId, resolveBgmSelection } from '../engine/audioEngine';
 import {
+  getSavedCombatHudStyle,
+  resetCombatHudStyle,
+  setSavedCombatHudStyle,
+  type CombatHudStyle,
+} from '../engine/combatHud';
+import {
   computeDiagonalSplitPolygons,
   computeFocusPointPct,
   computeZoomedPointPct,
@@ -90,6 +96,7 @@ import {
   setSavedCombatIntroPreset,
   type DiagonalSplitGeometry,
 } from '../engine/combatIntro';
+import { RadialCombatToken } from './RadialCombatToken';
 import { exportSaveVsp, importSaveVsp } from '../engine/scenarioIO';
 import { PARTICLE_PRESETS, ParticleSystem } from '../engine/particleEngine';
 import { computeWorldChecksum } from '../engine/worldChecksum';
@@ -604,6 +611,9 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   const [combatIntroPreset, setCombatIntroPreset] = useState<CombatIntroPreset>(() =>
     getSavedCombatIntroPreset(scenario.rules?.combatIntroPreset ?? 'slash')
   );
+  const [combatHudStyle, setCombatHudStyle] = useState<CombatHudStyle>(() => getSavedCombatHudStyle());
+  const [settingsTab, setSettingsTab] = useState<'audio' | 'interface'>('audio');
+  const [combatHudStage, setCombatHudStage] = useState<'hidden' | 'entering' | 'ready'>('ready');
   const combatIntroTimersRef = useRef<number[]>([]);
   const clearCombatIntroTimers = useCallback(() => {
     for (const id of combatIntroTimersRef.current) {
@@ -845,6 +855,16 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   const [sfxMuted, setSfxMuted] = useState(() => audioEngine.isSfxMuted());
   const [inspectedSkill, setInspectedSkill] = useState<Skill | null>(null);
   const [inspectedCombatantId, setInspectedCombatantId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!inspectedCombatantId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setInspectedCombatantId(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [inspectedCombatantId]);
   const [revealedEnemySkills, setRevealedEnemySkills] = useState<Record<string, string[]>>(
     () => initialSave?.revealedEnemySkills ?? {}
   );
@@ -1862,6 +1882,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       variant === 'ambush' ? 'AMBUSH!!' : variant === 'danger' ? 'DANGER!!' : undefined;
 
     if (combatIntroPreset === 'instant') {
+      setCombatHudStage('ready');
       startCombatWithEnemyIds(enemyIds, reason, advantage, placementId);
       return;
     }
@@ -1870,14 +1891,19 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const key = Date.now();
 
     if (combatIntroPreset === 'classic') {
+      setCombatHudStage('hidden');
       setCombatTransition({ preset: 'classic', variant, label, key, phase: 'focus' });
       const t1 = window.setTimeout(() => {
         startCombatWithEnemyIds(enemyIds, reason, advantage, placementId);
       }, 460);
+      const tHudEnter = window.setTimeout(() => {
+        setCombatHudStage('entering');
+      }, 550);
       const t2 = window.setTimeout(() => {
         setCombatTransition(null);
+        setCombatHudStage('ready');
       }, 950);
-      combatIntroTimersRef.current = [t1, t2];
+      combatIntroTimersRef.current = [t1, tHudEnter, t2];
       return;
     }
 
@@ -1913,6 +1939,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     // Capture frozen map snapshot immediately at t=0ms while map is still mounted
     const snapshotUrl = captureOverworldSnapshot(heroPos, enemyPos, focusPct, variant);
 
+    setCombatHudStage('hidden');
     setCombatTransition({
       preset: 'slash',
       variant,
@@ -1935,6 +1962,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
     // At t=1000ms (after 1.0s hold), mount EncounterRunner & banner underneath, then slice apart over 1.0s
     const tSplit = window.setTimeout(() => {
+      setCombatHudStage('hidden');
       startCombatWithEnemyIds(enemyIds, reason, advantage, placementId);
       setCombatTransition((prev) =>
         prev && prev.key === key
@@ -1950,10 +1978,15 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     }, 1000);
 
     if (variant === 'normal') {
-      const tDone = window.setTimeout(() => {
+      // Right as diagonal split finishes (t=2000ms), trigger 0.4s HUD pop-out & skill bar slide-in
+      const tReveal = window.setTimeout(() => {
         setCombatTransition((prev) => (prev && prev.key === key ? null : prev));
+        setCombatHudStage('entering');
       }, 2000);
-      combatIntroTimersRef.current = [tFocusIn, tSplit, tDone];
+      const tReady = window.setTimeout(() => {
+        setCombatHudStage('ready');
+      }, 2400);
+      combatIntroTimersRef.current = [tFocusIn, tSplit, tReveal, tReady];
     } else {
       // At t=2000ms (after 1.0s split), halves have slid off-screen; hold mid-top banner for 1.0s (until t=3000ms)
       const tBanner = window.setTimeout(() => {
@@ -1964,7 +1997,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         );
       }, 2000);
 
-      // At t=3000ms (1.0s after split reveal), shrink/move banner to HUD badge & fade danger tint
+      // At t=3000ms (1.0s after split reveal), shrink/move banner to HUD badge, fade danger tint, and trigger 0.4s HUD pop-out
       const tSlam = window.setTimeout(() => {
         const badgeEl = combatEntryBadgeRef.current;
         const vw = Math.max(1, window.innerWidth || viewportSize.w);
@@ -1982,6 +2015,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             scale: Math.max(0.25, Math.min(0.55, rect.height / 72)),
           };
         }
+        setCombatHudStage('entering');
         setCombatTransition((prev) =>
           prev && prev.key === key
             ? { ...prev, bannerTarget, dangerTintFade: true }
@@ -1991,7 +2025,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
       const tDone = window.setTimeout(() => {
         setCombatTransition((prev) => (prev && prev.key === key ? null : prev));
-      }, 3440);
+        setCombatHudStage('ready');
+      }, 3400);
       combatIntroTimersRef.current = [tFocusIn, tSplit, tBanner, tSlam, tDone];
     }
   };
@@ -8931,8 +8966,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         <div
           ref={battleContainerRef}
           onPointerDown={(e) => {
-            if (!(e.target as HTMLElement).closest('[data-combatant-token]')) {
+            const targetEl = e.target as HTMLElement;
+            if (!targetEl.closest('[data-combatant-token]')) {
               setHoveredCombatantId(null);
+              if (combatHudStyle === 'radial' && !targetEl.closest('[data-combat-inspect-panel]')) {
+                setInspectedCombatantId(null);
+              }
             }
           }}
           style={{
@@ -9015,6 +9054,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <button
                 type="button"
+                className={`btn btn-sm ${audioSettingsOpen ? 'btn-primary' : ''}`}
+                onClick={() => setAudioSettingsOpen((v) => !v)}
+                title="Audio & Interface Settings"
+              >
+                <Settings size={13} />
+              </button>
+              <button
+                type="button"
                 className={`btn btn-sm ${aiDmOpen ? 'btn-primary' : ''}`}
                 onClick={() => setAiDmOpen((v) => !v)}
                 title="Open AI GM Free-Form Action Drawer"
@@ -9035,13 +9082,25 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             style={{
               flex: 1,
               minHeight: 0,
-              overflowY: 'auto',
+              overflow: combatHudStyle === 'radial' && inspectedCombatantId ? 'visible' : 'auto',
               position: 'relative',
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
               padding: isCompactMobile ? '2px 2vw' : '0 6vw',
               gap: isCompactMobile ? 12 : 40,
+              transform: (() => {
+                if (combatHudStyle !== 'radial' || !inspectedCombatantId) {
+                  return 'scale(1) translate(0, 0)';
+                }
+                const targetUnit = combatants.find((u) => u.instanceId === inspectedCombatantId);
+                if (!targetUnit) return 'scale(1) translate(0, 0)';
+                return targetUnit.kind === 'hero'
+                  ? 'scale(1.42) translate(25%, -4%)'
+                  : 'scale(1.42) translate(-22%, -4%)';
+              })(),
+              transition: 'transform 0.42s cubic-bezier(0.22, 1, 0.36, 1)',
+              willChange: 'transform',
             }}
           >
             <canvas
@@ -9086,7 +9145,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     key={h.instanceId}
                     data-combatant-token="true"
                     onClick={() => {
-                      if (h.currentHp <= 0) return;
+                      if (combatHudStage !== 'ready' || h.currentHp <= 0) return;
                       if (pendingConfirmSkill && isAllyConfirmTarget) {
                         executeHeroSkillOnTarget(pendingConfirmSkill);
                         return;
@@ -9101,13 +9160,18 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       }
                       setInspectedCombatantId(h.instanceId);
                     }}
-                    onMouseEnter={() => setHoveredCombatantId(h.instanceId)}
+                    onMouseEnter={() => {
+                      if (combatHudStage === 'ready' && !inspectedCombatantId) {
+                        setHoveredCombatantId(h.instanceId);
+                      }
+                    }}
                     onMouseLeave={() => setHoveredCombatantId((cur) => (cur === h.instanceId ? null : cur))}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
                       gap: isCompactMobile ? 8 : 14,
-                      cursor: h.currentHp > 0 ? 'pointer' : 'default',
+                      cursor: combatHudStage === 'ready' && h.currentHp > 0 ? 'pointer' : 'default',
+                      pointerEvents: combatHudStage === 'ready' ? 'auto' : 'none',
                       opacity: h.currentHp <= 0 ? 0.35 : 1,
                       transform: isLunging
                         ? `translate(${battleAnim?.lungeDx ?? (isCompactMobile ? 120 : 260)}px, ${battleAnim?.lungeDy ?? 0}px) scale(1.08)`
@@ -9117,8 +9181,37 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       transition: 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)',
                     }}
                   >
+                    {combatHudStyle === 'radial' ? (
+                      <RadialCombatToken
+                        combatant={h}
+                        side="hero"
+                        compact={isCompactMobile}
+                        isTurn={isTurn}
+                        isTarget={isSelectedTarget}
+                        isPickable={isAllyPickable}
+                        isAiTarget={enemyAiPreview?.targetId === h.instanceId}
+                        isAiTargetActive={
+                          enemyAiPreview?.targetId === h.instanceId &&
+                          (enemyAiPreview.step === 'moving_target' || enemyAiPreview.step === 'clicking_target')
+                        }
+                        isHit={isHit}
+                        hudVisible={combatHudStage !== 'hidden'}
+                        hudInteractive={combatHudStage === 'ready' && !inspectedCombatantId}
+                        hovered={hoveredCombatantId === h.instanceId}
+                        dimmed={Boolean(inspectedCombatantId && inspectedCombatantId !== h.instanceId)}
+                        floatingPopups={floatingPopups.filter((p) => p.targetId === h.instanceId)}
+                        varBadges={renderVarBadges(h.localVars)}
+                        hasActiveVars={Boolean(
+                          h.localVars && Object.values(h.localVars).some((v) => isVarStateActive(v))
+                        )}
+                      />
+                    ) : (
+                      <>
                     {/* HP / SP / Mana Bars to the left of token */}
-                    <div style={{ width: isCompactMobile ? 96 : 115, textAlign: 'right' }}>
+                    <div
+                      className={`radial-hud-layer ${combatHudStage !== 'hidden' ? 'visible' : ''}`}
+                      style={{ width: isCompactMobile ? 96 : 115, textAlign: 'right' }}
+                    >
                       <div
                         style={{
                           fontSize: isCompactMobile ? '0.68rem' : '0.82rem',
@@ -9210,6 +9303,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                           </span>
                         ))}
                     </div>
+                      </>
+                    )}
                   </div>
                 );
               })}
@@ -9298,7 +9393,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     key={c.instanceId}
                     data-combatant-token="true"
                     onClick={() => {
-                      if (c.currentHp <= 0) return;
+                      if (combatHudStage !== 'ready' || c.currentHp <= 0) return;
                       if (pendingConfirmSkill && isEnemyConfirmTarget) {
                         executeHeroSkillOnTarget(pendingConfirmSkill);
                         return;
@@ -9314,13 +9409,18 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       setSelectedTargetId(c.instanceId);
                       if (c.currentHp > 0) setInspectedCombatantId(c.instanceId);
                     }}
-                    onMouseEnter={() => setHoveredCombatantId(c.instanceId)}
+                    onMouseEnter={() => {
+                      if (combatHudStage === 'ready' && !inspectedCombatantId) {
+                        setHoveredCombatantId(c.instanceId);
+                      }
+                    }}
                     onMouseLeave={() => setHoveredCombatantId((cur) => (cur === c.instanceId ? null : cur))}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
                       gap: isCompactMobile ? 8 : 14,
-                      cursor: c.currentHp > 0 ? 'pointer' : 'default',
+                      cursor: combatHudStage === 'ready' && c.currentHp > 0 ? 'pointer' : 'default',
+                      pointerEvents: combatHudStage === 'ready' ? 'auto' : 'none',
                       opacity: c.currentHp <= 0 ? 0.3 : 1,
                       transform: isLunging
                         ? `translate(${battleAnim?.lungeDx ?? -(isCompactMobile ? 120 : 260)}px, ${battleAnim?.lungeDy ?? 0}px) scale(1.08)`
@@ -9330,6 +9430,32 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       transition: 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)',
                     }}
                   >
+                    {combatHudStyle === 'radial' ? (
+                      <RadialCombatToken
+                        combatant={c}
+                        side="monster"
+                        compact={isCompactMobile}
+                        isTurn={isTurn}
+                        isTarget={isTarget}
+                        isPickable={isEnemyPickable}
+                        isAiTarget={enemyAiPreview?.targetId === c.instanceId}
+                        isAiTargetActive={
+                          enemyAiPreview?.targetId === c.instanceId &&
+                          (enemyAiPreview.step === 'moving_target' || enemyAiPreview.step === 'clicking_target')
+                        }
+                        isHit={isHit}
+                        hudVisible={combatHudStage !== 'hidden'}
+                        hudInteractive={combatHudStage === 'ready' && !inspectedCombatantId}
+                        hovered={hoveredCombatantId === c.instanceId}
+                        dimmed={Boolean(inspectedCombatantId && inspectedCombatantId !== c.instanceId)}
+                        floatingPopups={floatingPopups.filter((p) => p.targetId === c.instanceId)}
+                        varBadges={renderVarBadges(c.localVars)}
+                        hasActiveVars={Boolean(
+                          c.localVars && Object.values(c.localVars).some((v) => isVarStateActive(v))
+                        )}
+                      />
+                    ) : (
+                      <>
                     {/* Red Monster Circle */}
                     <div
                       data-combatant-id={c.instanceId}
@@ -9389,7 +9515,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     </div>
 
                     {/* HP / SP Bars to the right of enemy token */}
-                    <div style={{ width: isCompactMobile ? 100 : 120 }}>
+                    <div
+                      className={`radial-hud-layer ${combatHudStage !== 'hidden' ? 'visible' : ''}`}
+                      style={{ width: isCompactMobile ? 100 : 120 }}
+                    >
                       <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: isCompactMobile ? 1 : 3 }}>
                         <strong
                           style={{
@@ -9421,13 +9550,15 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                         <div className="hp-bar-fill" style={{ width: `${spPct}%`, background: '#38bdf8' }} />
                       </div>
                     </div>
+                      </>
+                    )}
                   </div>
                 );
               })}
             </div>
 
-            {/* Hover Tooltip: Shows full stats, buffs, and Burn/Bleed/etc stacks */}
-            {hoveredCombatant && (
+            {/* Hover Tooltip (Legacy HUD mode only): Shows full stats, buffs, and Burn/Bleed/etc stacks */}
+            {combatHudStyle === 'legacy' && combatHudStage === 'ready' && hoveredCombatant && (
               <div
                 style={{
                   position: 'absolute',
@@ -9568,6 +9699,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
           {/* Bottom-Center HUD: Active Player HP/SP + Usable Skills */}
           <div
+            className={`combat-skill-bar ${
+              combatHudStage === 'hidden' || (combatHudStyle === 'radial' && Boolean(inspectedCombatantId))
+                ? 'hidden'
+                : ''
+            }`}
             style={{
               width: 'min(760px, 100%)',
               margin: '0 auto',
@@ -9577,6 +9713,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               boxShadow: '0 12px 32px rgba(0,0,0,0.65)',
               zIndex: 10,
               flexShrink: 0,
+              pointerEvents:
+                combatHudStage === 'ready' && !(combatHudStyle === 'radial' && Boolean(inspectedCombatantId))
+                  ? 'auto'
+                  : 'none',
             }}
           >
             {/* Purple Bar: Active Turn Player HP & SP */}
@@ -11986,9 +12126,21 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         </div>
       )}
 
-      {inspectedCombatantId && (() => {
-        const inspected = combatants.find((c) => c.instanceId === inspectedCombatantId);
-        if (!inspected) return null;
+      {inCombat && (() => {
+        const inspected = inspectedCombatantId
+          ? combatants.find((c) => c.instanceId === inspectedCombatantId) ?? null
+          : null;
+        if (!inspected) {
+          if (combatHudStyle === 'radial') {
+            return (
+              <>
+                <div className="combat-inspect-panel from-right" data-combat-inspect-panel="true" aria-hidden="true" />
+                <div className="combat-inspect-panel from-left" data-combat-inspect-panel="true" aria-hidden="true" />
+              </>
+            );
+          }
+          return null;
+        }
         const isHero = inspected.kind === 'hero';
         const learnedIds = isHero ? null : new Set(revealedEnemySkills[inspected.sourceId] ?? []);
         const totalSkills = inspected.skills.length;
@@ -12023,6 +12175,186 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           });
         });
 
+        const panelInner = (
+          <div
+            className="card"
+            data-combat-inspect-panel="true"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: combatHudStyle === 'radial' ? '100%' : 'min(100%, 460px)',
+              height: combatHudStyle === 'radial' ? '100%' : undefined,
+              maxHeight: combatHudStyle === 'radial' ? '100%' : '82vh',
+              overflowY: 'auto',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+              background: 'rgba(13, 17, 23, 0.96)',
+              backdropFilter: 'blur(10px)',
+              borderColor: isHero ? 'rgba(56, 189, 248, 0.5)' : 'rgba(248, 113, 113, 0.5)',
+              boxShadow: '0 16px 40px rgba(0, 0, 0, 0.72)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <div>
+                <strong style={{ fontSize: '1.04rem', color: isHero ? '#7dd3fc' : '#fca5a5' }}>
+                  {inspected.name} {inspected.level ? `Lv.${inspected.level}` : ''}
+                </strong>
+                <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>
+                  {isHero ? 'Hero Details & Equipped Skills' : 'Monster Details & Skills / Intents'}
+                </div>
+              </div>
+              <button type="button" className="btn btn-sm" onClick={() => setInspectedCombatantId(null)}>
+                {combatHudStyle === 'radial' ? 'Back' : 'Close'}
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              <span className="badge badge-emerald">
+                HP {inspected.currentHp}/{inspected.maxHp}
+              </span>
+              <span className="badge badge-cyan">
+                SP {inspected.currentSp ?? 0}/{inspected.maxSp ?? (isHero ? 100 : 45)}
+              </span>
+              {(isHero || (inspected.maxMana ?? 0) > 0) && (
+                <span className="badge badge-purple">
+                  MN {inspected.currentMana ?? 0}/{inspected.maxMana ?? 50}
+                </span>
+              )}
+              {inspected.shield > 0 && (
+                <span className="badge badge-purple">Shield {inspected.shield}</span>
+              )}
+              <span className="badge badge-gold">
+                {isHero ? `${totalSkills} Skills` : `${learnedCount}/${totalSkills} Skills Learned`}
+              </span>
+            </div>
+
+            <div
+              style={{
+                padding: '7px 10px',
+                borderRadius: 8,
+                background: 'var(--surface-2)',
+                border: '1px solid var(--border)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 4,
+              }}
+            >
+              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#fde047' }}>
+                Status Effects &amp; Buffs
+              </div>
+              {statusEntries.length === 0 ? (
+                <div style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>None active</div>
+              ) : (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                  {statusEntries.map((st) => (
+                    <span
+                      key={st.key}
+                      className="badge badge-purple"
+                      style={{ fontSize: '0.72rem', padding: '3px 7px' }}
+                    >
+                      {st.label}: {st.detail}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div style={{ fontSize: '0.74rem', fontWeight: 700, color: isHero ? '#7dd3fc' : '#fca5a5' }}>
+              {isHero ? 'Equipped Skills' : 'Enemy Skills & Intents'}
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {inspected.skills.map((sk, idx) => {
+                const isKnown = isHero || learnedIds!.has(sk.id);
+                if (!isKnown) {
+                  return (
+                    <div
+                      key={sk.id || idx}
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: 8,
+                        background: 'rgba(15, 23, 42, 0.65)',
+                        border: '1px dashed rgba(148, 163, 184, 0.3)',
+                        fontSize: '0.78rem',
+                        color: 'var(--muted)',
+                      }}
+                    >
+                      🔒 <strong>???</strong> — Hidden Skill (revealed once the enemy uses it)
+                    </div>
+                  );
+                }
+                return (
+                  <div
+                    key={sk.id}
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      background: 'var(--surface-2)',
+                      border: '1px solid var(--border)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                      <strong style={{ fontSize: '0.84rem', color: 'var(--gold)' }}>{sk.name}</strong>
+                      <div style={{ display: 'flex', gap: 4 }}>
+                        {(sk.manaCost ?? 0) > 0 && (
+                          <span className="badge badge-purple" style={{ fontSize: '0.62rem' }}>
+                            {sk.manaCost} MP
+                          </span>
+                        )}
+                        {(sk.spCost ?? 0) > 0 && (
+                          <span className="badge badge-cyan" style={{ fontSize: '0.62rem' }}>
+                            {sk.spCost} SP
+                          </span>
+                        )}
+                        <span className="badge badge-purple" style={{ fontSize: '0.64rem' }}>
+                          {sk.attackType ?? sk.target.replace(/_/g, ' ')}
+                        </span>
+                      </div>
+                    </div>
+                    {sk.description && (
+                      <div style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>{sk.description}</div>
+                    )}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 2 }}>
+                      {formatEffectBlockTree(sk.blocks).map((line) => (
+                        <div
+                          key={line.id}
+                          style={{
+                            paddingLeft: line.depth * 14,
+                            fontSize: '0.75rem',
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            gap: 6,
+                            color: line.depth === 0 ? 'var(--text)' : '#cbd5e1',
+                          }}
+                        >
+                          <span>{line.icon}</span>
+                          <span>{line.text}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+
+        if (combatHudStyle === 'radial') {
+          return (
+            <div
+              role="dialog"
+              aria-modal="false"
+              aria-label={`${inspected.name} Details`}
+              data-combat-inspect-panel="true"
+              className={`combat-inspect-panel ${isHero ? 'from-right' : 'from-left'} open`}
+            >
+              {panelInner}
+            </div>
+          );
+        }
+
         return (
           <div
             role="dialog"
@@ -12039,165 +12371,17 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               padding: 16,
             }}
           >
-            <div
-              className="card"
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                width: 'min(100%, 460px)',
-                maxHeight: '82vh',
-                overflowY: 'auto',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 10,
-                borderColor: isHero ? 'rgba(56, 189, 248, 0.45)' : 'rgba(248, 113, 113, 0.45)',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <strong style={{ fontSize: '1rem', color: isHero ? '#7dd3fc' : '#fca5a5' }}>
-                  {inspected.name} {inspected.level ? `Lv.${inspected.level}` : ''}
-                </strong>
-                <button type="button" className="btn btn-sm" onClick={() => setInspectedCombatantId(null)}>
-                  Close
-                </button>
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                <span className="badge badge-emerald">
-                  HP {inspected.currentHp}/{inspected.maxHp}
-                </span>
-                <span className="badge badge-cyan">
-                  SP {inspected.currentSp ?? 0}/{inspected.maxSp ?? (isHero ? 100 : 45)}
-                </span>
-                {isHero && (
-                  <span className="badge badge-purple">
-                    MP {inspected.currentMana ?? 0}/{inspected.maxMana ?? 50}
-                  </span>
-                )}
-                {inspected.shield > 0 && (
-                  <span className="badge badge-purple">Shield {inspected.shield}</span>
-                )}
-                <span className="badge badge-gold">
-                  {isHero ? `${totalSkills} Skills` : `${learnedCount}/${totalSkills} Skills Learned`}
-                </span>
-              </div>
-
-              <div
-                style={{
-                  padding: '7px 10px',
-                  borderRadius: 8,
-                  background: 'var(--surface-2)',
-                  border: '1px solid var(--border)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 4,
-                }}
-              >
-                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#fde047' }}>
-                  Status Effects &amp; Buffs
-                </div>
-                {statusEntries.length === 0 ? (
-                  <div style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>None active</div>
-                ) : (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-                    {statusEntries.map((st) => (
-                      <span
-                        key={st.key}
-                        className="badge badge-purple"
-                        style={{ fontSize: '0.72rem', padding: '3px 7px' }}
-                      >
-                        {st.label}: {st.detail}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {inspected.skills.map((sk, idx) => {
-                  const isKnown = isHero || learnedIds!.has(sk.id);
-                  if (!isKnown) {
-                    return (
-                      <div
-                        key={sk.id || idx}
-                        style={{
-                          padding: '8px 10px',
-                          borderRadius: 8,
-                          background: 'rgba(15, 23, 42, 0.65)',
-                          border: '1px dashed rgba(148, 163, 184, 0.3)',
-                          fontSize: '0.78rem',
-                          color: 'var(--muted)',
-                        }}
-                      >
-                        🔒 <strong>???</strong> — Hidden Skill (revealed once the enemy uses it)
-                      </div>
-                    );
-                  }
-                  return (
-                    <div
-                      key={sk.id}
-                      style={{
-                        padding: '8px 10px',
-                        borderRadius: 8,
-                        background: 'var(--surface-2)',
-                        border: '1px solid var(--border)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 4,
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                        <strong style={{ fontSize: '0.84rem', color: 'var(--gold)' }}>{sk.name}</strong>
-                        <div style={{ display: 'flex', gap: 4 }}>
-                          {(sk.manaCost ?? 0) > 0 && (
-                            <span className="badge badge-purple" style={{ fontSize: '0.62rem' }}>
-                              {sk.manaCost} MP
-                            </span>
-                          )}
-                          {(sk.spCost ?? 0) > 0 && (
-                            <span className="badge badge-cyan" style={{ fontSize: '0.62rem' }}>
-                              {sk.spCost} SP
-                            </span>
-                          )}
-                          <span className="badge badge-purple" style={{ fontSize: '0.64rem' }}>
-                            {sk.attackType ?? sk.target.replace(/_/g, ' ')}
-                          </span>
-                        </div>
-                      </div>
-                      {sk.description && (
-                        <div style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>{sk.description}</div>
-                      )}
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 2 }}>
-                        {formatEffectBlockTree(sk.blocks).map((line) => (
-                          <div
-                            key={line.id}
-                            style={{
-                              paddingLeft: line.depth * 14,
-                              fontSize: '0.75rem',
-                              display: 'flex',
-                              alignItems: 'flex-start',
-                              gap: 6,
-                              color: line.depth === 0 ? 'var(--text)' : '#cbd5e1',
-                            }}
-                          >
-                            <span>{line.icon}</span>
-                            <span>{line.text}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            {panelInner}
           </div>
         );
       })()}
 
-      {/* In-Game Audio Settings Modal */}
+      {/* In-Game Settings Modal (Audio & Interface) */}
       {audioSettingsOpen && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Audio Settings"
+          aria-label="Settings"
           onClick={() => setAudioSettingsOpen(false)}
           style={{
             position: 'fixed',
@@ -12214,7 +12398,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             className="card"
             onClick={(e) => e.stopPropagation()}
             style={{
-              width: 'min(100%, 400px)',
+              width: 'min(100%, 420px)',
               display: 'flex',
               flexDirection: 'column',
               gap: 14,
@@ -12224,7 +12408,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Settings size={16} color="var(--cyan)" />
-                <strong style={{ fontSize: '1rem', color: 'var(--text)' }}>Audio &amp; Visual Settings</strong>
+                <strong style={{ fontSize: '1rem', color: 'var(--text)' }}>Settings</strong>
               </div>
               <button
                 type="button"
@@ -12236,200 +12420,261 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               </button>
             </div>
 
-            {/* Master Mute */}
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                padding: '8px 10px',
-                borderRadius: 8,
-                background: 'var(--surface-2)',
-                border: '1px solid var(--border)',
-              }}
-            >
-              <span style={{ fontSize: '0.84rem', fontWeight: 600 }}>All Audio</span>
+            {/* Section Tabs: Audio | Interface */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
               <button
                 type="button"
-                className={`btn btn-sm ${muted ? 'btn-danger' : ''}`}
-                onClick={() => {
-                  const next = !muted;
-                  audioEngine.setMuted(next);
-                  setMuted(next);
-                }}
+                className={`btn btn-sm ${settingsTab === 'audio' ? 'btn-primary' : ''}`}
+                onClick={() => setSettingsTab('audio')}
               >
-                {muted ? (
-                  <>
-                    <VolumeX size={13} /> Muted
-                  </>
-                ) : (
-                  <>
-                    <Volume2 size={13} color="var(--emerald)" /> Active
-                  </>
-                )}
+                <Volume2 size={13} /> Audio
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${settingsTab === 'interface' ? 'btn-primary' : ''}`}
+                onClick={() => setSettingsTab('interface')}
+              >
+                <Swords size={13} /> Interface
               </button>
             </div>
 
-            {/* Music Volume */}
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 8,
-                padding: '10px 12px',
-                borderRadius: 8,
-                background: 'var(--surface-2)',
-                border: '1px solid var(--border)',
-                opacity: muted ? 0.55 : 1,
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
-                  <Music size={14} color="var(--gold)" /> Music (BGM)
-                </span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span className="badge badge-gold" style={{ fontSize: '0.72rem', minWidth: 44, textAlign: 'center' }}>
-                    {musicMuted ? 'Muted' : `${Math.round(musicVolume * 100)}%`}
-                  </span>
+            {settingsTab === 'audio' && (
+              <>
+                {/* Master Mute */}
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    padding: '8px 10px',
+                    borderRadius: 8,
+                    background: 'var(--surface-2)',
+                    border: '1px solid var(--border)',
+                  }}
+                >
+                  <span style={{ fontSize: '0.84rem', fontWeight: 600 }}>All Audio</span>
                   <button
                     type="button"
-                    className="btn btn-sm"
+                    className={`btn btn-sm ${muted ? 'btn-danger' : ''}`}
                     onClick={() => {
-                      const next = !musicMuted;
-                      audioEngine.setMusicMuted(next);
-                      setMusicMuted(next);
+                      const next = !muted;
+                      audioEngine.setMuted(next);
+                      setMuted(next);
                     }}
-                    title={musicMuted ? 'Unmute Music' : 'Mute Music'}
                   >
-                    {musicMuted ? <VolumeX size={13} color="var(--crimson)" /> : <Volume2 size={13} color="var(--emerald)" />}
+                    {muted ? (
+                      <>
+                        <VolumeX size={13} /> Muted
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 size={13} color="var(--emerald)" /> Active
+                      </>
+                    )}
                   </button>
                 </div>
-              </div>
-              <input
-                type="range"
-                aria-label="Music Volume"
-                min={0}
-                max={100}
-                value={Math.round(musicVolume * 100)}
-                onChange={(e) => {
-                  const v = Number(e.target.value) / 100;
-                  audioEngine.setMusicVolume(v);
-                  setMusicVolume(v);
-                  if (v > 0 && musicMuted) {
-                    audioEngine.setMusicMuted(false);
-                    setMusicMuted(false);
-                  }
-                }}
-                style={{ width: '100%', accentColor: 'var(--gold)', cursor: 'pointer' }}
-              />
-            </div>
 
-            {/* SFX Volume */}
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 8,
-                padding: '10px 12px',
-                borderRadius: 8,
-                background: 'var(--surface-2)',
-                border: '1px solid var(--border)',
-                opacity: muted ? 0.55 : 1,
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
-                  <Volume2 size={14} color="var(--cyan)" /> Sound Effects (SFX)
-                </span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span className="badge badge-cyan" style={{ fontSize: '0.72rem', minWidth: 44, textAlign: 'center' }}>
-                    {sfxMuted ? 'Muted' : `${Math.round(sfxVolume * 100)}%`}
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => audioEngine.playSound('sfx_coin', scenario.mediaPool ?? [])}
-                    title="Test SFX Volume"
-                    disabled={muted || sfxMuted || sfxVolume <= 0}
-                  >
-                    Test
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => {
-                      const next = !sfxMuted;
-                      audioEngine.setSfxMuted(next);
-                      setSfxMuted(next);
+                {/* Music Volume */}
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                    padding: '10px 12px',
+                    borderRadius: 8,
+                    background: 'var(--surface-2)',
+                    border: '1px solid var(--border)',
+                    opacity: muted ? 0.55 : 1,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
+                      <Music size={14} color="var(--gold)" /> Music (BGM)
+                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span className="badge badge-gold" style={{ fontSize: '0.72rem', minWidth: 44, textAlign: 'center' }}>
+                        {musicMuted ? 'Muted' : `${Math.round(musicVolume * 100)}%`}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => {
+                          const next = !musicMuted;
+                          audioEngine.setMusicMuted(next);
+                          setMusicMuted(next);
+                        }}
+                        title={musicMuted ? 'Unmute Music' : 'Mute Music'}
+                      >
+                        {musicMuted ? <VolumeX size={13} color="var(--crimson)" /> : <Volume2 size={13} color="var(--emerald)" />}
+                      </button>
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Music Volume"
+                    min={0}
+                    max={100}
+                    value={Math.round(musicVolume * 100)}
+                    onChange={(e) => {
+                      const v = Number(e.target.value) / 100;
+                      audioEngine.setMusicVolume(v);
+                      setMusicVolume(v);
+                      if (v > 0 && musicMuted) {
+                        audioEngine.setMusicMuted(false);
+                        setMusicMuted(false);
+                      }
                     }}
-                    title={sfxMuted ? 'Unmute SFX' : 'Mute SFX'}
-                  >
-                    {sfxMuted ? <VolumeX size={13} color="var(--crimson)" /> : <Volume2 size={13} color="var(--emerald)" />}
-                  </button>
+                    style={{ width: '100%', accentColor: 'var(--gold)', cursor: 'pointer' }}
+                  />
                 </div>
-              </div>
-              <input
-                type="range"
-                aria-label="SFX Volume"
-                min={0}
-                max={100}
-                value={Math.round(sfxVolume * 100)}
-                onChange={(e) => {
-                  const v = Number(e.target.value) / 100;
-                  audioEngine.setSfxVolume(v);
-                  setSfxVolume(v);
-                  if (v > 0 && sfxMuted) {
-                    audioEngine.setSfxMuted(false);
-                    setSfxMuted(false);
-                  }
-                }}
-                style={{ width: '100%', accentColor: 'var(--cyan)', cursor: 'pointer' }}
-              />
-            </div>
 
-            {/* Combat Intro Preset */}
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 8,
-                padding: '10px 12px',
-                borderRadius: 8,
-                background: 'var(--surface-2)',
-                border: '1px solid var(--border)',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
-                  <Swords size={14} color="var(--gold)" /> Combat Intro Transition
-                </span>
-                <span className="badge badge-purple" style={{ fontSize: '0.7rem' }}>
-                  {combatIntroPreset === 'slash' ? 'Diagonal Slash' : combatIntroPreset === 'classic' ? 'Classic' : 'Instant'}
-                </span>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
-                {(
-                  [
-                    { id: 'slash', label: 'Diagonal Slash' },
-                    { id: 'classic', label: 'Classic' },
-                    { id: 'instant', label: 'Instant' },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    className={`btn btn-sm ${combatIntroPreset === opt.id ? 'btn-primary' : ''}`}
-                    onClick={() => {
-                      setSavedCombatIntroPreset(opt.id);
-                      setCombatIntroPreset(opt.id);
+                {/* SFX Volume */}
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                    padding: '10px 12px',
+                    borderRadius: 8,
+                    background: 'var(--surface-2)',
+                    border: '1px solid var(--border)',
+                    opacity: muted ? 0.55 : 1,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
+                      <Volume2 size={14} color="var(--cyan)" /> Sound Effects (SFX)
+                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span className="badge badge-cyan" style={{ fontSize: '0.72rem', minWidth: 44, textAlign: 'center' }}>
+                        {sfxMuted ? 'Muted' : `${Math.round(sfxVolume * 100)}%`}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => audioEngine.playSound('sfx_coin', scenario.mediaPool ?? [])}
+                        title="Test SFX Volume"
+                        disabled={muted || sfxMuted || sfxVolume <= 0}
+                      >
+                        Test
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => {
+                          const next = !sfxMuted;
+                          audioEngine.setSfxMuted(next);
+                          setSfxMuted(next);
+                        }}
+                        title={sfxMuted ? 'Unmute SFX' : 'Mute SFX'}
+                      >
+                        {sfxMuted ? <VolumeX size={13} color="var(--crimson)" /> : <Volume2 size={13} color="var(--emerald)" />}
+                      </button>
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="SFX Volume"
+                    min={0}
+                    max={100}
+                    value={Math.round(sfxVolume * 100)}
+                    onChange={(e) => {
+                      const v = Number(e.target.value) / 100;
+                      audioEngine.setSfxVolume(v);
+                      setSfxVolume(v);
+                      if (v > 0 && sfxMuted) {
+                        audioEngine.setSfxMuted(false);
+                        setSfxMuted(false);
+                      }
                     }}
-                    style={{ fontSize: '0.74rem', padding: '5px 6px' }}
+                    style={{ width: '100%', accentColor: 'var(--cyan)', cursor: 'pointer' }}
+                  />
+                </div>
+              </>
+            )}
+
+            {settingsTab === 'interface' && (
+              <>
+                {/* Combat HUD Style Dropdown */}
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                    padding: '10px 12px',
+                    borderRadius: 8,
+                    background: 'var(--surface-2)',
+                    border: '1px solid var(--border)',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
+                      <Swords size={14} color="var(--cyan)" /> Combat HUD
+                    </span>
+                    <span className="badge badge-cyan" style={{ fontSize: '0.7rem' }}>
+                      {combatHudStyle === 'radial' ? 'Radial' : 'Legacy'}
+                    </span>
+                  </div>
+                  <select
+                    aria-label="Combat HUD Style"
+                    value={combatHudStyle}
+                    onChange={(e) => {
+                      const next = e.target.value as CombatHudStyle;
+                      setSavedCombatHudStyle(next);
+                      setCombatHudStyle(next);
+                    }}
+                    style={{ width: '100%' }}
                   >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+                    <option value="radial">Radial (Rings, Curved MN &amp; Inspect Camera)</option>
+                    <option value="legacy">Legacy (Classic HP / SP / MN Bars)</option>
+                  </select>
+                </div>
+
+                {/* Combat Intro Preset */}
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                    padding: '10px 12px',
+                    borderRadius: 8,
+                    background: 'var(--surface-2)',
+                    border: '1px solid var(--border)',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
+                      <Sparkles size={14} color="var(--gold)" /> Combat Intro Transition
+                    </span>
+                    <span className="badge badge-purple" style={{ fontSize: '0.7rem' }}>
+                      {combatIntroPreset === 'slash' ? 'Diagonal Slash' : combatIntroPreset === 'classic' ? 'Classic' : 'Instant'}
+                    </span>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                    {(
+                      [
+                        { id: 'slash', label: 'Diagonal Slash' },
+                        { id: 'classic', label: 'Classic' },
+                        { id: 'instant', label: 'Instant' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={`btn btn-sm ${combatIntroPreset === opt.id ? 'btn-primary' : ''}`}
+                        onClick={() => {
+                          setSavedCombatIntroPreset(opt.id);
+                          setCombatIntroPreset(opt.id);
+                        }}
+                        style={{ fontSize: '0.74rem', padding: '5px 6px' }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
               <span style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
@@ -12446,6 +12691,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   setMusicMuted(defaults.musicMuted);
                   setSfxMuted(defaults.sfxMuted);
                   setCombatIntroPreset(resetCombatIntroPreset());
+                  setCombatHudStyle(resetCombatHudStyle());
                 }}
               >
                 Reset
