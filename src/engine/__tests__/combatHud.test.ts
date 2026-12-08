@@ -56,12 +56,12 @@ describe('combatHud style persistence & radial helpers', () => {
     expect(getSavedCombatHudStyle()).toBe('radial');
   });
 
-  it('computes dynamic SP color from grey at 0 to crimson -> vivid blue', () => {
-    expect(getSpDynamicColor(0, 100)).toBe('#8e96a4');
-    expect(getSpDynamicColor(-10, 100)).toBe('#8e96a4');
-    expect(getSpDynamicColor(100, 100)).toBe('rgb(56, 189, 248)');
-    expect(getSpDynamicColor(1, 100)).toBe('rgb(237, 69, 70)');
-    expect(getSpDynamicColor(50, 100)).toBe('rgb(148, 129, 158)');
+  it('computes dynamic SP color: grey at 0, grey->blue for +SP, grey->red for -SP', () => {
+    expect(getSpDynamicColor(0, 100, -45)).toBe('#8e96a4');
+    expect(getSpDynamicColor(100, 100, -45)).toBe('rgb(56, 189, 248)');
+    expect(getSpDynamicColor(50, 100, -45)).toBe('rgb(99, 170, 206)');
+    expect(getSpDynamicColor(-45, 45, -45)).toBe('rgb(239, 68, 68)');
+    expect(getSpDynamicColor(-22.5, 45, -45)).toBe('rgb(191, 109, 116)');
   });
 
   it('computes radial dashoffset and SVG arc path accurately', () => {

@@ -48,7 +48,7 @@ export const RadialCombatToken: React.FC<RadialCombatTokenProps> = ({
 
   const spMax = combatant.maxSp ?? 100;
   const spCur = combatant.currentSp ?? spMax;
-  const spColor = getSpDynamicColor(spCur, spMax);
+  const spColor = getSpDynamicColor(spCur, spMax, combatant.minSp ?? -45);
 
   const manaMax = isHero ? combatant.maxMana ?? 50 : combatant.maxMana ?? 0;
   const manaCur = combatant.currentMana ?? manaMax;

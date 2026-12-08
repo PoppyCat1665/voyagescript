@@ -34,19 +34,30 @@ export function resetCombatHudStyle(): CombatHudStyle {
 
 /**
  * Computes the dynamic SP number color:
- * - Neutral grey (#8e96a4) when currentSp <= 0
- * - Smoothly interpolates from crimson red (#ef4444) near 0 to vivid blue (#38bdf8) when full.
+ * - Neutral grey (#8e96a4) at 0
+ * - Positive SP (+): smoothly interpolates from grey (#8e96a4) toward vivid blue (#38bdf8) scaled by maxSp
+ * - Negative SP (-): smoothly interpolates from grey (#8e96a4) toward crimson red (#ef4444) scaled by minSp
  */
-export function getSpDynamicColor(currentSp: number, maxSp: number): string {
-  if (!Number.isFinite(currentSp) || currentSp <= 0) {
+export function getSpDynamicColor(currentSp: number, maxSp: number, minSp = -45): string {
+  if (!Number.isFinite(currentSp) || currentSp === 0) {
     return '#8e96a4';
   }
-  const safeMax = Math.max(1, Number.isFinite(maxSp) ? maxSp : 100);
-  const t = Math.max(0, Math.min(1, currentSp / safeMax));
-  // Crimson red rgb(239, 68, 68) -> Vivid blue rgb(56, 189, 248)
-  const r = Math.round(239 + (56 - 239) * t);
-  const g = Math.round(68 + (189 - 68) * t);
-  const b = Math.round(68 + (248 - 68) * t);
+  const baseR = 142;
+  const baseG = 150;
+  const baseB = 164;
+  if (currentSp > 0) {
+    const safeMax = Math.max(1, Number.isFinite(maxSp) ? maxSp : 100);
+    const t = Math.max(0, Math.min(1, currentSp / safeMax));
+    const r = Math.round(baseR + (56 - baseR) * t);
+    const g = Math.round(baseG + (189 - baseG) * t);
+    const b = Math.round(baseB + (248 - baseB) * t);
+    return `rgb(${r}, ${g}, ${b})`;
+  }
+  const minScale = Number.isFinite(minSp) && minSp < 0 ? Math.abs(minSp) : Math.max(1, Math.abs(maxSp));
+  const t = Math.max(0, Math.min(1, Math.abs(currentSp) / minScale));
+  const r = Math.round(baseR + (239 - baseR) * t);
+  const g = Math.round(baseG + (68 - baseG) * t);
+  const b = Math.round(baseB + (68 - baseB) * t);
   return `rgb(${r}, ${g}, ${b})`;
 }
 

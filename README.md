@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev18 (2026-12-08)
+- **Signed Dynamic SP Color (`combatHud.ts`, `RadialCombatToken.tsx`)**: Updated radial SP text color so `0` is grey (`#8e96a4`), `+` SP scales from grey toward vivid blue (`maxSp`), and `-` SP scales from grey toward crimson red (`minSp`).
+
 ### v3.7.0-dev17 (2026-12-08)
 - **Skill Hover Drawer Auto-Close (`PlayAdventure.tsx`)**: Clicking a combat skill now clears `hoveredSkill` and closes `.skill-hover-drawer` during target selection, confirmation, and attack animations.
 

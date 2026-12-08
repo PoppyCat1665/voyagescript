@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev17';
+export const APP_VERSION = 'v3.7.0-dev18';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev18',
+    date: '2026-12-08',
+    type: 'fix',
+    title: 'Signed Dynamic SP Color Scaling (0 Grey, +SP Blue, -SP Red)',
+    highlights: [
+      '**Dynamic SP Color (`combatHud.ts`, `RadialCombatToken.tsx`):** Updated `getSpDynamicColor` so `0` SP is neutral grey (`#8e96a4`), positive SP (`+`) scales smoothly from grey toward vivid blue (`#38bdf8`) up to `maxSp`, and negative SP (`-`) scales smoothly from grey toward crimson red (`#ef4444`) down to `minSp`.',
+    ],
+  },
   {
     version: 'v3.7.0-dev17',
     date: '2026-12-08',
