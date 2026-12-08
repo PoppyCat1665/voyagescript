@@ -1308,8 +1308,8 @@ export function App() {
               variableDefs={scenario.variables ?? []}
               itemNames={scenario.chests.flatMap((c) => c.items.map((i) => i.name))}
               particles={scenario.particles ?? {}}
-              onChangeCharacters={(characters) => setScenario((s) => ({ ...s, characters }))}
-              onChangeEnemies={(enemies) => setScenario((s) => ({ ...s, enemies }))}
+              onChangeCharacters={(heroes) => setScenario((s) => ({ ...s, heroes }))}
+              onChangeEnemies={(monsters) => setScenario((s) => ({ ...s, monsters }))}
               onOpenParticleEditor={(emitterId) => {
                 setParticleEditorInitialId(emitterId);
                 setParticleEditorOpen(true);

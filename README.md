@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev4 (2026-12-08)
+- **Fix Add Hero & Add Monster Buttons (`App.tsx`)**: Fixed `EntityCreator` callbacks (`onChangeCharacters`, `onChangeEnemies`) writing to `scenario.heroes` and `scenario.monsters` instead of legacy `characters`/`enemies` keys.
+
 ### v3.7.0-dev3 (2026-12-08)
 - **Inline Particles Studio Tab (`App.tsx`, `ParticleEditorModal.tsx`)**: Converted **Particles** into an inline Studio tab alongside the other editors (while preserving modal-open from skill/effect editors).
 - **Rules, Vars & Hooks Cleanup (`VariablesEditor.tsx`)**: Removed legacy Backstab Check Mode / thresholds and Battle BGM fields, and added **Combat Intro Transition** (`Diagonal Slash` / `Classic` / `Instant`) to the Rules tab.
