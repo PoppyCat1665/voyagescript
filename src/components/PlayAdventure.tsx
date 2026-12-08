@@ -9346,7 +9346,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     (pendingConfirmSkill.target === 'self' && h.instanceId === activeActor?.instanceId));
                 const isAllyPickable =
                   (pendingTargetAction?.targetSide === 'ally' || isAllyConfirmTarget) && h.currentHp > 0;
-                const isSelectedTarget = selectedTargetId === h.instanceId;
                 const hpPct = h.maxHp > 0 ? Math.max(0, Math.min(100, (h.currentHp / h.maxHp) * 100)) : 0;
                 const spMax = h.maxSp ?? 100;
                 const spCur = h.currentSp ?? spMax;
@@ -9409,7 +9408,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                         side="hero"
                         compact={isCompactMobile}
                         isTurn={isTurn}
-                        isTarget={isSelectedTarget}
                         isPickable={isAllyPickable}
                         isAiTarget={enemyAiPreview?.targetId === h.instanceId}
                         isAiTargetActive={
@@ -9492,8 +9490,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                           ? isCompactMobile
                             ? '0 0 0 3px #0f172a, 0 0 0 6px #facc15, 0 0 14px rgba(250, 204, 21, 0.7)'
                             : '0 0 0 6px #0f172a, 0 0 0 11px #facc15, 0 0 24px rgba(250, 204, 21, 0.7)'
-                          : isSelectedTarget
-                          ? '0 0 0 3px #34d399, 0 0 14px rgba(52, 211, 153, 0.65)'
                           : enemyAiPreview?.targetId === h.instanceId
                           ? '0 0 0 3px #ef4444, 0 0 16px rgba(239, 68, 68, 0.75)'
                           : isHit
@@ -9660,7 +9656,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                         side="monster"
                         compact={isCompactMobile}
                         isTurn={isTurn}
-                        isTarget={isTarget}
                         isPickable={isEnemyPickable}
                         isAiTarget={enemyAiPreview?.targetId === c.instanceId}
                         isAiTargetActive={
@@ -9706,8 +9701,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                             ? isCompactMobile
                               ? '0 0 0 3px #0f172a, 0 0 0 6px #a855f7, 0 0 14px rgba(168, 85, 247, 0.7)'
                               : '0 0 0 5px #0f172a, 0 0 0 9px #a855f7, 0 0 22px rgba(168, 85, 247, 0.7)'
-                            : isTarget && c.currentHp > 0
-                            ? '0 0 0 3px #facc15, 0 0 16px rgba(250, 204, 21, 0.65)'
                             : isHit
                             ? '0 0 24px #ffffff'
                             : '0 6px 18px rgba(0,0,0,0.55)',

@@ -7,7 +7,6 @@ interface RadialCombatTokenProps {
   side: 'hero' | 'monster';
   compact: boolean;
   isTurn: boolean;
-  isTarget: boolean;
   isPickable: boolean;
   isAiTarget: boolean;
   isAiTargetActive: boolean;
@@ -26,7 +25,6 @@ export const RadialCombatToken: React.FC<RadialCombatTokenProps> = ({
   side,
   compact,
   isTurn,
-  isTarget,
   isPickable,
   isAiTarget,
   isAiTargetActive,
@@ -87,10 +85,6 @@ export const RadialCombatToken: React.FC<RadialCombatTokenProps> = ({
     ? isHero
       ? '0 0 0 3px #facc15, 0 0 22px rgba(250, 204, 21, 0.7)'
       : '0 0 0 3px #a855f7, 0 0 22px rgba(168, 85, 247, 0.7)'
-    : isTarget && combatant.currentHp > 0
-    ? isHero
-      ? '0 0 0 3px #34d399, 0 0 14px rgba(52, 211, 153, 0.65)'
-      : '0 0 0 3px #facc15, 0 0 16px rgba(250, 204, 21, 0.65)'
     : isAiTarget
     ? '0 0 0 3px #ef4444, 0 0 16px rgba(239, 68, 68, 0.75)'
     : isHit

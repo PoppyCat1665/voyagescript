@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev14';
+export const APP_VERSION = 'v3.7.0-dev15';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev15',
+    date: '2026-12-08',
+    type: 'fix',
+    title: 'Remove Passive Enemy Target Highlight During Hero Turn',
+    highlights: [
+      '**Combat Token Highlights (`RadialCombatToken.tsx`, `PlayAdventure.tsx`):** Removed the passive `selectedTargetId` yellow glow ring so enemies no longer appear highlighted during a hero’s turn; enemies now highlight only when it is their turn (`isTurn`, purple) or when actively selecting a skill target (`isPickable` / `isEnemyPickable`, yellow).',
+    ],
+  },
   {
     version: 'v3.7.0-dev14',
     date: '2026-12-08',

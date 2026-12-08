@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev15 (2026-12-08)
+- **Combat Token Turn Highlights (`RadialCombatToken.tsx`, `PlayAdventure.tsx`)**: Removed the passive `selectedTargetId` yellow glow ring so enemies no longer look highlighted during a hero's turn (highlighting only on their own turn or during active skill target selection).
+
 ### v3.7.0-dev14 (2026-12-08)
 - **True Screen-Space Motion Blur (`PlayAdventure.tsx`, `particleEngine.ts`)**: Map background now blurs only when the camera actually scrolls (remaining crisp when clamped at map edges), while the player token, moving enemies, and moving particles each receive velocity-based directional motion blur.
 
