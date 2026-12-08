@@ -93,6 +93,22 @@ describe('combatIntro preset & diagonal split geometry', () => {
       expect(polygonArea(split.halfAPoints)).toBeCloseTo(5000, 2);
       expect(polygonArea(split.halfBPoints)).toBeCloseTo(5000, 2);
 
+      // halfA is always the left half (area centroid X < 50), halfB is always the right half (area centroid X > 50)
+      const centroidX = (pts: Point2D[]) => {
+        let cx = 0;
+        let area2 = 0;
+        for (let i = 0; i < pts.length; i++) {
+          const a = pts[i];
+          const b = pts[(i + 1) % pts.length];
+          const cross = a.x * b.y - b.x * a.y;
+          cx += (a.x + b.x) * cross;
+          area2 += cross;
+        }
+        return cx / (3 * area2);
+      };
+      expect(centroidX(split.halfAPoints)).toBeLessThan(50);
+      expect(centroidX(split.halfBPoints)).toBeGreaterThan(50);
+
       // Unit normal perpendicular to cut direction (cos, sin)
       const rad = (angle * Math.PI) / 180;
       const dot = split.normalX * Math.cos(rad) + split.normalY * Math.sin(rad);

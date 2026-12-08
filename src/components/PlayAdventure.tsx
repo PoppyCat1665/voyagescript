@@ -622,6 +622,7 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
     focusWorld?: { x: number; y: number };
     enemyPlacementId?: string;
     snapshotUrl?: string | null;
+    focusActive?: boolean;
     splitActive?: boolean;
     bannerTarget?: { dx: number; dy: number; scale: number } | null;
     dangerTintFade?: boolean;
@@ -1897,6 +1898,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       y: enemyPos ? (heroPos.y + enemyPos.y) / 2 + 0.5 : heroPos.y + 0.5,
     };
     const split = computeDiagonalSplitPolygons(pickRandomSlashAngle());
+    // Capture frozen map snapshot immediately at t=0ms while map is still mounted
+    const snapshotUrl = captureOverworldSnapshot(heroPos, enemyPos, focusPct, variant);
 
     setCombatTransition({
       preset: 'slash',
@@ -1908,66 +1911,76 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       focusPct,
       focusWorld,
       enemyPlacementId: placementId,
+      snapshotUrl,
+      focusActive: false,
     });
 
+    const tFocusIn = window.setTimeout(() => {
+      setCombatTransition((prev) =>
+        prev && prev.key === key ? { ...prev, focusActive: true } : prev
+      );
+    }, 16);
+
+    // At t=500ms (after 0.5s hold), mount EncounterRunner & banner underneath, then slice apart
     const tSplit = window.setTimeout(() => {
-      const snapshotUrl = captureOverworldSnapshot(heroPos, enemyPos, focusPct, variant);
       startCombatWithEnemyIds(enemyIds, reason, advantage, placementId);
       setCombatTransition((prev) =>
         prev && prev.key === key
-          ? { ...prev, phase: 'split', snapshotUrl, splitActive: false }
+          ? { ...prev, phase: 'split', splitActive: false }
           : prev
       );
       const tSlide = window.setTimeout(() => {
         setCombatTransition((prev) =>
           prev && prev.key === key ? { ...prev, splitActive: true } : prev
         );
-      }, 18);
+      }, 16);
       combatIntroTimersRef.current.push(tSlide);
-    }, 340);
+    }, 500);
 
     if (variant === 'normal') {
       const tDone = window.setTimeout(() => {
         setCombatTransition((prev) => (prev && prev.key === key ? null : prev));
-      }, 820);
-      combatIntroTimersRef.current = [tSplit, tDone];
+      }, 900);
+      combatIntroTimersRef.current = [tFocusIn, tSplit, tDone];
     } else {
+      // At t=900ms, halves have slid off-screen; hold mid-top banner for 1.0s (until t=1900ms)
       const tBanner = window.setTimeout(() => {
         setCombatTransition((prev) =>
           prev && prev.key === key
             ? { ...prev, phase: 'banner', bannerTarget: null, dangerTintFade: false }
             : prev
         );
-        const tSlam = window.setTimeout(() => {
-          const badgeEl = combatEntryBadgeRef.current;
-          const vw = Math.max(1, window.innerWidth || viewportSize.w);
-          const vh = Math.max(1, window.innerHeight || viewportSize.h);
-          let bannerTarget: { dx: number; dy: number; scale: number } = { dx: -vw * 0.25, dy: -vh * 0.2, scale: 0.35 };
-          if (badgeEl) {
-            const rect = badgeEl.getBoundingClientRect();
-            const startX = vw / 2;
-            const startY = vh * 0.25;
-            const targetX = rect.left + rect.width / 2;
-            const targetY = rect.top + rect.height / 2;
-            bannerTarget = {
-              dx: targetX - startX,
-              dy: targetY - startY,
-              scale: Math.max(0.25, Math.min(0.55, rect.height / 72)),
-            };
-          }
-          setCombatTransition((prev) =>
-            prev && prev.key === key
-              ? { ...prev, bannerTarget, dangerTintFade: true }
-              : prev
-          );
-        }, 28);
-        combatIntroTimersRef.current.push(tSlam);
-      }, 760);
+      }, 900);
+
+      // At t=1900ms (1.0s after split reveal), shrink/move banner to HUD badge & fade danger tint
+      const tSlam = window.setTimeout(() => {
+        const badgeEl = combatEntryBadgeRef.current;
+        const vw = Math.max(1, window.innerWidth || viewportSize.w);
+        const vh = Math.max(1, window.innerHeight || viewportSize.h);
+        let bannerTarget: { dx: number; dy: number; scale: number } = { dx: -vw * 0.25, dy: -vh * 0.2, scale: 0.35 };
+        if (badgeEl) {
+          const rect = badgeEl.getBoundingClientRect();
+          const startX = vw / 2;
+          const startY = vh * 0.25;
+          const targetX = rect.left + rect.width / 2;
+          const targetY = rect.top + rect.height / 2;
+          bannerTarget = {
+            dx: targetX - startX,
+            dy: targetY - startY,
+            scale: Math.max(0.25, Math.min(0.55, rect.height / 72)),
+          };
+        }
+        setCombatTransition((prev) =>
+          prev && prev.key === key
+            ? { ...prev, bannerTarget, dangerTintFade: true }
+            : prev
+        );
+      }, 1900);
 
       const tDone = window.setTimeout(() => {
         setCombatTransition((prev) => (prev && prev.key === key ? null : prev));
-      }, 1220);
-      combatIntroTimersRef.current = [tSplit, tBanner, tDone];
+      }, 2340);
+      combatIntroTimersRef.current = [tFocusIn, tSplit, tBanner, tSlam, tDone];
     }
   };
 
@@ -7750,7 +7763,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               width: mapPixelW,
               height: mapPixelH,
               transform:
-                combatTransition?.preset === 'slash' && combatTransition.phase === 'focus'
+                combatTransition?.preset === 'slash' && combatTransition.phase === 'focus' && combatTransition.focusActive
                   ? `translate3d(${camX}px, ${camY}px, 0) scale(1.14)`
                   : `translate3d(${camX}px, ${camY}px, 0)`,
               transformOrigin:
@@ -7759,7 +7772,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   : '50% 50%',
               transition:
                 combatTransition?.preset === 'slash' && combatTransition.phase === 'focus'
-                  ? 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)'
+                  ? 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)'
                   : undefined,
               cursor: 'crosshair',
             }}
@@ -8352,6 +8365,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   height: mapPixelH,
                   zIndex: 40,
                   pointerEvents: 'none',
+                  opacity: combatTransition.focusActive ? 1 : 0,
+                  transition: 'opacity 80ms ease-out',
                   background: `radial-gradient(ellipse 36% 24% at ${
                     combatTransition.focusWorld ? combatTransition.focusWorld.x * TILE_PX : mapPixelW / 2
                   }px ${
@@ -10458,7 +10473,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             overflow: 'hidden',
           }}
         >
-          {/* Danger crimson-red screen tint (active in focus/split, fades to 0 as DANGER banner locks in) */}
+          {/* Danger crimson-red screen tint (fades in over 80ms during focus, held in split, fades out to 0 as DANGER banner locks in) */}
           {combatTransition.variant === 'danger' && (
             <div
               style={{
@@ -10467,145 +10482,59 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 zIndex: 3,
                 pointerEvents: 'none',
                 background: 'radial-gradient(circle, rgba(185, 28, 28, 0.28) 0%, rgba(127, 29, 29, 0.48) 100%)',
-                opacity: combatTransition.phase === 'banner' && combatTransition.dangerTintFade ? 0 : 1,
-                transition: 'opacity 420ms ease-out',
+                opacity:
+                  combatTransition.phase === 'focus'
+                    ? combatTransition.focusActive
+                      ? 1
+                      : 0
+                    : combatTransition.phase === 'banner' && combatTransition.dangerTintFade
+                    ? 0
+                    : 1,
+                transition:
+                  combatTransition.phase === 'focus'
+                    ? 'opacity 80ms ease-out'
+                    : 'opacity 420ms ease-out',
               }}
             />
           )}
 
-          {/* Phase 2: Center-anchored Diagonal Split halves + Glowing Cut Edge */}
-          {combatTransition.phase === 'split' && combatTransition.split && (
-            <>
-              {/* Half A */}
-              <div
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  clipPath: combatTransition.split.halfAPolygon,
-                  transform: combatTransition.splitActive
-                    ? `translate3d(calc(${combatTransition.split.normalX} * 115vmax), calc(${combatTransition.split.normalY} * 115vmax), 0)`
-                    : 'translate3d(0, 0, 0)',
-                  transition: 'transform 440ms cubic-bezier(0.16, 1, 0.3, 1)',
-                  willChange: 'transform',
-                }}
-              >
-                {combatTransition.snapshotUrl ? (
-                  <img
-                    src={combatTransition.snapshotUrl}
-                    alt=""
-                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                  />
-                ) : (
-                  <div style={{ width: '100%', height: '100%', background: 'rgba(9, 13, 18, 0.92)' }} />
-                )}
-              </div>
-
-              {/* Half B */}
-              <div
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  clipPath: combatTransition.split.halfBPolygon,
-                  transform: combatTransition.splitActive
-                    ? `translate3d(calc(${-combatTransition.split.normalX} * 115vmax), calc(${-combatTransition.split.normalY} * 115vmax), 0)`
-                    : 'translate3d(0, 0, 0)',
-                  transition: 'transform 440ms cubic-bezier(0.16, 1, 0.3, 1)',
-                  willChange: 'transform',
-                }}
-              >
-                {combatTransition.snapshotUrl ? (
-                  <img
-                    src={combatTransition.snapshotUrl}
-                    alt=""
-                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                  />
-                ) : (
-                  <div style={{ width: '100%', height: '100%', background: 'rgba(9, 13, 18, 0.92)' }} />
-                )}
-              </div>
-
-              {/* Glowing Edge Streak A (slides with Half A) */}
-              <div
-                style={{
-                  position: 'absolute',
-                  left: '50%',
-                  top: '50%',
-                  width: '165vmax',
-                  height: 5,
-                  zIndex: 4,
-                  pointerEvents: 'none',
-                  background:
-                    combatTransition.variant === 'danger'
-                      ? 'linear-gradient(90deg, transparent, #fecaca 20%, #ef4444 50%, #fecaca 80%, transparent)'
-                      : 'linear-gradient(90deg, transparent, #fde047 20%, #ffffff 50%, #38bdf8 80%, transparent)',
-                  boxShadow:
-                    combatTransition.variant === 'danger'
-                      ? '0 0 22px 5px rgba(239, 68, 68, 0.95)'
-                      : '0 0 22px 5px rgba(56, 189, 248, 0.9), 0 0 12px 2px rgba(250, 204, 21, 0.85)',
-                  transform: combatTransition.splitActive
-                    ? `translate3d(calc(-50% + ${combatTransition.split.normalX} * 115vmax), calc(-50% + ${combatTransition.split.normalY} * 115vmax), 0) rotate(${combatTransition.split.angleDeg}deg)`
-                    : `translate3d(-50%, -50%, 0) rotate(${combatTransition.split.angleDeg}deg)`,
-                  transition: 'transform 440ms cubic-bezier(0.16, 1, 0.3, 1)',
-                }}
-              />
-
-              {/* Glowing Edge Streak B (slides with Half B) */}
-              <div
-                style={{
-                  position: 'absolute',
-                  left: '50%',
-                  top: '50%',
-                  width: '165vmax',
-                  height: 5,
-                  zIndex: 4,
-                  pointerEvents: 'none',
-                  background:
-                    combatTransition.variant === 'danger'
-                      ? 'linear-gradient(90deg, transparent, #fecaca 20%, #ef4444 50%, #fecaca 80%, transparent)'
-                      : 'linear-gradient(90deg, transparent, #38bdf8 20%, #ffffff 50%, #fde047 80%, transparent)',
-                  boxShadow:
-                    combatTransition.variant === 'danger'
-                      ? '0 0 22px 5px rgba(239, 68, 68, 0.95)'
-                      : '0 0 22px 5px rgba(56, 189, 248, 0.9), 0 0 12px 2px rgba(250, 204, 21, 0.85)',
-                  transform: combatTransition.splitActive
-                    ? `translate3d(calc(-50% + ${-combatTransition.split.normalX} * 115vmax), calc(-50% + ${-combatTransition.split.normalY} * 115vmax), 0) rotate(${combatTransition.split.angleDeg}deg)`
-                    : `translate3d(-50%, -50%, 0) rotate(${combatTransition.split.angleDeg}deg)`,
-                  transition: 'transform 440ms cubic-bezier(0.16, 1, 0.3, 1)',
-                }}
-              />
-
-              {/* Center-Anchored Initial Slash Flash */}
-              <div
-                style={{
-                  position: 'absolute',
-                  left: '50%',
-                  top: '50%',
-                  width: '165vmax',
-                  height: 8,
-                  zIndex: 5,
-                  pointerEvents: 'none',
-                  borderRadius: 999,
-                  background: combatTransition.variant === 'danger' ? '#fee2e2' : '#ffffff',
-                  boxShadow:
-                    combatTransition.variant === 'danger'
-                      ? '0 0 32px 10px rgba(239, 68, 68, 0.95)'
-                      : '0 0 32px 10px rgba(56, 189, 248, 0.95), 0 0 18px 6px rgba(250, 204, 21, 0.9)',
-                  transform: `translate(-50%, -50%) rotate(${combatTransition.split.angleDeg}deg)`,
-                  opacity: combatTransition.splitActive ? 0 : 1,
-                  transition: 'opacity 220ms ease-out',
-                }}
-              />
-            </>
+          {/* Phase 1 (0ms -> 500ms): Instant glowing diagonal slash line across exact center (50%, 50%) */}
+          {combatTransition.phase === 'focus' && combatTransition.split && (
+            <div
+              style={{
+                position: 'absolute',
+                left: '50%',
+                top: '50%',
+                width: '165vmax',
+                height: 6,
+                zIndex: 6,
+                pointerEvents: 'none',
+                borderRadius: 999,
+                background:
+                  combatTransition.variant === 'danger'
+                    ? 'linear-gradient(90deg, transparent, #fecaca 15%, #ef4444 50%, #fecaca 85%, transparent)'
+                    : 'linear-gradient(90deg, transparent, #fde047 15%, #ffffff 50%, #38bdf8 85%, transparent)',
+                boxShadow:
+                  combatTransition.variant === 'danger'
+                    ? '0 0 28px 8px rgba(239, 68, 68, 0.95)'
+                    : '0 0 28px 8px rgba(56, 189, 248, 0.95), 0 0 16px 4px rgba(250, 204, 21, 0.9)',
+                transform: combatTransition.focusActive
+                  ? `translate(-50%, -50%) rotate(${combatTransition.split.angleDeg}deg) scaleX(1)`
+                  : `translate(-50%, -50%) rotate(${combatTransition.split.angleDeg}deg) scaleX(0.45)`,
+                opacity: combatTransition.focusActive ? 1 : 0,
+                transition: 'opacity 80ms ease-out, transform 80ms ease-out',
+              }}
+            />
           )}
 
-          {/* Phase 3: Mid-Top Banner Slam -> Locks into HUD Badge (ambush & danger only) */}
-          {combatTransition.phase === 'banner' && combatTransition.label && (
+          {/* Pre-mounted Mid-Top Banner underneath split halves (visible as soon as split opens, held 1.0s, then locks into HUD badge) */}
+          {(combatTransition.phase === 'split' || combatTransition.phase === 'banner') && combatTransition.label && (
             <div
               style={{
                 position: 'absolute',
                 left: '50%',
                 top: '25%',
-                zIndex: 6,
+                zIndex: 2,
                 padding: '12px 36px',
                 background:
                   combatTransition.variant === 'ambush'
@@ -10635,6 +10564,111 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             >
               {combatTransition.label}
             </div>
+          )}
+
+          {/* Phase 2 (500ms -> 900ms): Left Half goes Left, Right Half goes Right along the center diagonal cut */}
+          {combatTransition.phase === 'split' && combatTransition.split && (
+            <>
+              {/* Left Half (halfA) */}
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  zIndex: 4,
+                  clipPath: combatTransition.split.halfAPolygon,
+                  transform: combatTransition.splitActive
+                    ? `translate3d(calc(-105% + ${combatTransition.split.normalX * 14}vmin), calc(${combatTransition.split.normalY * 14}vmin), 0)`
+                    : 'translate3d(0, 0, 0)',
+                  transition: 'transform 380ms cubic-bezier(0.16, 1, 0.3, 1)',
+                  willChange: 'transform',
+                }}
+              >
+                {combatTransition.snapshotUrl ? (
+                  <img
+                    src={combatTransition.snapshotUrl}
+                    alt=""
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  />
+                ) : (
+                  <div style={{ width: '100%', height: '100%', background: 'rgba(9, 13, 18, 0.92)' }} />
+                )}
+              </div>
+
+              {/* Right Half (halfB) */}
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  zIndex: 4,
+                  clipPath: combatTransition.split.halfBPolygon,
+                  transform: combatTransition.splitActive
+                    ? `translate3d(calc(105% + ${-combatTransition.split.normalX * 14}vmin), calc(${-combatTransition.split.normalY * 14}vmin), 0)`
+                    : 'translate3d(0, 0, 0)',
+                  transition: 'transform 380ms cubic-bezier(0.16, 1, 0.3, 1)',
+                  willChange: 'transform',
+                }}
+              >
+                {combatTransition.snapshotUrl ? (
+                  <img
+                    src={combatTransition.snapshotUrl}
+                    alt=""
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  />
+                ) : (
+                  <div style={{ width: '100%', height: '100%', background: 'rgba(9, 13, 18, 0.92)' }} />
+                )}
+              </div>
+
+              {/* Glowing Cut Seam Streak Left (moves with Left Half) */}
+              <div
+                style={{
+                  position: 'absolute',
+                  left: '50%',
+                  top: '50%',
+                  width: '165vmax',
+                  height: 5,
+                  zIndex: 5,
+                  pointerEvents: 'none',
+                  background:
+                    combatTransition.variant === 'danger'
+                      ? 'linear-gradient(90deg, transparent, #fecaca 15%, #ef4444 50%, #fecaca 85%, transparent)'
+                      : 'linear-gradient(90deg, transparent, #fde047 15%, #ffffff 50%, #38bdf8 85%, transparent)',
+                  boxShadow:
+                    combatTransition.variant === 'danger'
+                      ? '0 0 22px 5px rgba(239, 68, 68, 0.95)'
+                      : '0 0 22px 5px rgba(56, 189, 248, 0.9), 0 0 12px 2px rgba(250, 204, 21, 0.85)',
+                  transform: combatTransition.splitActive
+                    ? `translate3d(calc(-50% - 105vw + ${combatTransition.split.normalX * 14}vmin), calc(-50% + ${combatTransition.split.normalY * 14}vmin), 0) rotate(${combatTransition.split.angleDeg}deg)`
+                    : `translate3d(-50%, -50%, 0) rotate(${combatTransition.split.angleDeg}deg)`,
+                  transition: 'transform 380ms cubic-bezier(0.16, 1, 0.3, 1)',
+                }}
+              />
+
+              {/* Glowing Cut Seam Streak Right (moves with Right Half) */}
+              <div
+                style={{
+                  position: 'absolute',
+                  left: '50%',
+                  top: '50%',
+                  width: '165vmax',
+                  height: 5,
+                  zIndex: 5,
+                  pointerEvents: 'none',
+                  background:
+                    combatTransition.variant === 'danger'
+                      ? 'linear-gradient(90deg, transparent, #fecaca 15%, #ef4444 50%, #fecaca 85%, transparent)'
+                      : 'linear-gradient(90deg, transparent, #38bdf8 15%, #ffffff 50%, #fde047 85%, transparent)',
+                  boxShadow:
+                    combatTransition.variant === 'danger'
+                      ? '0 0 22px 5px rgba(239, 68, 68, 0.95)'
+                      : '0 0 22px 5px rgba(56, 189, 248, 0.9), 0 0 12px 2px rgba(250, 204, 21, 0.85)',
+                  transform: combatTransition.splitActive
+                    ? `translate3d(calc(-50% + 105vw + ${-combatTransition.split.normalX * 14}vmin), calc(-50% + ${-combatTransition.split.normalY * 14}vmin), 0) rotate(${combatTransition.split.angleDeg}deg)`
+                    : `translate3d(-50%, -50%, 0) rotate(${combatTransition.split.angleDeg}deg)`,
+                  transition: 'transform 380ms cubic-bezier(0.16, 1, 0.3, 1)',
+                }}
+              />
+            </>
           )}
         </div>
       )}

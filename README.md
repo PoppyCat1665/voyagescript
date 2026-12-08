@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev5 (2026-12-08)
+- **Diagonal Slash Intro Timing & Layering Fix (`PlayAdventure.tsx`, `combatIntro.ts`)**: Captures the map frame immediately at `t = 0ms`, fades in the glowing diagonal slash line and eye-view focus within `80ms` for a `0.5s` hold, mounts `EncounterRunner` and the mid-top banner underneath at `500ms`, slices the map left/right (`500ms–900ms`), and holds the revealed banner for `1.0s` before settling into the HUD badge.
+
 ### v3.7.0-dev4 (2026-12-08)
 - **Fix Add Hero & Add Monster Buttons (`App.tsx`)**: Fixed `EntityCreator` callbacks (`onChangeCharacters`, `onChangeEnemies`) writing to `scenario.heroes` and `scenario.monsters` instead of legacy `characters`/`enemies` keys.
 

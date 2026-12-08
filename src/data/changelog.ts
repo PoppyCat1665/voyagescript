@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev4';
+export const APP_VERSION = 'v3.7.0-dev5';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev5',
+    date: '2026-12-08',
+    type: 'fix',
+    title: 'Diagonal Slash Intro Timing, Layering & Left/Right Split Fix',
+    highlights: [
+      '**Instant Slash & 0.5s Hold (`PlayAdventure.tsx`):** Captures the frozen map snapshot immediately at `t = 0ms`, fades in the glowing diagonal slash line + eye-view vignette + entity glow + camera zoom within `80ms`, and holds for `500ms`.',
+      '**Pre-Mounted Combat & Left/Right Split (`500ms–900ms`):** Mounts `EncounterRunner` and the mid-top `AMBUSH!!`/`DANGER!!` banner underneath at `500ms`, then slices the frozen map left/right along the exact center diagonal cut with glowing seam streaks.',
+      '**1.0s Banner Hold & Settle:** Holds the revealed `AMBUSH!!`/`DANGER!!` banner at mid-top for `1000ms` after the split before shrinking it into the HUD badge (and fading out the `danger` crimson tint simultaneously).',
+    ],
+  },
   {
     version: 'v3.7.0-dev4',
     date: '2026-12-08',
