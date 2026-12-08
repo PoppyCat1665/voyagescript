@@ -1,6 +1,6 @@
 import React from 'react';
 import { Flame, Globe, Plus, Sliders, Trash2 } from 'lucide-react';
-import type { EffectBlock, MediaAsset, ScenarioRules, VariableDef } from '../types/scenario';
+import type { CombatIntroPreset, EffectBlock, MediaAsset, ScenarioRules, VariableDef } from '../types/scenario';
 import { EffectBuilder } from './EffectBuilder';
 
 interface VariablesEditorProps {
@@ -28,7 +28,6 @@ interface VariablesEditorProps {
 export const VariablesEditor: React.FC<VariablesEditorProps> = ({
   variables,
   rules,
-  mediaPool = [],
   globalTurnStart,
   globalTurnEnd,
   globalCombatStart,
@@ -209,83 +208,17 @@ export const VariablesEditor: React.FC<VariablesEditorProps> = ({
               />
             </div>
             <div>
-              <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Backstab Check Mode</label>
+              <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Combat Intro Transition</label>
               <select
                 style={{ width: '100%' }}
-                value={rules.backstabCheckMode ?? 'd20'}
+                value={rules.combatIntroPreset ?? 'slash'}
                 onChange={(e) =>
-                  onChangeRules({ ...rules, backstabCheckMode: e.target.value as 'd20' | 'coin' })
+                  onChangeRules({ ...rules, combatIntroPreset: e.target.value as CombatIntroPreset })
                 }
               >
-                <option value="d20">d20 Roll (Hero Adv / Normal / Fumble)</option>
-                <option value="coin">Coin Flip (% Heads)</option>
-              </select>
-            </div>
-            {(rules.backstabCheckMode ?? 'd20') === 'd20' ? (
-              <>
-                <div>
-                  <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Backstab d20 Hero Adv (&gt;=)</label>
-                  <input
-                    type="number"
-                    min={2}
-                    max={20}
-                    style={{ width: '100%' }}
-                    value={rules.backstabSuccessMin ?? 12}
-                    onChange={(e) =>
-                      onChangeRules({ ...rules, backstabSuccessMin: Math.max(2, Math.min(20, Number(e.target.value) || 12)) })
-                    }
-                  />
-                </div>
-                <div>
-                  <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Backstab d20 Monster Adv (&lt;=)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={19}
-                    style={{ width: '100%' }}
-                    value={rules.backstabFumbleMax ?? 1}
-                    onChange={(e) =>
-                      onChangeRules({ ...rules, backstabFumbleMax: Math.max(0, Math.min(19, Number(e.target.value) ?? 1)) })
-                    }
-                  />
-                </div>
-              </>
-            ) : (
-              <div>
-                <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Backstab Coin Heads %</label>
-                <input
-                  type="number"
-                  min={5}
-                  max={99}
-                  style={{ width: '100%' }}
-                  value={rules.backstabCoinHeadsPct ?? 85}
-                  onChange={(e) =>
-                    onChangeRules({ ...rules, backstabCoinHeadsPct: Math.max(5, Math.min(99, Number(e.target.value) || 85)) })
-                  }
-                />
-              </div>
-            )}
-            <div>
-              <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Battle BGM (Normal)</label>
-              <select
-                style={{ width: '100%' }}
-                value={rules.battleBgmId ?? ''}
-                onChange={(e) => onChangeRules({ ...rules, battleBgmId: e.target.value || undefined })}
-              >
-                <option value="">Default (bgm_battle)</option>
-                <option value="bgm_battle">Battle Theme - Normal (Starter)</option>
-                <option value="bgm_advantage">Battle Theme - Advantage (Starter)</option>
-                <option value="bgm_disadvantage">Battle Theme - Disadvantage (Starter)</option>
-                <option value="bgm_boss">Boss Battle Theme (Starter)</option>
-                <option value="bgm_dungeon">Dungeon Ambience (Starter)</option>
-                <option value="bgm_town">Safe Haven (Starter)</option>
-                {mediaPool
-                  .filter((m) => m.kind === 'music' || m.kind === 'audio')
-                  .map((m) => (
-                    <option key={m.id} value={m.id}>
-                      [Custom] {m.name}
-                    </option>
-                  ))}
+                <option value="slash">Diagonal Slash (Default)</option>
+                <option value="classic">Classic</option>
+                <option value="instant">Instant (No Delay)</option>
               </select>
             </div>
           </div>
