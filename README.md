@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev11 (2026-12-08)
+- **Smooth Inspect Panel Slide & Centered 1.65x Zoom (`PlayAdventure.tsx`)**: Kept radial inspect panel slots persistently mounted so the side skills panel smoothly slides both in and out, and dynamically centered the inspected hero/monster token in the visible play area at `1.65x` scale (`1.35x` on mobile).
+
 ### v3.7.0-dev10 (2026-12-08)
 - **Scenario-Only Combat Intro Transition (`PlayAdventure.tsx`)**: Removed the **Combat Intro Transition** selector from the in-game Settings → Interface tab so transitions (`Diagonal Slash` / `Classic` / `Instant`) are configured strictly per scenario in **Rules, Vars & Hooks**.
 

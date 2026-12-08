@@ -850,6 +850,41 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   const [sfxMuted, setSfxMuted] = useState(() => audioEngine.isSfxMuted());
   const [inspectedSkill, setInspectedSkill] = useState<Skill | null>(null);
   const [inspectedCombatantId, setInspectedCombatantId] = useState<string | null>(null);
+  const [lastInspectedCombatantId, setLastInspectedCombatantId] = useState<string | null>(null);
+  const [inspectCameraTransform, setInspectCameraTransform] = useState<string>('translate(0px, 0px) scale(1)');
+  const openCombatantInspect = (unitId: string, kind: 'hero' | 'monster', unitEl: HTMLElement) => {
+    const arenaEl = arenaRef.current;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const scale = vw <= 768 ? 1.35 : 1.65;
+    if (arenaEl) {
+      const arenaRect = arenaEl.getBoundingClientRect();
+      const unitRect = unitEl.getBoundingClientRect();
+      const panelOccupy = vw <= 768 ? 0 : Math.min(440, vw * 0.46) + 16;
+      const targetX =
+        vw <= 768
+          ? vw / 2
+          : kind === 'hero'
+            ? (vw - panelOccupy) / 2
+            : panelOccupy + (vw - panelOccupy) / 2;
+      const targetY = 56 + (vh - 56) / 2;
+      const arenaCenterX = arenaRect.left + arenaRect.width / 2;
+      const arenaCenterY = arenaRect.top + arenaRect.height / 2;
+      const unitCenterX = unitRect.left + unitRect.width / 2;
+      const unitCenterY = unitRect.top + unitRect.height / 2;
+      const scaledX = arenaCenterX + scale * (unitCenterX - arenaCenterX);
+      const scaledY = arenaCenterY + scale * (unitCenterY - arenaCenterY);
+      const dx = Math.round(targetX - scaledX);
+      const dy = Math.round(targetY - scaledY);
+      setInspectCameraTransform(`translate(${dx}px, ${dy}px) scale(${scale})`);
+    } else {
+      setInspectCameraTransform(
+        kind === 'hero' ? `translate(36%, 10%) scale(${scale})` : `translate(-34%, 10%) scale(${scale})`
+      );
+    }
+    setLastInspectedCombatantId(unitId);
+    setInspectedCombatantId(unitId);
+  };
   useEffect(() => {
     if (!inspectedCombatantId) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -9084,16 +9119,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               alignItems: 'center',
               padding: isCompactMobile ? '2px 2vw' : '0 6vw',
               gap: isCompactMobile ? 12 : 40,
-              transform: (() => {
-                if (combatHudStyle !== 'radial' || !inspectedCombatantId) {
-                  return 'scale(1) translate(0, 0)';
-                }
-                const targetUnit = combatants.find((u) => u.instanceId === inspectedCombatantId);
-                if (!targetUnit) return 'scale(1) translate(0, 0)';
-                return targetUnit.kind === 'hero'
-                  ? 'scale(1.42) translate(25%, -4%)'
-                  : 'scale(1.42) translate(-22%, -4%)';
-              })(),
+              transform:
+                combatHudStyle === 'radial' && inspectedCombatantId
+                  ? inspectCameraTransform
+                  : 'translate(0px, 0px) scale(1)',
               transition: 'transform 0.42s cubic-bezier(0.22, 1, 0.36, 1)',
               willChange: 'transform',
             }}
@@ -9139,7 +9168,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   <div
                     key={h.instanceId}
                     data-combatant-token="true"
-                    onClick={() => {
+                    onClick={(e) => {
                       if (combatHudStage !== 'ready' || h.currentHp <= 0) return;
                       if (pendingConfirmSkill && isAllyConfirmTarget) {
                         executeHeroSkillOnTarget(pendingConfirmSkill);
@@ -9153,7 +9182,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                         }
                         return;
                       }
-                      setInspectedCombatantId(h.instanceId);
+                      if (combatHudStage === 'ready' && h.currentHp > 0) {
+                        openCombatantInspect(h.instanceId, 'hero', e.currentTarget);
+                      }
                     }}
                     onMouseEnter={() => {
                       if (combatHudStage === 'ready' && !inspectedCombatantId) {
@@ -9387,7 +9418,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   <div
                     key={c.instanceId}
                     data-combatant-token="true"
-                    onClick={() => {
+                    onClick={(e) => {
                       if (combatHudStage !== 'ready' || c.currentHp <= 0) return;
                       if (pendingConfirmSkill && isEnemyConfirmTarget) {
                         executeHeroSkillOnTarget(pendingConfirmSkill);
@@ -9402,7 +9433,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                         return;
                       }
                       setSelectedTargetId(c.instanceId);
-                      if (c.currentHp > 0) setInspectedCombatantId(c.instanceId);
+                      if (combatHudStage === 'ready' && c.currentHp > 0) {
+                        openCombatantInspect(c.instanceId, 'monster', e.currentTarget);
+                      }
                     }}
                     onMouseEnter={() => {
                       if (combatHudStage === 'ready' && !inspectedCombatantId) {
@@ -12122,9 +12155,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       )}
 
       {inCombat && (() => {
-        const inspected = inspectedCombatantId
+        const activeInspected = inspectedCombatantId
           ? combatants.find((c) => c.instanceId === inspectedCombatantId) ?? null
           : null;
+        const inspected =
+          activeInspected ??
+          (combatHudStyle === 'radial' && lastInspectedCombatantId
+            ? combatants.find((c) => c.instanceId === lastInspectedCombatantId) ?? null
+            : null);
         if (!inspected) {
           if (combatHudStyle === 'radial') {
             return (
@@ -12337,16 +12375,30 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         );
 
         if (combatHudStyle === 'radial') {
+          const isOpen = Boolean(activeInspected);
           return (
-            <div
-              role="dialog"
-              aria-modal="false"
-              aria-label={`${inspected.name} Details`}
-              data-combat-inspect-panel="true"
-              className={`combat-inspect-panel ${isHero ? 'from-right' : 'from-left'} open`}
-            >
-              {panelInner}
-            </div>
+            <>
+              <div
+                role="dialog"
+                aria-modal="false"
+                aria-hidden={!(isOpen && isHero)}
+                aria-label={isHero ? `${inspected.name} Details` : undefined}
+                data-combat-inspect-panel="true"
+                className={`combat-inspect-panel from-right${isOpen && isHero ? ' open' : ''}`}
+              >
+                {isHero ? panelInner : null}
+              </div>
+              <div
+                role="dialog"
+                aria-modal="false"
+                aria-hidden={!(isOpen && !isHero)}
+                aria-label={!isHero ? `${inspected.name} Details` : undefined}
+                data-combat-inspect-panel="true"
+                className={`combat-inspect-panel from-left${isOpen && !isHero ? ' open' : ''}`}
+              >
+                {!isHero ? panelInner : null}
+              </div>
+            </>
           );
         }
 

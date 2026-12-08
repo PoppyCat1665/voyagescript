@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev10';
+export const APP_VERSION = 'v3.7.0-dev11';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev11',
+    date: '2026-12-08',
+    type: 'fix',
+    title: 'Smooth Inspect Panel Slide & Centered 1.65x Unit Camera Zoom',
+    highlights: [
+      '**Smooth Side Panel Slide-In & Slide-Out (`PlayAdventure.tsx`):** Kept both `.combat-inspect-panel.from-right` and `.from-left` slots persistently mounted in radial mode with `lastInspectedCombatantId` content retention so clicking a hero/monster smoothly slides the skills panel in and closing smoothly slides it back out.',
+      '**Centered Visible-Area Inspect Zoom (`1.65x`):** Dynamically calculated the inspect camera translation from the clicked token and arena bounding boxes so the inspected hero or monster lands dead-center in the visible play area beside the open panel at `1.65x` scale (`1.35x` on mobile).',
+    ],
+  },
   {
     version: 'v3.7.0-dev10',
     date: '2026-12-08',
