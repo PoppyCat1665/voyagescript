@@ -3,7 +3,6 @@
 An interactive **2D RPG Campaign Studio + Playable Engine** built with React, TypeScript, and Vite. Design multi-area maps, custom heroes, enemies, loot drops, merchant shops, savepoints, conditional locked doors, and Python-like combat/lifecycle scripts — export them as **`.vss`** (VoyageScript Scenario) packages, and play them live at 60fps on desktop or mobile with **`.vsp`** (VoyageScript Progress) save files.
 
 - **Live (Main):** https://poppycat1665.github.io/voyagescript/
-- **Live Dev Preview (`vdev-1`):** https://poppycat1665.github.io/voyagescript/vdev-1/
 - **Repository:** https://github.com/PoppyCat1665/voyagescript
 
 ---
@@ -67,12 +66,16 @@ npm test         # Run Vitest suite
 ### Git Branch, Docs & Push Workflow
 - **Bug Fix on `main`:** Fix, bump `fix` version, verify build & tests, and **push to `main` right away** (and sync `vdev-1` if needed).
 - **New / Experimental Features:** Develop, test, and **push on `vdev-1` (dev)** without merging to `main` until ready.
+- **No Project ZIP on `main`:** Do **not** include the Project ZIP download button (or any `vdev-1` GitHub Pages link) on `main`.
 - **Scenario Updates (e.g. TCS Solo/Co-op, Veridian):** Bump scenario version + changelog, verify build & tests, and **push to both `vdev-1` and `main`**.
 - **Docs Sync:** Whenever adding a new feature or Scripting API (effect blocks, lifecycle hooks, or syntax), document it in `src/data/apiDocs.ts` (shown in the in-app **Docs** modal) and `README.md` if user-facing.
 
 ---
 
 ## Changelog
+
+### v3.6.1 (2026-12-08)
+- **Main Build & GitHub Pages Cleanup**: Removed the Project ZIP download button from `FileManager.tsx` and `ChangelogModal.tsx` on `main`, removed the `vdev-1` preview deployment and link from `.github/workflows/deploy.yml` and `README.md`, and documented not including the Project ZIP download button on `main`.
 
 ### v3.6.0 (2026-12-07)
 - **Standardized Hero & Monster Schema & Migration**: Renamed `Character` → `Hero`, `Enemy` → `Monster`, `characters`/`enemies` → `heroes`/`monsters`, `onEnemyDefeat`/`globalEnemyDefeat` → `onMonsterDefeat`/`globalMonsterDefeat`, and canonicalized script scopes (`all_monsters`, `all_heroes`, `ran_monster`, `ran_hero`), with automatic backward-compatible migration in `src/engine/scenarioMigration.ts` for legacy `.vss`/`.vsp`/IndexedDB files.

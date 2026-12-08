@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.6.0';
+export const APP_VERSION = 'v3.6.1';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.6.1',
+    date: '2026-12-08',
+    type: 'fix',
+    title: 'Remove Project ZIP Button & vdev-1 GitHub Pages Link from Main',
+    highlights: [
+      '**Clean Main Build:** Removed the Project ZIP download button from `FileManager.tsx` and `ChangelogModal.tsx` on `main`.',
+      '**GitHub Pages Cleanup:** Removed the `vdev-1` preview deployment and link from `.github/workflows/deploy.yml` and `README.md`, and documented not including the Project ZIP download button on `main`.',
+    ],
+  },
   {
     version: 'v3.6.0',
     date: '2026-12-07',

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Download, History, X } from 'lucide-react';
+import { History, X } from 'lucide-react';
 import { APP_VERSION, CHANGELOG } from '../data/changelog';
 
 interface ChangelogModalProps {
@@ -86,16 +86,6 @@ export const ChangelogModal: React.FC<ChangelogModalProps> = ({ onClose }) => {
                   <strong>{entry.title}</strong>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  {entry.downloadZip && (
-                    <a
-                      href={entry.downloadZip}
-                      download
-                      className="btn btn-sm btn-primary"
-                      style={{ textDecoration: 'none' }}
-                    >
-                      <Download size={12} /> Project ZIP
-                    </a>
-                  )}
                   <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>{entry.date}</span>
                 </div>
               </div>
