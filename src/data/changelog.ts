@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev15';
+export const APP_VERSION = 'v3.7.0-dev16';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev16',
+    date: '2026-12-08',
+    type: 'fix',
+    title: 'Fix Inspect Camera Centering When Switching Directly Between Units',
+    highlights: [
+      '**Untransformed Layout Offset Calculation ([`openCombatantInspect`](file:///home/antigravity/PoppyCat1665/voyagescript/src/components/PlayAdventure.tsx)):** Switched inspect camera centering from `getBoundingClientRect()` (which was skewed by the active CSS zoom/translate when switching directly from one inspected hero/monster to another) to untransformed `offsetLeft`/`offsetTop`/`offsetWidth`/`offsetHeight` coordinates so every clicked unit centers accurately in the visible play area.',
+    ],
+  },
   {
     version: 'v3.7.0-dev15',
     date: '2026-12-08',

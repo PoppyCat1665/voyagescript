@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev16 (2026-12-08)
+- **Inspect Camera Centering Fix (`PlayAdventure.tsx`)**: Switched `openCombatantInspect` from `getBoundingClientRect()` to untransformed `offsetLeft`/`offsetTop` layout offsets so clicking another hero or monster while already inspecting centers the new unit accurately in the visible play area.
+
 ### v3.7.0-dev15 (2026-12-08)
 - **Combat Token Turn Highlights (`RadialCombatToken.tsx`, `PlayAdventure.tsx`)**: Removed the passive `selectedTargetId` yellow glow ring so enemies no longer look highlighted during a hero's turn (highlighting only on their own turn or during active skill target selection).
 

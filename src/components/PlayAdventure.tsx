@@ -914,8 +914,20 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const vh = window.innerHeight;
     const scale = vw <= 768 ? 1.35 : 1.65;
     if (arenaEl) {
-      const arenaRect = arenaEl.getBoundingClientRect();
-      const unitRect = unitEl.getBoundingClientRect();
+      let relLeft = 0;
+      let relTop = 0;
+      let cur: HTMLElement | null = unitEl;
+      while (cur && cur !== arenaEl) {
+        relLeft += cur.offsetLeft;
+        relTop += cur.offsetTop;
+        cur = cur.offsetParent as HTMLElement | null;
+      }
+      const arenaLeft = arenaEl.offsetLeft;
+      const arenaTop = arenaEl.offsetTop;
+      const arenaCenterX = arenaLeft + arenaEl.offsetWidth / 2;
+      const arenaCenterY = arenaTop + arenaEl.offsetHeight / 2;
+      const unitCenterX = arenaLeft + relLeft - arenaEl.scrollLeft + unitEl.offsetWidth / 2;
+      const unitCenterY = arenaTop + relTop - arenaEl.scrollTop + unitEl.offsetHeight / 2;
       const panelOccupy = vw <= 768 ? 0 : Math.min(440, vw * 0.46) + 16;
       const targetX =
         vw <= 768
@@ -924,10 +936,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             ? (vw - panelOccupy) / 2
             : panelOccupy + (vw - panelOccupy) / 2;
       const targetY = 56 + (vh - 56) / 2;
-      const arenaCenterX = arenaRect.left + arenaRect.width / 2;
-      const arenaCenterY = arenaRect.top + arenaRect.height / 2;
-      const unitCenterX = unitRect.left + unitRect.width / 2;
-      const unitCenterY = unitRect.top + unitRect.height / 2;
       const scaledX = arenaCenterX + scale * (unitCenterX - arenaCenterX);
       const scaledY = arenaCenterY + scale * (unitCenterY - arenaCenterY);
       const dx = Math.round(targetX - scaledX);
