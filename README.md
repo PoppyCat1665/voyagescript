@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev14 (2026-12-08)
+- **True Screen-Space Motion Blur (`PlayAdventure.tsx`, `particleEngine.ts`)**: Map background now blurs only when the camera actually scrolls (remaining crisp when clamped at map edges), while the player token, moving enemies, and moving particles each receive velocity-based directional motion blur.
+
 ### v3.7.0-dev13 (2026-12-08)
 - **Video Settings Tab & Motion Blur (`videoSettings.ts`, `PlayAdventure.tsx`)**: Added a **Video** tab in Settings with an adjustable **Motion Blur** slider (`0%–100%`, default `40%`) and independent **Gameplay** & **UI** toggles (both ON by default). Applies dynamic directional blur during 2D map movement and combat camera zoom (**Gameplay**), plus transition blur pulses on sliding skill drawers and inspect panels (**UI**), remaining crisp (`0px`) when still.
 

@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev13';
+export const APP_VERSION = 'v3.7.0-dev14';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev14',
+    date: '2026-12-08',
+    type: 'fix',
+    title: 'True Screen-Space Motion Blur (Camera, Player, Enemies & Particles)',
+    highlights: [
+      '**Camera-Accurate Map Blur (`PlayAdventure.tsx`):** The 2D overworld map now blurs **only** when the camera actually scrolls (`camDeltaX/Y != 0`), staying crisp (`0px`) when clamped at map edges or on small maps.',
+      '**Screen-Space Player & Enemy Blur:** The player token blurs when moving across the screen (`#player-motion-blur-filter`), and roaming/chasing enemies blur individually when moving on the map.',
+      '**Velocity-Aligned Particle Motion Blur (`particleEngine.ts`):** Moving particles on both the overworld map and combat arena render smooth velocity-aligned directional trails scaled by the Gameplay Motion Blur intensity.',
+    ],
+  },
   {
     version: 'v3.7.0-dev13',
     date: '2026-12-08',
