@@ -67,7 +67,7 @@ const UPDATED_AT_KEY = 'voyagescript_autosave_ts_v1';
 const LEGACY_LIBRARY_KEY = 'dnd_scenario_studio_library_v1';
 const LEGACY_ACTIVE_KEY = 'dnd_scenario_studio_active_v1';
 
-type ActiveTab = 'play' | 'map' | 'npcs' | 'media' | 'variables' | 'encounter' | 'creator' | 'chests' | 'world';
+type ActiveTab = 'play' | 'map' | 'npcs' | 'media' | 'particles' | 'variables' | 'encounter' | 'creator' | 'chests' | 'world';
 
 function createBlankScenario(): Scenario {
   const id = `scn_${Date.now().toString(36)}`;
@@ -1183,11 +1183,8 @@ export function App() {
             </button>
             <button
               type="button"
-              className="tab-btn"
-              onClick={() => {
-                setParticleEditorInitialId(undefined);
-                setParticleEditorOpen(true);
-              }}
+              className={`tab-btn ${tab === 'particles' ? 'active' : ''}`}
+              onClick={() => setTab('particles')}
             >
               <Sparkles size={15} color="var(--gold)" /> Particles ({Object.keys(scenario.particles ?? {}).length})
             </button>
@@ -1329,6 +1326,27 @@ export function App() {
               onChangeChests={(chests) => setScenario((s) => ({ ...s, chests }))}
               onAwardLoot={handleAwardLoot}
               onLog={addLog}
+            />
+          )}
+
+          {tab === 'particles' && (
+            <ParticleEditorModal
+              inline
+              particles={scenario.particles ?? {}}
+              mediaPool={scenario.mediaPool ?? []}
+              onSaveEmitter={(cfg) =>
+                setScenario((s) => ({
+                  ...s,
+                  particles: { ...(s.particles ?? {}), [cfg.id]: cfg },
+                }))
+              }
+              onDeleteEmitter={(emitterId) =>
+                setScenario((s) => {
+                  const next = { ...(s.particles ?? {}) };
+                  delete next[emitterId];
+                  return { ...s, particles: next };
+                })
+              }
             />
           )}
 
