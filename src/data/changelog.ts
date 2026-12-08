@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev16';
+export const APP_VERSION = 'v3.7.0-dev17';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev17',
+    date: '2026-12-08',
+    type: 'fix',
+    title: 'Auto-Close PC Skill Hover Drawer When Clicking a Skill',
+    highlights: [
+      '**Skill Hover Drawer Auto-Close (`PlayAdventure.tsx`):** Clicking a combat skill now immediately clears `hoveredSkill` and closes `.skill-hover-drawer` (also guarded against `pendingTargetAction`, `pendingConfirmSkill`, and `isBusyAnimating`), so the drawer smoothly slides back down underneath the purple bar as soon as you select an attack or skill.',
+    ],
+  },
   {
     version: 'v3.7.0-dev16',
     date: '2026-12-08',

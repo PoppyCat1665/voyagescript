@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev17 (2026-12-08)
+- **Skill Hover Drawer Auto-Close (`PlayAdventure.tsx`)**: Clicking a combat skill now clears `hoveredSkill` and closes `.skill-hover-drawer` during target selection, confirmation, and attack animations.
+
 ### v3.7.0-dev16 (2026-12-08)
 - **Inspect Camera Centering Fix (`PlayAdventure.tsx`)**: Switched `openCombatantInspect` from `getBoundingClientRect()` to untransformed `offsetLeft`/`offsetTop` layout offsets so clicking another hero or monster while already inspecting centers the new unit accurately in the visible play area.
 

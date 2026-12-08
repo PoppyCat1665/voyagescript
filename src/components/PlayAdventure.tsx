@@ -4045,6 +4045,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       setBanner(`Not enough Mana for ${skill.name}! (Need ${mCost} Mana)`);
       return;
     }
+    setHoveredSkill(null);
+    triggerMotionBlurAnim(skillDrawerRef.current, 'ui', 200);
     const rawTarget = skill.target as string;
     if (rawTarget === 'single_monster' || rawTarget === 'single_enemy') {
       setPendingConfirmSkill(null);
@@ -9949,7 +9951,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 !(combatHudStyle === 'radial' && Boolean(inspectedCombatantId)) &&
                 battleSubMenu === 'skills' &&
                 activeActor?.kind === 'hero' &&
-                isLocalPlayersTurn;
+                isLocalPlayersTurn &&
+                !pendingTargetAction &&
+                !pendingConfirmSkill &&
+                !isBusyAnimating;
               const isDrawerOpen = canShowDrawer && Boolean(hoveredSkill);
               const drawerSkill = (isDrawerOpen ? hoveredSkill : lastHoveredSkill) ?? null;
               const cdLeft = drawerSkill && activeActor ? (activeActor.skillCooldowns?.[drawerSkill.id] ?? 0) : 0;
