@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev12 (2026-12-08)
+- **PC Skill Hover Drawer (`index.css`, `PlayAdventure.tsx`)**: Removed the `?` inspect button on PC (kept on touch/mobile) and added a `.skill-hover-drawer` that smoothly slides full skill details & Effect Blocks up from underneath the purple skill bar header on hover (including cooldown/unaffordable skills, in both Radial and Legacy HUD modes).
+
 ### v3.7.0-dev11 (2026-12-08)
 - **Smooth Inspect Panel Slide & Centered 1.65x Zoom (`PlayAdventure.tsx`)**: Kept radial inspect panel slots persistently mounted so the side skills panel smoothly slides both in and out, and dynamically centered the inspected hero/monster token in the visible play area at `1.65x` scale (`1.35x` on mobile).
 

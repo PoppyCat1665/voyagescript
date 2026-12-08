@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev11';
+export const APP_VERSION = 'v3.7.0-dev12';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev12',
+    date: '2026-12-08',
+    type: 'mini',
+    title: 'PC Skill Hover Drawer (Slides Up From Underneath Purple Bar)',
+    highlights: [
+      '**Removed `?` Skill Inspect Button on PC (`PlayAdventure.tsx`):** Kept the `?` button on touch/mobile viewports only (`isCompactTouch`) and removed it on PC.',
+      '**Smooth Slide-Up Skill Drawer (`index.css`, `PlayAdventure.tsx`):** Hovering any skill card on PC (including skills on cooldown or lacking SP/MP) smoothly slides a full skill details & Effect Blocks drawer up from underneath the purple header bar, and smoothly slides it back down on mouse-out in both Radial and Legacy HUD modes.',
+    ],
+  },
   {
     version: 'v3.7.0-dev11',
     date: '2026-12-08',

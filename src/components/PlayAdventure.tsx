@@ -849,6 +849,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   const [musicMuted, setMusicMuted] = useState(() => audioEngine.isMusicMuted());
   const [sfxMuted, setSfxMuted] = useState(() => audioEngine.isSfxMuted());
   const [inspectedSkill, setInspectedSkill] = useState<Skill | null>(null);
+  const [hoveredSkill, setHoveredSkill] = useState<Skill | null>(null);
+  const [lastHoveredSkill, setLastHoveredSkill] = useState<Skill | null>(null);
   const [inspectedCombatantId, setInspectedCombatantId] = useState<string | null>(null);
   const [lastInspectedCombatantId, setLastInspectedCombatantId] = useState<string | null>(null);
   const [inspectCameraTransform, setInspectCameraTransform] = useState<string>('translate(0px, 0px) scale(1)');
@@ -9733,12 +9735,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 : ''
             }`}
             style={{
+              position: 'relative',
               width: 'min(760px, 100%)',
               margin: '0 auto',
-              borderRadius: isCompactMobile ? 8 : 12,
-              overflow: 'hidden',
-              border: '1px solid var(--border)',
-              boxShadow: '0 12px 32px rgba(0,0,0,0.65)',
               zIndex: 10,
               flexShrink: 0,
               pointerEvents:
@@ -9747,6 +9746,111 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   : 'none',
             }}
           >
+            {/* PC Skill Hover Drawer — slides up smoothly from underneath the purple bar */}
+            {!isCompactTouch && (() => {
+              const canShowDrawer =
+                combatHudStage === 'ready' &&
+                !(combatHudStyle === 'radial' && Boolean(inspectedCombatantId)) &&
+                battleSubMenu === 'skills' &&
+                activeActor?.kind === 'hero' &&
+                isLocalPlayersTurn;
+              const isDrawerOpen = canShowDrawer && Boolean(hoveredSkill);
+              const drawerSkill = (isDrawerOpen ? hoveredSkill : lastHoveredSkill) ?? null;
+              const cdLeft = drawerSkill && activeActor ? (activeActor.skillCooldowns?.[drawerSkill.id] ?? 0) : 0;
+              const spCost = drawerSkill?.spCost ?? 0;
+              const mpCost = drawerSkill?.manaCost ?? 0;
+              const lacksSp = Boolean(drawerSkill && activeActor && spCost > 0 && (activeActor.currentSp ?? 100) < spCost);
+              const lacksMp = Boolean(drawerSkill && activeActor && (activeActor.currentMana ?? 50) < mpCost);
+              return (
+                <div
+                  aria-hidden={!isDrawerOpen}
+                  className={`skill-hover-drawer${isDrawerOpen ? ' open' : ''}`}
+                >
+                  {drawerSkill && (
+                    <div
+                      className="card"
+                      style={{
+                        padding: '10px 14px 16px',
+                        borderColor: 'rgba(168, 85, 247, 0.5)',
+                        background: 'rgba(15, 23, 42, 0.97)',
+                        boxShadow: '0 -10px 28px rgba(0, 0, 0, 0.55)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8,
+                        maxHeight: '42vh',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <strong style={{ fontSize: '0.96rem', color: 'var(--gold)' }}>{drawerSkill.name}</strong>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                          <span className="badge badge-purple">{drawerSkill.attackType ?? 'skill'}</span>
+                          <span className="badge badge-cyan">{drawerSkill.target.replace(/_/g, ' ')}</span>
+                          {cdLeft > 0 ? (
+                            <span className="badge badge-red">On CD ({cdLeft}T)</span>
+                          ) : (drawerSkill.cooldownTurns ?? 0) > 0 ? (
+                            <span className="badge badge-gold">{drawerSkill.cooldownTurns}T CD</span>
+                          ) : null}
+                          {spCost > 0 && (
+                            <span className={`badge ${lacksSp ? 'badge-red' : 'badge-cyan'}`}>{spCost} SP</span>
+                          )}
+                          {mpCost > 0 && (
+                            <span className={`badge ${lacksMp ? 'badge-red' : 'badge-purple'}`}>{mpCost} MP</span>
+                          )}
+                        </div>
+                      </div>
+                      {drawerSkill.description && (
+                        <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--muted)' }}>
+                          {drawerSkill.description}
+                        </p>
+                      )}
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 3,
+                          padding: '7px 10px',
+                          borderRadius: 8,
+                          background: 'var(--surface-2)',
+                          border: '1px solid var(--border)',
+                        }}
+                      >
+                        <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#93c5fd', marginBottom: 1 }}>
+                          Effect Blocks
+                        </div>
+                        {formatEffectBlockTree(drawerSkill.blocks).map((line) => (
+                          <div
+                            key={line.id}
+                            style={{
+                              paddingLeft: line.depth * 14,
+                              fontSize: '0.76rem',
+                              display: 'flex',
+                              alignItems: 'flex-start',
+                              gap: 6,
+                              color: line.depth === 0 ? 'var(--text)' : '#cbd5e1',
+                            }}
+                          >
+                            <span>{line.icon}</span>
+                            <span>{line.text}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            <div
+              style={{
+                position: 'relative',
+                zIndex: 2,
+                borderRadius: isCompactMobile ? 8 : 12,
+                overflow: 'hidden',
+                border: '1px solid var(--border)',
+                boxShadow: '0 12px 32px rgba(0,0,0,0.65)',
+              }}
+            >
             {/* Purple Bar: Active Turn Player HP & SP */}
             <div
               style={{
@@ -9912,7 +10016,21 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                             ? 'melee'
                             : 'support');
                         return (
-                          <div key={skill.id} style={{ position: 'relative', display: 'flex', alignItems: 'stretch' }}>
+                          <div
+                            key={skill.id}
+                            onMouseEnter={() => {
+                              if (!isCompactTouch) {
+                                setHoveredSkill(skill);
+                                setLastHoveredSkill(skill);
+                              }
+                            }}
+                            onMouseLeave={() => {
+                              if (!isCompactTouch) {
+                                setHoveredSkill((cur) => (cur?.id === skill.id ? null : cur));
+                              }
+                            }}
+                            style={{ position: 'relative', display: 'flex', alignItems: 'stretch' }}
+                          >
                             <button
                               type="button"
                               disabled={!canAfford || Boolean(battleAnim)}
@@ -9920,7 +10038,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                               style={{
                                 flex: 1,
                                 textAlign: 'left',
-                                padding: isCompactTouch ? '5px 26px 5px 7px' : '8px 30px 8px 10px',
+                                padding: isCompactTouch ? '5px 26px 5px 7px' : '8px 10px',
                                 borderRadius: 8,
                                 border: '1px solid var(--border)',
                                 background: canAfford ? 'var(--surface-2)' : 'rgba(15, 23, 42, 0.5)',
@@ -9954,33 +10072,35 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                                 <div style={{ fontSize: '0.7rem', color: 'var(--muted)' }}>{skill.description}</div>
                               )}
                             </button>
-                            <button
-                              type="button"
-                              aria-label={`Inspect ${skill.name}`}
-                              title={`View ${skill.name} effect blocks`}
-                              onClick={() => setInspectedSkill(skill)}
-                              style={{
-                                position: 'absolute',
-                                top: isCompactMobile ? 4 : 6,
-                                right: isCompactMobile ? 4 : 6,
-                                width: isCompactMobile ? 18 : 20,
-                                height: isCompactMobile ? 18 : 20,
-                                borderRadius: '999px',
-                                border: '1px solid rgba(148, 163, 184, 0.4)',
-                                background: 'rgba(15, 23, 42, 0.9)',
-                                color: '#93c5fd',
-                                fontSize: isCompactMobile ? '0.66rem' : '0.72rem',
-                                fontWeight: 700,
-                                lineHeight: 1,
-                                cursor: 'pointer',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                padding: 0,
-                              }}
-                            >
-                              ?
-                            </button>
+                            {isCompactTouch && (
+                              <button
+                                type="button"
+                                aria-label={`Inspect ${skill.name}`}
+                                title={`View ${skill.name} effect blocks`}
+                                onClick={() => setInspectedSkill(skill)}
+                                style={{
+                                  position: 'absolute',
+                                  top: isCompactMobile ? 4 : 6,
+                                  right: isCompactMobile ? 4 : 6,
+                                  width: isCompactMobile ? 18 : 20,
+                                  height: isCompactMobile ? 18 : 20,
+                                  borderRadius: '999px',
+                                  border: '1px solid rgba(148, 163, 184, 0.4)',
+                                  background: 'rgba(15, 23, 42, 0.9)',
+                                  color: '#93c5fd',
+                                  fontSize: isCompactMobile ? '0.66rem' : '0.72rem',
+                                  fontWeight: 700,
+                                  lineHeight: 1,
+                                  cursor: 'pointer',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  padding: 0,
+                                }}
+                              >
+                                ?
+                              </button>
+                            )}
                           </div>
                         );
                       })}
@@ -10071,6 +10191,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   </div>
                 </div>
               )}
+            </div>
             </div>
           </div>
 
