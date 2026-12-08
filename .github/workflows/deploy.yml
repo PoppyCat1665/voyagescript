@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - vdev-1
   workflow_dispatch:
 
 permissions:
@@ -31,10 +32,26 @@ jobs:
           npm ci
           npm run build
 
+      - name: Checkout vdev-1
+        uses: actions/checkout@v4
+        with:
+          ref: vdev-1
+          path: site-vdev1
+
+      - name: Build vdev-1
+        working-directory: site-vdev1
+        run: |
+          npm ci
+          npm run build
+          VER="v$(node -p "require('./package.json').version")"
+          mkdir -p dist/downloads
+          zip -rq "dist/downloads/voyagescript-${VER}.zip" . -x "node_modules/*" "dist/*" ".git/*"
+
       - name: Assemble Pages artifact
         run: |
-          mkdir -p _site
+          mkdir -p _site/vdev-1
           cp -r site-main/dist/* _site/
+          cp -r site-vdev1/dist/* _site/vdev-1/
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
