@@ -132,4 +132,10 @@ describe('combatIntro preset & diagonal split geometry', () => {
     expect(clamped.xPct).toBe(15);
     expect(clamped.yPct).toBe(15);
   });
+
+  it('anchors diagonal split at custom player centroid', () => {
+    const split = computeDiagonalSplitPolygons(45, { x: 30, y: 70 });
+    expect(split.center).toEqual({ x: 30, y: 70 });
+    expect(polygonArea(split.halfAPoints) + polygonArea(split.halfBPoints)).toBeCloseTo(10000, 2);
+  });
 });

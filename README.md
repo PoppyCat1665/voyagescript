@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev7 (2026-12-08)
+- **Player-Centered 1.0s Diagonal Split (`combatIntro.ts`, `PlayAdventure.tsx`)**: Anchored the diagonal slash line and split centroid directly on the player's zoomed screen position and extended the screen-splitting animation to `1.0s` (`1000ms`).
+
 ### v3.7.0-dev6 (2026-12-08)
 - **Diagonal Slash Timing Tune (`PlayAdventure.tsx`)**: Extended the eye-view + slash-line hold to `1.0s` (`1000ms`) and the left/right diagonal screen-split animation to `0.6s` (`600ms`).
 

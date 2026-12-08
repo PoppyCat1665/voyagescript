@@ -82,6 +82,7 @@ import { audioEngine, pickRandomBgmId, resolveBgmSelection } from '../engine/aud
 import {
   computeDiagonalSplitPolygons,
   computeFocusPointPct,
+  computeZoomedPointPct,
   getSavedCombatIntroPreset,
   pickRandomSlashAngle,
   resetCombatIntroPreset,
@@ -1897,7 +1898,17 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       x: enemyPos ? (heroPos.x + enemyPos.x) / 2 + 0.5 : heroPos.x + 0.5,
       y: enemyPos ? (heroPos.y + enemyPos.y) / 2 + 0.5 : heroPos.y + 0.5,
     };
-    const split = computeDiagonalSplitPolygons(pickRandomSlashAngle());
+    const playerCenterPct = computeZoomedPointPct(
+      heroPos,
+      camX,
+      camY,
+      TILE_PX,
+      viewportSize.w,
+      viewportSize.h,
+      focusPct,
+      1.14
+    );
+    const split = computeDiagonalSplitPolygons(pickRandomSlashAngle(), playerCenterPct);
     // Capture frozen map snapshot immediately at t=0ms while map is still mounted
     const snapshotUrl = captureOverworldSnapshot(heroPos, enemyPos, focusPct, variant);
 
@@ -1921,7 +1932,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       );
     }, 16);
 
-    // At t=1000ms (after 1.0s hold), mount EncounterRunner & banner underneath, then slice apart over 0.6s
+    // At t=1000ms (after 1.0s hold), mount EncounterRunner & banner underneath, then slice apart over 1.0s
     const tSplit = window.setTimeout(() => {
       startCombatWithEnemyIds(enemyIds, reason, advantage, placementId);
       setCombatTransition((prev) =>
@@ -1940,19 +1951,19 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     if (variant === 'normal') {
       const tDone = window.setTimeout(() => {
         setCombatTransition((prev) => (prev && prev.key === key ? null : prev));
-      }, 1600);
+      }, 2000);
       combatIntroTimersRef.current = [tFocusIn, tSplit, tDone];
     } else {
-      // At t=1600ms (after 0.6s split), halves have slid off-screen; hold mid-top banner for 1.0s (until t=2600ms)
+      // At t=2000ms (after 1.0s split), halves have slid off-screen; hold mid-top banner for 1.0s (until t=3000ms)
       const tBanner = window.setTimeout(() => {
         setCombatTransition((prev) =>
           prev && prev.key === key
             ? { ...prev, phase: 'banner', bannerTarget: null, dangerTintFade: false }
             : prev
         );
-      }, 1600);
+      }, 2000);
 
-      // At t=2600ms (1.0s after split reveal), shrink/move banner to HUD badge & fade danger tint
+      // At t=3000ms (1.0s after split reveal), shrink/move banner to HUD badge & fade danger tint
       const tSlam = window.setTimeout(() => {
         const badgeEl = combatEntryBadgeRef.current;
         const vw = Math.max(1, window.innerWidth || viewportSize.w);
@@ -1975,11 +1986,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             ? { ...prev, bannerTarget, dangerTintFade: true }
             : prev
         );
-      }, 2600);
+      }, 3000);
 
       const tDone = window.setTimeout(() => {
         setCombatTransition((prev) => (prev && prev.key === key ? null : prev));
-      }, 3040);
+      }, 3440);
       combatIntroTimersRef.current = [tFocusIn, tSplit, tBanner, tSlam, tDone];
     }
   };
@@ -10498,14 +10509,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             />
           )}
 
-          {/* Phase 1 (0ms -> 500ms): Instant glowing diagonal slash line across exact center (50%, 50%) */}
+          {/* Phase 1 (0ms -> 1000ms): Instant glowing diagonal slash line across player centroid */}
           {combatTransition.phase === 'focus' && combatTransition.split && (
             <div
               style={{
                 position: 'absolute',
-                left: '50%',
-                top: '50%',
-                width: '165vmax',
+                left: `${combatTransition.split.center.x}%`,
+                top: `${combatTransition.split.center.y}%`,
+                width: '220vmax',
                 height: 6,
                 zIndex: 6,
                 pointerEvents: 'none',
@@ -10579,7 +10590,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   transform: combatTransition.splitActive
                     ? `translate3d(calc(-105% + ${combatTransition.split.normalX * 14}vmin), calc(${combatTransition.split.normalY * 14}vmin), 0)`
                     : 'translate3d(0, 0, 0)',
-                  transition: 'transform 580ms cubic-bezier(0.16, 1, 0.3, 1)',
+                  transition: 'transform 980ms cubic-bezier(0.16, 1, 0.3, 1)',
                   willChange: 'transform',
                 }}
               >
@@ -10604,7 +10615,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   transform: combatTransition.splitActive
                     ? `translate3d(calc(105% + ${-combatTransition.split.normalX * 14}vmin), calc(${-combatTransition.split.normalY * 14}vmin), 0)`
                     : 'translate3d(0, 0, 0)',
-                  transition: 'transform 580ms cubic-bezier(0.16, 1, 0.3, 1)',
+                  transition: 'transform 980ms cubic-bezier(0.16, 1, 0.3, 1)',
                   willChange: 'transform',
                 }}
               >
@@ -10623,9 +10634,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               <div
                 style={{
                   position: 'absolute',
-                  left: '50%',
-                  top: '50%',
-                  width: '165vmax',
+                  left: `${combatTransition.split.center.x}%`,
+                  top: `${combatTransition.split.center.y}%`,
+                  width: '220vmax',
                   height: 5,
                   zIndex: 5,
                   pointerEvents: 'none',
@@ -10640,7 +10651,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   transform: combatTransition.splitActive
                     ? `translate3d(calc(-50% - 105vw + ${combatTransition.split.normalX * 14}vmin), calc(-50% + ${combatTransition.split.normalY * 14}vmin), 0) rotate(${combatTransition.split.angleDeg}deg)`
                     : `translate3d(-50%, -50%, 0) rotate(${combatTransition.split.angleDeg}deg)`,
-                  transition: 'transform 580ms cubic-bezier(0.16, 1, 0.3, 1)',
+                  transition: 'transform 980ms cubic-bezier(0.16, 1, 0.3, 1)',
                 }}
               />
 
@@ -10648,9 +10659,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               <div
                 style={{
                   position: 'absolute',
-                  left: '50%',
-                  top: '50%',
-                  width: '165vmax',
+                  left: `${combatTransition.split.center.x}%`,
+                  top: `${combatTransition.split.center.y}%`,
+                  width: '220vmax',
                   height: 5,
                   zIndex: 5,
                   pointerEvents: 'none',
@@ -10665,7 +10676,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   transform: combatTransition.splitActive
                     ? `translate3d(calc(-50% + 105vw + ${-combatTransition.split.normalX * 14}vmin), calc(-50% + ${-combatTransition.split.normalY * 14}vmin), 0) rotate(${combatTransition.split.angleDeg}deg)`
                     : `translate3d(-50%, -50%, 0) rotate(${combatTransition.split.angleDeg}deg)`,
-                  transition: 'transform 580ms cubic-bezier(0.16, 1, 0.3, 1)',
+                  transition: 'transform 980ms cubic-bezier(0.16, 1, 0.3, 1)',
                 }}
               />
             </>

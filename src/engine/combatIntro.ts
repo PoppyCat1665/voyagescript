@@ -52,6 +52,7 @@ export interface Point2D {
 
 export interface DiagonalSplitGeometry {
   angleDeg: number;
+  center: Point2D;
   halfAPoints: Point2D[];
   halfBPoints: Point2D[];
   halfAPolygon: string;
@@ -65,11 +66,12 @@ function clipPolygonHalfPlane(
   poly: Point2D[],
   nx: number,
   ny: number,
-  side: 1 | -1
+  side: 1 | -1,
+  center: Point2D = { x: 50, y: 50 }
 ): Point2D[] {
   const out: Point2D[] = [];
   const eps = 1e-6;
-  const dist = (p: Point2D) => ((p.x - 50) * nx + (p.y - 50) * ny) * side;
+  const dist = (p: Point2D) => ((p.x - center.x) * nx + (p.y - center.y) * ny) * side;
 
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i];
@@ -100,9 +102,12 @@ function formatPolygonCss(points: Point2D[]): string {
 
 /**
  * Splits the [0, 100]% x [0, 100]% viewport along a line passing strictly
- * through the exact center (50%, 50%) at `angleDeg`.
+ * through `center` (default (50%, 50%)) at `angleDeg`.
  */
-export function computeDiagonalSplitPolygons(angleDeg: number): DiagonalSplitGeometry {
+export function computeDiagonalSplitPolygons(
+  angleDeg: number,
+  center: Point2D = { x: 50, y: 50 }
+): DiagonalSplitGeometry {
   const rad = (angleDeg * Math.PI) / 180;
   // Line direction u = (cos(rad), sin(rad)); unit normal n = (-sin(rad), cos(rad))
   const normalX = -Math.sin(rad);
@@ -114,17 +119,48 @@ export function computeDiagonalSplitPolygons(angleDeg: number): DiagonalSplitGeo
     { x: 0, y: 100 },
   ];
 
-  const halfAPoints = clipPolygonHalfPlane(box, normalX, normalY, 1);
-  const halfBPoints = clipPolygonHalfPlane(box, normalX, normalY, -1);
+  const clampedCenter: Point2D = {
+    x: Math.max(5, Math.min(95, center.x)),
+    y: Math.max(5, Math.min(95, center.y)),
+  };
+
+  const halfAPoints = clipPolygonHalfPlane(box, normalX, normalY, 1, clampedCenter);
+  const halfBPoints = clipPolygonHalfPlane(box, normalX, normalY, -1, clampedCenter);
 
   return {
     angleDeg,
+    center: clampedCenter,
     halfAPoints,
     halfBPoints,
     halfAPolygon: formatPolygonCss(halfAPoints),
     halfBPolygon: formatPolygonCss(halfBPoints),
     normalX,
     normalY,
+  };
+}
+
+/**
+ * Computes a point's viewport percentage after Phase 1 zoom around `focusPct`.
+ */
+export function computeZoomedPointPct(
+  tilePos: Point2D,
+  camX: number,
+  camY: number,
+  tilePx: number,
+  viewportW: number,
+  viewportH: number,
+  focusPct: { xPct: number; yPct: number },
+  zoomScale = 1.14
+): Point2D {
+  const safeW = Math.max(1, viewportW);
+  const safeH = Math.max(1, viewportH);
+  const rawX = ((camX + (tilePos.x + 0.5) * tilePx) / safeW) * 100;
+  const rawY = ((camY + (tilePos.y + 0.5) * tilePx) / safeH) * 100;
+  const x = focusPct.xPct + (rawX - focusPct.xPct) * zoomScale;
+  const y = focusPct.yPct + (rawY - focusPct.yPct) * zoomScale;
+  return {
+    x: Math.max(10, Math.min(90, x)),
+    y: Math.max(10, Math.min(90, y)),
   };
 }
 

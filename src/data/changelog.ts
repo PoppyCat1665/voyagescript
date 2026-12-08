@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev6';
+export const APP_VERSION = 'v3.7.0-dev7';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev7',
+    date: '2026-12-08',
+    type: 'fix',
+    title: 'Diagonal Slash 1.0s Split & Player-Centered Cut',
+    highlights: [
+      '**Player-Centered Split (`combatIntro.ts`, `PlayAdventure.tsx`):** Anchored the diagonal slash line, `clip-path` split centroid, and glowing cut seams directly on the player token’s zoomed screen position.',
+      '**1.0s Split Animation:** Extended the left/right diagonal screen-split animation to `1.0s` (`1000ms`).',
+    ],
+  },
   {
     version: 'v3.7.0-dev6',
     date: '2026-12-08',
