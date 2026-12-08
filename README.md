@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.6.2 (2026-12-08)
+- **Fix Add Hero & Add Monster Buttons (`App.tsx`)**: Fixed `EntityCreator` callbacks (`onChangeCharacters`, `onChangeEnemies`) writing to `scenario.heroes` and `scenario.monsters` instead of legacy `characters`/`enemies` keys.
+
 ### v3.6.1 (2026-12-08)
 - **Main Build & GitHub Pages Cleanup**: Removed the Project ZIP download button from `FileManager.tsx` and `ChangelogModal.tsx` on `main`, removed the `vdev-1` preview deployment and link from `.github/workflows/deploy.yml` and `README.md`, and documented not including the Project ZIP download button on `main`.
 

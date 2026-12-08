@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.6.1';
+export const APP_VERSION = 'v3.6.2';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.6.2',
+    date: '2026-12-08',
+    type: 'fix',
+    title: 'Fix Add Hero & Add Monster Buttons in Studio',
+    highlights: [
+      '**Heroes & Monsters Editor Fix (`App.tsx`):** Fixed `EntityCreator` callbacks (`onChangeCharacters`, `onChangeEnemies`) writing to `scenario.heroes` and `scenario.monsters` instead of legacy `characters`/`enemies` keys so **Add Hero**, **Add Monster**, and edits/deletes update immediately.',
+    ],
+  },
   {
     version: 'v3.6.1',
     date: '2026-12-08',
