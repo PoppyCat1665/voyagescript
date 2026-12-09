@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev37 (2026-12-09)
+- **Melee Combat Sequence (`PlayAdventure.tsx`)**: Melee skills now follow **Approach → Coin Toss → Strike** (showing the side-anchored card while walking up, awaiting the full coin toss at melee range, then striking, applying HP/SP, and blurring/fading out the card before retreating); ranged/stationary skills still toss before firing.
+
 ### v3.7.0-dev36 (2026-12-09)
 - **Scrollable PC Combat Skill Grid (`PlayAdventure.tsx`, `index.css`)**: Capped the PC skill grid at `138px` with `overflowY: auto` and hidden scrollbars (`.no-scrollbar`), keeping the bottom bar compact while showing a peek of row 2 so players know it is scrollable.
 

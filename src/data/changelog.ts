@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev36';
+export const APP_VERSION = 'v3.7.0-dev37';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev37',
+    date: '2026-12-09',
+    type: 'fix',
+    title: 'Melee Combat Sequence: Approach -> Coin Toss -> Strike',
+    highlights: [
+      '**Melee 3-Stage Order (`PlayAdventure.tsx`):** Melee attacks now show the side-anchored skill/coin card beside the acting unit during the walk-up approach, await the full coin toss Promise at melee range (static copper -> flip -> 75% gold/silver shrink `0.2s` before landing) after arriving, and only then execute the strike, HP/SP updates, and card blur/fade-out before returning the unit.',
+      '**Ranged / Stationary Order:** Non-walking skills continue to complete the coin toss Promise before firing projectiles/effects and applying damage.',
+    ],
+  },
   {
     version: 'v3.7.0-dev36',
     date: '2026-12-09',

@@ -514,6 +514,7 @@ interface AttackSequenceOptions {
   luckActorName: string;
   luckSkillName: string;
   existingLuckId?: number;
+  onMeleeApproachComplete?: (stopPoint: CameraPoint) => Promise<void>;
   beforeUnits: CombatantState[];
   afterUnits: CombatantState[];
   remote?: boolean;
@@ -3960,6 +3961,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         }, REBOUND_HIT_MS);
         scheduleSequence(() => {
           if (!seqAlive()) return;
+          const curAction = actionRef.current;
+          if (curAction?.luckId) {
+            closeLuckCard(curAction.luckId);
+            curAction.luckId = undefined;
+          }
           setBattleAnim(null);
           beginRetreat();
         }, REBOUND_HOLD_MS);
@@ -4062,7 +4068,15 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         lambda: 9,
       };
 
-      scheduleSequence(beginStrike, STANCE_HOLD_MS);
+      if (opts.onMeleeApproachComplete) {
+        void (async () => {
+          await opts.onMeleeApproachComplete!(action.stopPoint);
+          if (!seqAlive()) return;
+          beginStrike();
+        })();
+      } else {
+        scheduleSequence(beginStrike, STANCE_HOLD_MS);
+      }
     };
 
     if (opts.remote) {
@@ -4101,10 +4115,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     actorId: string,
     actorKind: 'hero' | 'monster',
     skillName: string,
-    luckEvents: LuckEvent[]
+    luckEvents: LuckEvent[],
+    pointOverride?: CameraPoint
   ): CoinAnchor | null => {
     const atkEl = getCombatTokenEl(actorId);
-    const tokenCenter = getCombatLocalCenter(atkEl);
+    const tokenCenter = pointOverride ?? getCombatLocalCenter(atkEl);
     if (!tokenCenter) return null;
 
     const svgEl = atkEl?.closest('[data-combatant-token="true"]')?.querySelector('.radial-hud-svg') as HTMLElement | null;
@@ -4161,8 +4176,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
   /**
    * Unified sequential combat orchestrator for both Player and Enemy/AI turns.
-   * Enforces mandatory coin/dice toss + animation frame + full flip completion
-   * BEFORE any attack movement, melee card exit blur/fade, or HP/SP changes run.
+   * - Melee (walk): Approach (with card beside unit) -> Coin Toss at melee range -> Strike & HP/SP commit -> Blur/Fade-out -> Retreat.
+   * - Ranged/Stationary: Coin Toss -> Blur/Fade-out -> Projectile/Skill & HP/SP commit.
    */
   const executeCombatSkillTurn = async (params: {
     encounterId?: string;
@@ -4194,7 +4209,70 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
     const luckEvents = res.luckEvents ?? [];
     const hasCoinOrDice = luckEvents.some((ev) => ev.kind === 'coin' || ev.kind === 'dice');
+    const resolvedTarget = params.targetId
+      ? params.beforeUnits.find((c) => c.instanceId === params.targetId)
+      : undefined;
+    const isMeleeWalk =
+      params.attackType === 'melee' &&
+      Boolean(params.targetId) &&
+      params.targetId !== params.actor.instanceId &&
+      Boolean(resolvedTarget && resolvedTarget.kind !== params.actor.kind);
+
     let activeLuckId: number | undefined;
+
+    if (hasCoinOrDice && isMeleeWalk) {
+      const startAnchor = computeSideAnchoredLuckCard(
+        params.actor.instanceId,
+        params.actor.kind,
+        params.skill.name,
+        luckEvents
+      );
+      activeLuckId = showLuckCard(params.actor.name, params.skill.name, luckEvents, startAnchor);
+      if (multiplayerRole === 'host' && params.encounterId) {
+        broadcastWorldSnapshot({
+          lastLuckAnim: {
+            id: `luck_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            encounterId: params.encounterId,
+            actorName: params.actor.name,
+            skillName: params.skill.name,
+            events: luckEvents,
+            at: Date.now(),
+          },
+          includeStaticWorld: false,
+        });
+      }
+
+      runAttackSequence({
+        attackerId: params.actor.instanceId,
+        targetId: params.targetId,
+        attackType: params.attackType,
+        particleRef: params.skill.particleRef,
+        luckEvents,
+        luckActorName: params.actor.name,
+        luckSkillName: params.skill.name,
+        existingLuckId: activeLuckId,
+        onMeleeApproachComplete: async (stopPoint) => {
+          const meleeAnchor = computeSideAnchoredLuckCard(
+            params.actor.instanceId,
+            params.actor.kind,
+            params.skill.name,
+            luckEvents,
+            stopPoint
+          );
+          if (meleeAnchor) {
+            setLuckAnim((prev) =>
+              prev && prev.id === activeLuckId ? { ...prev, anchor: meleeAnchor } : prev
+            );
+          }
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          await playLuckFlipPromise(activeLuckId!, luckEvents);
+        },
+        beforeUnits: params.beforeUnits,
+        afterUnits: res.updatedCombatants,
+        onImpact: () => params.onImpactCommit(res),
+      });
+      return;
+    }
 
     if (hasCoinOrDice) {
       const anchor = computeSideAnchoredLuckCard(
@@ -11139,6 +11217,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     background: 'rgba(15, 23, 42, 0.92)',
                     border: '1px solid rgba(250, 204, 21, 0.5)',
                     boxShadow: '0 10px 28px rgba(0,0,0,0.75)',
+                    transition: 'left 0.35s cubic-bezier(0.22, 1, 0.36, 1), top 0.35s cubic-bezier(0.22, 1, 0.36, 1)',
                     willChange: 'opacity, filter',
                   }}
                 >
