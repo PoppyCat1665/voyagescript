@@ -106,7 +106,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
               <BookOpen size={13} color="var(--cyan)" /> Docs
             </button>
             {(() => {
-              const latestDevZipVersion = APP_VERSION.includes('-dev') ? APP_VERSION : 'v3.7.0-dev35';
+              const latestDevZipVersion = APP_VERSION.includes('-dev') ? APP_VERSION : 'v3.7.0-dev36';
               const isLocalDevServer =
                 typeof window !== 'undefined' &&
                 (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
