@@ -26,7 +26,14 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { BUILTIN_TEXTURES, resolveTextureAsset } from '../data/builtinTextures';
+import { resolveTextureAsset } from '../data/builtinTextures';
+import {
+  collectEncounterMediaIds,
+  collectMapMediaIds,
+  preloadMediaAssets,
+  preloadMediaIds,
+  resolveMediaAssets,
+} from '../engine/mediaCache';
 import { APP_VERSION } from '../data/changelog';
 import { idbSavePlaySave } from '../engine/autosave';
 import type {
@@ -538,6 +545,12 @@ function lerpNumber(from: number, to: number, t: number): number {
   return from + (to - from) * t;
 }
 
+/**
+ * Hard cap for holding a combat intro while encounter assets decode. A broken
+ * or missing URL must never stall the player.
+ */
+const COMBAT_ASSET_MAX_WAIT_MS = 2500;
+
 export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   scenario,
   partyGold,
@@ -572,35 +585,28 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
       ? [scenario.map]
       : [];
 
-  useEffect(() => {
-    audioEngine.preloadMediaPool(scenario.mediaPool ?? []);
-    if (typeof Image !== 'undefined') {
-      for (const m of scenario.mediaPool ?? []) {
-        if (m.kind === 'texture' && m.dataUrl) {
-          const img = new Image();
-          img.src = m.dataUrl;
-        }
-      }
-      for (const bt of BUILTIN_TEXTURES) {
-        const img = new Image();
-        img.src = bt.dataUrl;
-      }
-    }
-  }, [scenario.meta.id, scenario.mediaPool]);
-
-  const [liveMaps, setLiveMaps] = useState<ScenarioMap[]>(() =>
-    initialSave?.aiSession?.liveMaps ?? JSON.parse(JSON.stringify(baseMaps))
+  // Copy-on-write: share the scenario catalogs by reference and only clone a
+  // catalog when the AI GM / runtime actually mutates it.
+  const [liveMaps, setLiveMaps] = useState<ScenarioMap[]>(
+    () => initialSave?.aiSession?.liveMaps ?? baseMaps
   );
-  const [liveEnemiesCatalog, setLiveEnemiesCatalog] = useState<Monster[]>(() =>
-    initialSave?.aiSession?.liveEnemiesCatalog ?? JSON.parse(JSON.stringify(scenario.monsters))
+  const [liveEnemiesCatalog, setLiveEnemiesCatalog] = useState<Monster[]>(
+    () => initialSave?.aiSession?.liveEnemiesCatalog ?? scenario.monsters ?? []
   );
-  const [liveChests, setLiveChests] = useState<Chest[]>(() =>
-    initialSave?.aiSession?.liveChests ?? JSON.parse(JSON.stringify(scenario.chests))
+  const [liveChests, setLiveChests] = useState<Chest[]>(
+    () => initialSave?.aiSession?.liveChests ?? scenario.chests ?? []
   );
-  const [liveCustomTerrains, setLiveCustomTerrains] = useState<CustomTerrainDef[]>(() =>
-    initialSave?.aiSession?.liveCustomTerrains ?? JSON.parse(JSON.stringify(scenario.customTerrains ?? []))
+  const [liveCustomTerrains, setLiveCustomTerrains] = useState<CustomTerrainDef[]>(
+    () => initialSave?.aiSession?.liveCustomTerrains ?? scenario.customTerrains ?? []
   );
   const [floorItems, setFloorItems] = useState<FloorItem[]>(() => initialSave?.aiSession?.floorItems ?? []);
+
+  const staticDirtyRef = useRef({
+    maps: false,
+    enemiesCatalog: false,
+    chests: false,
+    customTerrains: false,
+  });
 
   const [aiDmOpen, setAiDmOpen] = useState(false);
   const [aiConfigOpen, setAiConfigOpen] = useState(false);
@@ -623,6 +629,29 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
 
   const [currentMapId, setCurrentMapId] = useState<string>(initialSave?.currentMapId ?? maps[0]?.id ?? '');
   const activeMap = maps.find((m) => m.id === currentMapId) ?? maps[0];
+
+  const currentMapIdRef = useRef(currentMapId);
+  currentMapIdRef.current = currentMapId;
+  const liveEnemiesCatalogRef = useRef(liveEnemiesCatalog);
+  liveEnemiesCatalogRef.current = liveEnemiesCatalog;
+
+  // Only decode what the active map can actually render: its BGM, painted
+  // custom-terrain textures, visible NPC art/voices and placement sprites.
+  const activeMapMediaIds = useMemo(
+    () =>
+      collectMapMediaIds(activeMap, {
+        mediaPool: scenario.mediaPool,
+        npcs: scenario.npcs,
+        customTerrains: liveCustomTerrains,
+        particles: scenario.particles,
+      }),
+    [activeMap, liveCustomTerrains, scenario.mediaPool, scenario.npcs, scenario.particles]
+  );
+
+  useEffect(() => {
+    if (!activeMap) return;
+    void preloadMediaIds(activeMapMediaIds, scenario.mediaPool).catch(() => {});
+  }, [activeMap, activeMapMediaIds, scenario.mediaPool]);
 
   const initialHeroSetup = useMemo(() => {
     const claimedCtrlBySource = new Map<string, string>();
@@ -729,13 +758,20 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   const [settingsTab, setSettingsTab] = useState<'audio' | 'interface' | 'video'>('audio');
   const [combatHudStage, setCombatHudStage] = useState<'hidden' | 'entering' | 'ready'>('ready');
   const combatIntroTimersRef = useRef<number[]>([]);
+  const combatTransitionTokenRef = useRef(0);
   const clearCombatIntroTimers = useCallback(() => {
     for (const id of combatIntroTimersRef.current) {
       window.clearTimeout(id);
     }
     combatIntroTimersRef.current = [];
   }, []);
-  useEffect(() => () => clearCombatIntroTimers(), [clearCombatIntroTimers]);
+  useEffect(
+    () => () => {
+      combatTransitionTokenRef.current += 1;
+      clearCombatIntroTimers();
+    },
+    [clearCombatIntroTimers]
+  );
   const combatEntryBadgeRef = useRef<HTMLSpanElement | null>(null);
   const [combatTransition, setCombatTransition] = useState<{
     preset: CombatIntroPreset;
@@ -752,7 +788,11 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
     splitActive?: boolean;
     bannerTarget?: { dx: number; dy: number; scale: number } | null;
     dangerTintFade?: boolean;
+    /** True while the intro is holding its dramatic pose for combat assets to decode. */
+    holdActive?: boolean;
   } | null>(null);
+  const combatTransitionRef = useRef<typeof combatTransition>(null);
+  combatTransitionRef.current = combatTransition;
   const [combatEntryTag, setCombatEntryTag] = useState<'ambush' | 'danger' | null>(null);
   const [victoryResult, setVictoryResult] = useState<{
     totalXp: number;
@@ -1882,8 +1922,30 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     return () => onRegisterIntentRejectedHandler(null);
   }, [onRegisterIntentRejectedHandler]);
 
-  const isBossEnemyIds = (enemyIds: string[]) =>
-    enemyIds.some((id) => scenario.monsters.find((e) => e.id === id)?.tier === 'boss');
+  const isBossEnemyIds = (enemyIds: string[], catalog: Monster[] = liveEnemiesCatalogRef.current) =>
+    enemyIds.some((id) => catalog.find((e) => e.id === id)?.tier === 'boss');
+
+  const resolveEncounterMusicContext = (
+    enemyIds: string[],
+    placementId: string | undefined,
+    advMode: 'hero' | 'enemy' | 'none',
+    catalog: Monster[]
+  ): NonNullable<CombatEncounter['musicContext']> => {
+    const plc = placementId
+      ? activeMapRef.current?.placements.find((p) => p.id === placementId)
+      : undefined;
+    const isBoss = enemyIds.some((id) => catalog.find((t) => t.id === id)?.tier === 'boss');
+    const resolvedBgmId = plc?.battleBgmId
+      ? resolveBgmSelection(plc.battleBgmId, scenario.rules?.customPlaylists, 'bgm_battle')
+      : isBoss
+        ? pickRandomBgmId(scenario.rules?.bossBgmIds, scenario.rules?.bossBgmId, 'bgm_boss')
+        : advMode === 'hero'
+          ? pickRandomBgmId(scenario.rules?.advantageBgmIds, scenario.rules?.advantageBgmId, 'bgm_advantage')
+          : advMode === 'enemy'
+            ? pickRandomBgmId(scenario.rules?.disadvantageBgmIds, scenario.rules?.disadvantageBgmId, 'bgm_disadvantage')
+            : pickRandomBgmId(scenario.rules?.battleBgmIds, scenario.rules?.battleBgmId, 'bgm_battle');
+    return { advMode, isBoss, overrideBgmId: plc?.battleBgmId, resolvedBgmId };
+  };
 
   const startCombatWithEnemyIds = (
     enemyIds: string[],
@@ -1894,15 +1956,18 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     overrideHeroes?: CombatantState[],
     triggerHeroIdOverride?: string,
     combatTileOverride?: { x: number; y: number },
-    readyHeroIdsOverride?: string[]
+    readyHeroIdsOverride?: string[],
+    precomputedMusicContext?: CombatEncounter['musicContext']
   ) => {
     const advMode: 'hero' | 'enemy' | 'none' =
       advantage === true ? 'hero' : advantage === false ? 'none' : advantage;
     const advantageState: EncounterAdvantageState =
       advMode === 'hero' ? 'advantage' : advMode === 'enemy' ? 'disadvantage' : 'normal';
     if (enemyIds.length === 0) return;
-    const catalog = overrideCatalog ?? liveEnemiesCatalog;
-    const plc = placementId ? activeMap?.placements.find((p) => p.id === placementId) : undefined;
+    const catalog = overrideCatalog ?? liveEnemiesCatalogRef.current;
+    const plc = placementId
+      ? activeMapRef.current?.placements.find((p) => p.id === placementId)
+      : undefined;
     const liveFoeMatch = placementId ? liveEnemiesRef.current.find((e) => e.id === placementId) : undefined;
     const trigHeroId = triggerHeroIdOverride ?? localHeroId;
     const trigHw = heroWorldsRef.current[trigHeroId];
@@ -1919,7 +1984,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const encId = `enc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     const proxRes = createEncounterFromProximity({
       encounterId: encId,
-      mapId: trigHw?.mapId ?? currentMapId,
+      mapId: trigHw?.mapId ?? currentMapIdRef.current,
       combatTile,
       reason,
       advantageState,
@@ -1943,17 +2008,29 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const spawnedEnemies = proxRes.encounter.combatants.filter((c) => c.kind === 'monster');
     if (spawnedEnemies.length === 0) return;
 
-    const isBoss = spawnedEnemies.some((e) => catalog.find((t) => t.id === e.sourceId)?.tier === 'boss');
-    const resolvedBgmId = plc?.battleBgmId
-      ? resolveBgmSelection(plc.battleBgmId, scenario.rules?.customPlaylists, 'bgm_battle')
-      : isBoss
-        ? pickRandomBgmId(scenario.rules?.bossBgmIds, scenario.rules?.bossBgmId, 'bgm_boss')
-        : advMode === 'hero'
-          ? pickRandomBgmId(scenario.rules?.advantageBgmIds, scenario.rules?.advantageBgmId, 'bgm_advantage')
-          : advMode === 'enemy'
-            ? pickRandomBgmId(scenario.rules?.disadvantageBgmIds, scenario.rules?.disadvantageBgmId, 'bgm_disadvantage')
-            : pickRandomBgmId(scenario.rules?.battleBgmIds, scenario.rules?.battleBgmId, 'bgm_battle');
-    const encMusicContext = { advMode, isBoss, overrideBgmId: plc?.battleBgmId, resolvedBgmId };
+    const encMusicContext: NonNullable<CombatEncounter['musicContext']> =
+      precomputedMusicContext ??
+      resolveEncounterMusicContext(enemyIds, placementId, advMode, catalog);
+
+    // Entries that bypass the animated intro (AI GM, peer split-world, instant
+    // preset) still warm their encounter assets in the background.
+    void preloadMediaAssets(
+      resolveMediaAssets(
+        collectEncounterMediaIds(
+          enemyIds,
+          {
+            mediaPool: scenario.mediaPool,
+            monsters: catalog,
+            npcs: scenario.npcs,
+            customTerrains: liveCustomTerrains,
+            particles: scenario.particles,
+            rules: scenario.rules,
+          },
+          encMusicContext.resolvedBgmId
+        ),
+        scenario.mediaPool
+      )
+    ).catch(() => {});
 
     const isLocalEncounter = !triggerHeroIdOverride || triggerHeroIdOverride === localHeroId;
     if (isLocalEncounter) {
@@ -2133,8 +2210,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     placementId?: string,
     showCallout: boolean = true
   ) => {
-    if (combatTransition) return;
-    const boss = isBossEnemyIds(enemyIds);
+    if (combatTransitionRef.current || enemyIds.length === 0) return;
+    const catalog = liveEnemiesCatalogRef.current;
+    const boss = isBossEnemyIds(enemyIds, catalog);
     const variant: 'ambush' | 'danger' | 'normal' =
       !boss && showCallout && advantage === 'hero'
         ? 'ambush'
@@ -2144,29 +2222,122 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const label: 'AMBUSH!!' | 'DANGER!!' | undefined =
       variant === 'ambush' ? 'AMBUSH!!' : variant === 'danger' ? 'DANGER!!' : undefined;
 
+    // Resolve the encounter music once so the preload and the actual combat
+    // entry pick the same (possibly randomized) BGM track.
+    const musicContext = resolveEncounterMusicContext(enemyIds, placementId, advantage, catalog);
+    // Kick off combat asset decoding in parallel with the transition animation.
+    const combatAssetsReady: Promise<void> = preloadMediaAssets(
+      resolveMediaAssets(
+        collectEncounterMediaIds(
+          enemyIds,
+          {
+            mediaPool: scenario.mediaPool,
+            monsters: catalog,
+            npcs: scenario.npcs,
+            customTerrains: liveCustomTerrains,
+            particles: scenario.particles,
+            rules: scenario.rules,
+          },
+          musicContext.resolvedBgmId
+        ),
+        scenario.mediaPool
+      )
+    ).catch(() => {});
+
     if (combatIntroPreset === 'instant') {
       setCombatHudStage('ready');
-      startCombatWithEnemyIds(enemyIds, reason, advantage, placementId);
+      startCombatWithEnemyIds(
+        enemyIds,
+        reason,
+        advantage,
+        placementId,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        musicContext
+      );
       return;
     }
 
     clearCombatIntroTimers();
     const key = Date.now();
+    const token = ++combatTransitionTokenRef.current;
+    const isCurrent = () => combatTransitionTokenRef.current === token;
+    /** Animation length before the combat screen may appear. */
+    const minAnimationMs = combatIntroPreset === 'classic' ? 460 : 1000;
+
+    /**
+     * Wait for both the minimum animation duration and the encounter assets.
+     * If decoding is still in flight, hold the current dramatic pose (with a
+     * subtle pulse) and release as soon as it finishes — or at the 2.5s cap.
+     */
+    const runGatedIntro = (onReady: () => void) => {
+      let minDone = false;
+      let assetsReady = false;
+      let released = false;
+      let holdShown = false;
+
+      const tryRelease = () => {
+        if (!isCurrent() || released) return;
+        if (minDone && !assetsReady && !holdShown) {
+          holdShown = true;
+          setCombatTransition((prev) =>
+            prev && prev.key === key ? { ...prev, holdActive: true } : prev
+          );
+        }
+        if (!minDone || !assetsReady) return;
+        released = true;
+        setCombatTransition((prev) =>
+          prev && prev.key === key ? { ...prev, holdActive: false } : prev
+        );
+        onReady();
+      };
+
+      const tMin = window.setTimeout(() => {
+        minDone = true;
+        tryRelease();
+      }, minAnimationMs);
+      // Hard fallback: never let a broken/missing asset URL stall the player.
+      const tMax = window.setTimeout(() => {
+        assetsReady = true;
+        tryRelease();
+      }, COMBAT_ASSET_MAX_WAIT_MS);
+      combatIntroTimersRef.current.push(tMin, tMax);
+      void combatAssetsReady.then(() => {
+        assetsReady = true;
+        tryRelease();
+      });
+    };
 
     if (combatIntroPreset === 'classic') {
       setCombatHudStage('hidden');
-      setCombatTransition({ preset: 'classic', variant, label, key, phase: 'focus' });
-      const t1 = window.setTimeout(() => {
-        startCombatWithEnemyIds(enemyIds, reason, advantage, placementId);
-      }, 460);
-      const tHudEnter = window.setTimeout(() => {
+      const transition = { preset: 'classic' as const, variant, label, key, phase: 'focus' as const };
+      combatTransitionRef.current = transition;
+      setCombatTransition(transition);
+      runGatedIntro(() => {
+        if (!isCurrent()) return;
+        startCombatWithEnemyIds(
+          enemyIds,
+          reason,
+          advantage,
+          placementId,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          musicContext
+        );
         setCombatHudStage('entering');
-      }, 550);
-      const t2 = window.setTimeout(() => {
-        setCombatTransition(null);
-        setCombatHudStage('ready');
-      }, 950);
-      combatIntroTimersRef.current = [t1, tHudEnter, t2];
+        const t2 = window.setTimeout(() => {
+          if (!isCurrent()) return;
+          setCombatTransition((prev) => (prev && prev.key === key ? null : prev));
+          setCombatHudStage('ready');
+        }, 500);
+        combatIntroTimersRef.current.push(t2);
+      });
       return;
     }
 
@@ -2176,7 +2347,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const hw = heroWorldsRef.current[localHeroId];
     const heroPos = hw ? { x: hw.x, y: hw.y } : { x: partyPosRef.current.x, y: partyPosRef.current.y };
     const liveFoe = placementId ? liveEnemiesRef.current.find((e) => e.id === placementId) : undefined;
-    const mapPlacement = placementId ? activeMap?.placements.find((p) => p.id === placementId) : undefined;
+    const mapPlacement = placementId
+      ? activeMapRef.current?.placements.find((p) => p.id === placementId)
+      : undefined;
     const enemyPos = liveFoe
       ? { x: liveFoe.x, y: liveFoe.y }
       : mapPlacement
@@ -2203,34 +2376,49 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const snapshotUrl = captureOverworldSnapshot(heroPos, enemyPos, focusPct, variant);
 
     setCombatHudStage('hidden');
-    setCombatTransition({
-      preset: 'slash',
+    const transition = {
+      preset: 'slash' as const,
       variant,
       label,
       key,
-      phase: 'focus',
+      phase: 'focus' as const,
       split,
       focusPct,
       focusWorld,
       enemyPlacementId: placementId,
       snapshotUrl,
       focusActive: false,
-    });
+      holdActive: false,
+    };
+    combatTransitionRef.current = transition;
+    setCombatTransition(transition);
 
     const tFocusIn = window.setTimeout(() => {
       setCombatTransition((prev) =>
         prev && prev.key === key ? { ...prev, focusActive: true } : prev
       );
     }, 16);
+    combatIntroTimersRef.current.push(tFocusIn);
 
-    // At t=1000ms (after 1.0s hold), mount EncounterRunner & banner underneath, then slice apart over 1.0s
-    const tSplit = window.setTimeout(() => {
+    // After the 1.0s focus hold (plus any asset-decoding hold), mount the
+    // EncounterRunner & banner underneath, then slice apart over 1.0s.
+    runGatedIntro(() => {
+      if (!isCurrent()) return;
       setCombatHudStage('hidden');
-      startCombatWithEnemyIds(enemyIds, reason, advantage, placementId);
+      startCombatWithEnemyIds(
+        enemyIds,
+        reason,
+        advantage,
+        placementId,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        musicContext
+      );
       setCombatTransition((prev) =>
-        prev && prev.key === key
-          ? { ...prev, phase: 'split', splitActive: false }
-          : prev
+        prev && prev.key === key ? { ...prev, phase: 'split', splitActive: false } : prev
       );
       const tSlide = window.setTimeout(() => {
         setCombatTransition((prev) =>
@@ -2238,60 +2426,62 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         );
       }, 16);
       combatIntroTimersRef.current.push(tSlide);
-    }, 1000);
 
-    if (variant === 'normal') {
-      // Right as diagonal split finishes (t=2000ms), trigger 0.4s HUD pop-out & skill bar slide-in
-      const tReveal = window.setTimeout(() => {
-        setCombatTransition((prev) => (prev && prev.key === key ? null : prev));
-        setCombatHudStage('entering');
-      }, 2000);
-      const tReady = window.setTimeout(() => {
-        setCombatHudStage('ready');
-      }, 2400);
-      combatIntroTimersRef.current = [tFocusIn, tSplit, tReveal, tReady];
-    } else {
-      // At t=2000ms (after 1.0s split), halves have slid off-screen; hold mid-top banner for 1.0s (until t=3000ms)
-      const tBanner = window.setTimeout(() => {
-        setCombatTransition((prev) =>
-          prev && prev.key === key
-            ? { ...prev, phase: 'banner', bannerTarget: null, dangerTintFade: false }
-            : prev
-        );
-      }, 2000);
+      if (variant === 'normal') {
+        // Right as the diagonal split finishes, trigger HUD pop-out & skill bar slide-in.
+        const tReveal = window.setTimeout(() => {
+          setCombatTransition((prev) => (prev && prev.key === key ? null : prev));
+          setCombatHudStage('entering');
+        }, 1000);
+        const tReady = window.setTimeout(() => {
+          setCombatHudStage('ready');
+        }, 1400);
+        combatIntroTimersRef.current.push(tReveal, tReady);
+      } else {
+        // Halves have slid off-screen; hold mid-top banner for 1.0s.
+        const tBanner = window.setTimeout(() => {
+          setCombatTransition((prev) =>
+            prev && prev.key === key
+              ? { ...prev, phase: 'banner', bannerTarget: null, dangerTintFade: false }
+              : prev
+          );
+        }, 1000);
 
-      // At t=3000ms (1.0s after split reveal), shrink/move banner to HUD badge, fade danger tint, and trigger 0.4s HUD pop-out
-      const tSlam = window.setTimeout(() => {
-        const badgeEl = combatEntryBadgeRef.current;
-        const vw = Math.max(1, window.innerWidth || viewportSize.w);
-        const vh = Math.max(1, window.innerHeight || viewportSize.h);
-        let bannerTarget: { dx: number; dy: number; scale: number } = { dx: -vw * 0.25, dy: -vh * 0.2, scale: 0.35 };
-        if (badgeEl) {
-          const rect = badgeEl.getBoundingClientRect();
-          const startX = vw / 2;
-          const startY = vh * 0.25;
-          const targetX = rect.left + rect.width / 2;
-          const targetY = rect.top + rect.height / 2;
-          bannerTarget = {
-            dx: targetX - startX,
-            dy: targetY - startY,
-            scale: Math.max(0.25, Math.min(0.55, rect.height / 72)),
+        // Shrink/move banner to the HUD badge, fade danger tint, pop out HUD.
+        const tSlam = window.setTimeout(() => {
+          const badgeEl = combatEntryBadgeRef.current;
+          const vw = Math.max(1, window.innerWidth || viewportSize.w);
+          const vh = Math.max(1, window.innerHeight || viewportSize.h);
+          let bannerTarget: { dx: number; dy: number; scale: number } = {
+            dx: -vw * 0.25,
+            dy: -vh * 0.2,
+            scale: 0.35,
           };
-        }
-        setCombatHudStage('entering');
-        setCombatTransition((prev) =>
-          prev && prev.key === key
-            ? { ...prev, bannerTarget, dangerTintFade: true }
-            : prev
-        );
-      }, 3000);
+          if (badgeEl) {
+            const rect = badgeEl.getBoundingClientRect();
+            const startX = vw / 2;
+            const startY = vh * 0.25;
+            const targetX = rect.left + rect.width / 2;
+            const targetY = rect.top + rect.height / 2;
+            bannerTarget = {
+              dx: targetX - startX,
+              dy: targetY - startY,
+              scale: Math.max(0.25, Math.min(0.55, rect.height / 72)),
+            };
+          }
+          setCombatHudStage('entering');
+          setCombatTransition((prev) =>
+            prev && prev.key === key ? { ...prev, bannerTarget, dangerTintFade: true } : prev
+          );
+        }, 2000);
 
-      const tDone = window.setTimeout(() => {
-        setCombatTransition((prev) => (prev && prev.key === key ? null : prev));
-        setCombatHudStage('ready');
-      }, 3400);
-      combatIntroTimersRef.current = [tFocusIn, tSplit, tBanner, tSlam, tDone];
-    }
+        const tDone = window.setTimeout(() => {
+          setCombatTransition((prev) => (prev && prev.key === key ? null : prev));
+          setCombatHudStage('ready');
+        }, 2400);
+        combatIntroTimersRef.current.push(tBanner, tSlam, tDone);
+      }
+    });
   };
 
   const pickSpreadCandidate = (
@@ -6987,6 +7177,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const checkpoint = checkpointSaveRef.current;
 
     clearCombatIntroTimers();
+    combatTransitionTokenRef.current += 1;
     setCombatTransition(null);
     setCombatEntryTag(null);
     setCombatHudStage('ready');
@@ -7010,26 +7201,15 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     encounterCooldownRef.current = 0;
     escapedFromEncounterRef.current.clear();
 
+    // Restart restores from the checkpoint by reference (CoW keeps it safe).
+    staticDirtyRef.current = { maps: false, enemiesCatalog: false, chests: false, customTerrains: false };
+
     if (checkpoint) {
-      const restoredMaps: ScenarioMap[] = checkpoint.aiSession?.liveMaps
-        ? JSON.parse(JSON.stringify(checkpoint.aiSession.liveMaps))
-        : JSON.parse(JSON.stringify(baseMaps));
+      const restoredMaps: ScenarioMap[] = checkpoint.aiSession?.liveMaps ?? baseMaps;
       setLiveMaps(restoredMaps);
-      setLiveEnemiesCatalog(
-        checkpoint.aiSession?.liveEnemiesCatalog
-          ? JSON.parse(JSON.stringify(checkpoint.aiSession.liveEnemiesCatalog))
-          : JSON.parse(JSON.stringify(scenario.monsters))
-      );
-      setLiveChests(
-        checkpoint.aiSession?.liveChests
-          ? JSON.parse(JSON.stringify(checkpoint.aiSession.liveChests))
-          : JSON.parse(JSON.stringify(scenario.chests))
-      );
-      setLiveCustomTerrains(
-        checkpoint.aiSession?.liveCustomTerrains
-          ? JSON.parse(JSON.stringify(checkpoint.aiSession.liveCustomTerrains))
-          : JSON.parse(JSON.stringify(scenario.customTerrains ?? []))
-      );
+      setLiveEnemiesCatalog(checkpoint.aiSession?.liveEnemiesCatalog ?? scenario.monsters ?? []);
+      setLiveChests(checkpoint.aiSession?.liveChests ?? scenario.chests ?? []);
+      setLiveCustomTerrains(checkpoint.aiSession?.liveCustomTerrains ?? scenario.customTerrains ?? []);
       setFloorItems(checkpoint.aiSession?.floorItems ?? []);
       setWorldSnapshots([]);
       setDmWorldNotes(checkpoint.aiSession?.dmWorldNotes ?? []);
@@ -7123,11 +7303,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       return;
     }
 
-    const freshMaps: ScenarioMap[] = JSON.parse(JSON.stringify(baseMaps));
+    const freshMaps: ScenarioMap[] = baseMaps;
     setLiveMaps(freshMaps);
-    setLiveEnemiesCatalog(JSON.parse(JSON.stringify(scenario.monsters)));
-    setLiveChests(JSON.parse(JSON.stringify(scenario.chests)));
-    setLiveCustomTerrains(JSON.parse(JSON.stringify(scenario.customTerrains ?? [])));
+    setLiveEnemiesCatalog(scenario.monsters ?? []);
+    setLiveChests(scenario.chests ?? []);
+    setLiveCustomTerrains(scenario.customTerrains ?? []);
     setFloorItems([]);
     setWorldSnapshots([]);
     setDmWorldNotes([]);
@@ -7247,10 +7427,49 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     inventory,
   });
 
+  /**
+   * Snapshot builder that shares untouched catalogs by reference instead of
+   * serializing full map/catalog copies on every AI checkpoint. Because all
+   * writers replace arrays (copy-on-write), sharing is safe for undo.
+   */
+  const buildWorldSnapshot = (
+    state: MutableAiWorldState,
+    notes: DmWorldNote[],
+    label: string
+  ): AiWorldSnapshot => {
+    const dirty = staticDirtyRef.current;
+    const {
+      liveMaps: stateMaps,
+      liveEnemiesCatalog: stateCatalog,
+      liveChests: stateChests,
+      liveCustomTerrains: stateTerrains,
+      ...dynamic
+    } = state;
+    return {
+      id: `snap_${Date.now().toString(36)}`,
+      label,
+      createdAt: new Date().toISOString(),
+      ...(JSON.parse(JSON.stringify(dynamic)) as typeof dynamic),
+      liveMaps: dirty.maps ? (JSON.parse(JSON.stringify(stateMaps)) as ScenarioMap[]) : stateMaps,
+      liveEnemiesCatalog: dirty.enemiesCatalog
+        ? (JSON.parse(JSON.stringify(stateCatalog)) as Monster[])
+        : stateCatalog,
+      liveChests: dirty.chests ? (JSON.parse(JSON.stringify(stateChests)) as Chest[]) : stateChests,
+      liveCustomTerrains: dirty.customTerrains
+        ? (JSON.parse(JSON.stringify(stateTerrains)) as CustomTerrainDef[])
+        : stateTerrains,
+      dmWorldNotes: JSON.parse(JSON.stringify(notes)) as DmWorldNote[],
+      staticDirty: { ...dirty },
+    };
+  };
+
   const handleUndoLastAiEdit = () => {
     if (worldSnapshots.length === 0) return;
     const snap = worldSnapshots[worldSnapshots.length - 1];
     setWorldSnapshots((prev) => prev.slice(0, -1));
+    staticDirtyRef.current = snap.staticDirty
+      ? { ...snap.staticDirty }
+      : { maps: false, enemiesCatalog: false, chests: false, customTerrains: false };
     setLiveMaps(snap.liveMaps);
     setLiveEnemiesCatalog(snap.liveEnemiesCatalog);
     setLiveChests(snap.liveChests);
@@ -7566,25 +7785,40 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       let latestState = buildCurrentMutableWorldState();
 
       if (mutations.length > 0) {
-        // Push snapshot before applying mutations
-        const snap: AiWorldSnapshot = {
-          id: `snap_${Date.now().toString(36)}`,
-          label: actionText.slice(0, 36),
-          createdAt: new Date().toISOString(),
-          ...JSON.parse(JSON.stringify(latestState)),
-          dmWorldNotes: JSON.parse(JSON.stringify(updatedNotes)),
-        };
+        // Push snapshot before applying mutations (shares unchanged catalogs).
+        const snap = buildWorldSnapshot(latestState, updatedNotes, actionText.slice(0, 36));
         setWorldSnapshots((prev) => [...prev.slice(-19), snap]);
 
+        const previousStatic = {
+          liveMaps: latestState.liveMaps,
+          liveEnemiesCatalog: latestState.liveEnemiesCatalog,
+          liveChests: latestState.liveChests,
+          liveCustomTerrains: latestState.liveCustomTerrains,
+        };
         const applied = applyAiDmMutations(mutations, latestState, scenario.rules, scenario.mediaPool ?? []);
         latestState = applied.nextState;
         mutationLogs = applied.logs;
         combatToStart = applied.startCombatWithEnemy;
 
-        setLiveMaps(latestState.liveMaps);
-        setLiveEnemiesCatalog(latestState.liveEnemiesCatalog);
-        setLiveChests(latestState.liveChests);
-        setLiveCustomTerrains(latestState.liveCustomTerrains);
+        // Restore references for catalogs the mutation did not touch so the
+        // deep-clone done by applyAiDmMutations does not leak into state.
+        if (!applied.touched.maps) latestState = { ...latestState, liveMaps: previousStatic.liveMaps };
+        if (!applied.touched.enemiesCatalog) {
+          latestState = { ...latestState, liveEnemiesCatalog: previousStatic.liveEnemiesCatalog };
+        }
+        if (!applied.touched.chests) latestState = { ...latestState, liveChests: previousStatic.liveChests };
+        if (!applied.touched.customTerrains) {
+          latestState = { ...latestState, liveCustomTerrains: previousStatic.liveCustomTerrains };
+        }
+        if (applied.touched.maps) staticDirtyRef.current.maps = true;
+        if (applied.touched.enemiesCatalog) staticDirtyRef.current.enemiesCatalog = true;
+        if (applied.touched.chests) staticDirtyRef.current.chests = true;
+        if (applied.touched.customTerrains) staticDirtyRef.current.customTerrains = true;
+
+        if (applied.touched.maps) setLiveMaps(latestState.liveMaps);
+        if (applied.touched.enemiesCatalog) setLiveEnemiesCatalog(latestState.liveEnemiesCatalog);
+        if (applied.touched.chests) setLiveChests(latestState.liveChests);
+        if (applied.touched.customTerrains) setLiveCustomTerrains(latestState.liveCustomTerrains);
         setLiveEnemies(latestState.liveEnemies);
         liveEnemiesRef.current = latestState.liveEnemies;
         setFloorItems(latestState.floorItems);
@@ -9434,14 +9668,18 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       setEquippedGear(save.equippedGear ?? {});
                       setDisabledEmitterIds(save.disabledEmitterIds ?? []);
                       setActiveHazards(save.activeHazards ?? []);
+                      staticDirtyRef.current = {
+                        maps: false,
+                        enemiesCatalog: false,
+                        chests: false,
+                        customTerrains: false,
+                      };
                       if (save.aiSession) {
-                        setLiveMaps(save.aiSession.liveMaps ?? JSON.parse(JSON.stringify(baseMaps)));
-                        setLiveEnemiesCatalog(
-                          save.aiSession.liveEnemiesCatalog ?? JSON.parse(JSON.stringify(scenario.monsters))
-                        );
-                        setLiveChests(save.aiSession.liveChests ?? JSON.parse(JSON.stringify(scenario.chests)));
+                        setLiveMaps(save.aiSession.liveMaps ?? baseMaps);
+                        setLiveEnemiesCatalog(save.aiSession.liveEnemiesCatalog ?? scenario.monsters ?? []);
+                        setLiveChests(save.aiSession.liveChests ?? scenario.chests ?? []);
                         setLiveCustomTerrains(
-                          save.aiSession.liveCustomTerrains ?? JSON.parse(JSON.stringify(scenario.customTerrains ?? []))
+                          save.aiSession.liveCustomTerrains ?? scenario.customTerrains ?? []
                         );
                         setFloorItems(save.aiSession.floorItems ?? []);
                         setDmWorldNotes(save.aiSession.dmWorldNotes ?? []);
@@ -9449,10 +9687,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                         setLastSummarizedIndex(save.aiSession.lastSummarizedIndex ?? 0);
                         setAiMessages(save.aiSession.messages ?? []);
                       } else {
-                        setLiveMaps(JSON.parse(JSON.stringify(baseMaps)));
-                        setLiveEnemiesCatalog(JSON.parse(JSON.stringify(scenario.monsters)));
-                        setLiveChests(JSON.parse(JSON.stringify(scenario.chests)));
-                        setLiveCustomTerrains(JSON.parse(JSON.stringify(scenario.customTerrains ?? [])));
+                        setLiveMaps(baseMaps);
+                        setLiveEnemiesCatalog(scenario.monsters ?? []);
+                        setLiveChests(scenario.chests ?? []);
+                        setLiveCustomTerrains(scenario.customTerrains ?? []);
                         setFloorItems([]);
                         setDmWorldNotes([]);
                         setRollingSummary('');
@@ -11628,7 +11866,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       {combatTransition && combatTransition.preset === 'classic' && (
         <div
           key={combatTransition.key}
-          className="combat-transition-backdrop"
+          className={`combat-transition-backdrop${combatTransition.holdActive ? ' holding' : ''}`}
           style={{
             position: 'fixed',
             inset: 0,
@@ -11646,6 +11884,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 : 'radial-gradient(circle, rgba(14,18,34,0.97) 0%, rgba(4,6,12,0.99) 75%)',
           }}
         >
+          {combatTransition.holdActive && (
+            <div
+              className="combat-hold-pulse"
+              style={{ position: 'absolute', inset: 0, zIndex: 7, pointerEvents: 'none' }}
+            />
+          )}
           {/* Screen flash */}
           <div
             className="combat-transition-flash"
@@ -11759,6 +12003,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             overflow: 'hidden',
           }}
         >
+          {combatTransition.holdActive && (
+            <div
+              className="combat-hold-pulse"
+              style={{ position: 'absolute', inset: 0, zIndex: 7, pointerEvents: 'none' }}
+            />
+          )}
           {/* Danger crimson-red screen tint (fades in over 80ms during focus, held in split, fades out to 0 as DANGER banner locks in) */}
           {combatTransition.variant === 'danger' && (
             <div

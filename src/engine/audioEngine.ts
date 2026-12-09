@@ -2,6 +2,9 @@ import type { CustomBgmPlaylist, MediaAsset } from '../types/scenario';
 
 export const PLAYLIST_PREFIX = 'playlist:';
 
+/** Cap on decoded/preloaded audio elements. Older tracks are released for GC. */
+export const MAX_PRELOADED_AUDIO = 8;
+
 export interface StarterSoundDef {
   id: string;
   name: string;
@@ -134,6 +137,59 @@ class AudioEngine {
   private bgmInterval: number | null = null;
   private overrides: Record<string, string> = {};
   private preloadedAudio = new Map<string, HTMLAudioElement>();
+  private currentAudioAssetId: string | null = null;
+
+  private touchPreloadedAudio(id: string) {
+    const el = this.preloadedAudio.get(id);
+    if (!el) return;
+    this.preloadedAudio.delete(id);
+    this.preloadedAudio.set(id, el);
+  }
+
+  private storePreloadedAudio(id: string, el: HTMLAudioElement) {
+    this.preloadedAudio.delete(id);
+    this.preloadedAudio.set(id, el);
+    this.trimPreloadedAudio();
+  }
+
+  private trimPreloadedAudio() {
+    if (this.preloadedAudio.size <= MAX_PRELOADED_AUDIO) return;
+    for (const key of [...this.preloadedAudio.keys()]) {
+      if (this.preloadedAudio.size <= MAX_PRELOADED_AUDIO) break;
+      // Never evict the track that is currently looping as BGM.
+      if (key === this.currentAudioAssetId) continue;
+      const el = this.preloadedAudio.get(key);
+      this.preloadedAudio.delete(key);
+      try {
+        el?.pause();
+        el?.removeAttribute('src');
+        el?.load();
+      } catch {
+        // ignore teardown errors in restricted environments
+      }
+    }
+  }
+
+  private waitForAudioReady(el: HTMLAudioElement): Promise<void> {
+    if (typeof Audio === 'undefined') return Promise.resolve();
+    if (el.readyState >= 3) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        el.removeEventListener('canplaythrough', finish);
+        el.removeEventListener('loadeddata', finish);
+        el.removeEventListener('error', finish);
+        globalThis.clearTimeout(timer);
+        resolve();
+      };
+      const timer = globalThis.setTimeout(finish, 1800);
+      el.addEventListener('canplaythrough', finish);
+      el.addEventListener('loadeddata', finish);
+      el.addEventListener('error', finish);
+    });
+  }
 
   constructor() {
     const saved = loadSavedAudioSettings();
@@ -187,21 +243,52 @@ class AudioEngine {
     return this.getSettings();
   }
 
+  /**
+   * Synchronous warm-up used at boot. Prefer `preloadAudioAssets` when the
+   * caller needs to know when decoding actually finished.
+   */
   public preloadMediaPool(mediaPool: MediaAsset[] = []): void {
     if (typeof Audio === 'undefined') return;
     for (const asset of mediaPool) {
       if (!isAudioAsset(asset) || !asset.dataUrl) continue;
       const existing = this.preloadedAudio.get(asset.id);
-      if (existing && existing.src === asset.dataUrl) continue;
+      if (existing && existing.src === asset.dataUrl) {
+        this.touchPreloadedAudio(asset.id);
+        continue;
+      }
       try {
         const el = new Audio(asset.dataUrl);
         el.preload = 'auto';
+        this.storePreloadedAudio(asset.id, el);
         el.load();
-        this.preloadedAudio.set(asset.id, el);
       } catch {
         // ignore audio preload errors in restricted environments
       }
     }
+  }
+
+  /** Decode a specific set of audio assets, resolving when all are ready (or failed). */
+  public preloadAudioAssets(assets: MediaAsset[] = []): Promise<void> {
+    if (typeof Audio === 'undefined') return Promise.resolve();
+    const waits: Array<Promise<void>> = [];
+    for (const asset of assets) {
+      if (!isAudioAsset(asset) || !asset.dataUrl) continue;
+      let el = this.preloadedAudio.get(asset.id);
+      if (!el || el.src !== asset.dataUrl) {
+        try {
+          el = new Audio(asset.dataUrl);
+          el.preload = 'auto';
+          this.storePreloadedAudio(asset.id, el);
+          el.load();
+        } catch {
+          continue;
+        }
+      } else {
+        this.touchPreloadedAudio(asset.id);
+      }
+      waits.push(this.waitForAudioReady(el));
+    }
+    return Promise.all(waits).then(() => undefined);
   }
 
   public setOverrides(overrides?: Record<string, string>) {
@@ -430,8 +517,11 @@ class AudioEngine {
         if (!audio || audio.src !== asset.dataUrl) {
           audio = new Audio(asset.dataUrl);
           audio.preload = 'auto';
-          this.preloadedAudio.set(asset.id, audio);
+          this.storePreloadedAudio(asset.id, audio);
+        } else {
+          this.touchPreloadedAudio(asset.id);
         }
+        this.currentAudioAssetId = asset.id;
         audio.currentTime = 0;
         audio.loop = true;
         audio.volume = Math.max(0, Math.min(1, this.musicVolume * 0.65));
@@ -480,6 +570,7 @@ class AudioEngine {
   public stopBgm() {
     this.currentBgmId = null;
     this.currentResolvedId = null;
+    this.currentAudioAssetId = null;
     if (this.bgmAudio) {
       this.bgmAudio.pause();
       this.bgmAudio.src = '';

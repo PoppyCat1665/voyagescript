@@ -274,4 +274,15 @@ export interface AiWorldSnapshot {
   partyGold: number;
   inventory: Array<{ item: LootItem; quantity: number }>;
   dmWorldNotes: DmWorldNote[];
+  /**
+   * Tracks whether the static scenario catalogs were already diverged from the
+   * scenario when this snapshot was taken. Used to avoid cloning unchanged maps
+   * into every checkpoint and to restore CoW state on undo.
+   */
+  staticDirty?: {
+    maps: boolean;
+    enemiesCatalog: boolean;
+    chests: boolean;
+    customTerrains: boolean;
+  };
 }
