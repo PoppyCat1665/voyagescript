@@ -74,6 +74,11 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev29 (2026-12-09)
+- **Lazy Map Media Preloading & LRU Caps (`PlayAdventure.tsx`, `mediaCache.ts`, `audioEngine.ts`)**: Play Mode now only decodes the active map’s BGM, painted terrain textures, NPC art/voices, and placement sprites instead of the whole scenario media pool. Decoded textures/audio are capped by LRU caches (24 images / 8 audio buffers) so earlier maps are evicted and garbage-collected on mobile.
+- **Combat Asset-Ready Intro Hold (`PlayAdventure.tsx`, `index.css`)**: Combat intros preload the encounter’s BGM, skill SFX, and particle sprites in parallel, always play their normal minimum duration, and hold their dramatic pose with a subtle pulse if assets are still decoding. Combat begins once both the animation and assets are ready, with a 2.5s hard fallback for broken URLs.
+- **Copy-on-Write Catalogs & Slimmer AI Snapshots (`aiDmEngine.ts`, `aiDm.ts`, `PlayAdventure.tsx`)**: Maps, monsters, chests, and custom terrains are shared by reference on mount/restart and cloned only when an AI GM mutation touches them; undo snapshots share unchanged catalogs instead of storing full map copies on every checkpoint.
+
 ### v3.7.0-dev28 (2026-12-09)
 - **Fix NPC Dialogue Freeze (`NpcDialogueOverlay.tsx`)**: Fixed an infinite re-render loop when opening NPC dialogue caused by unstable callback/state dependencies in the slide-in/out `useEffect`.
 

@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev28';
+export const APP_VERSION = 'v3.7.0-dev29';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev29',
+    date: '2026-12-09',
+    type: 'mini',
+    title: 'Lazy Map Media Preloading & Combat Asset-Ready Intro',
+    highlights: [
+      '**Per-Map Lazy Media Preloading (`PlayAdventure.tsx`, `mediaCache.ts`, `audioEngine.ts`):** Play Mode now only decodes the active map’s BGM, painted terrain textures, NPC art/voices, and placement sprites instead of the entire scenario media pool. Decoded textures and audio are capped by LRU caches (**24 images**, **8 audio buffers**) so earlier maps are evicted and freed on mobile.',
+      '**Combat Asset-Ready Intro Hold (`PlayAdventure.tsx`, `index.css`):** Slash/classic combat intros start preloading the encounter’s BGM, skill SFX, and particle sprites in parallel, always play for their normal minimum duration, and gracefully hold their dramatic pose with a subtle pulse if assets are still decoding — entering combat only once both the animation and assets are ready, with a **2.5s** hard fallback.',
+      '**Copy-on-Write World Catalogs & Slimmer Snapshots (`aiDmEngine.ts`, `aiDm.ts`, `PlayAdventure.tsx`):** Maps, monsters, chests, and custom terrains are shared by reference on mount/restart and cloned only when an AI GM mutation touches them. AI undo snapshots now share unchanged catalogs instead of serializing full redundant map copies on every checkpoint.',
+    ],
+  },
   {
     version: 'v3.7.0-dev28',
     date: '2026-12-09',
