@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev23';
+export const APP_VERSION = 'v3.7.0-dev24';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev24',
+    date: '2026-12-08',
+    type: 'fix',
+    title: 'Dynamic Visible Combat Arena Token Centering',
+    highlights: [
+      '**Dynamic Visible-Arena Centering (`PlayAdventure.tsx`):** Measured `skillBarRef` height via `ResizeObserver` and smoothly animated `arenaRef` `paddingBottom` (`0.4s cubic-bezier(0.22, 1, 0.36, 1)`) so hero and monster tokens stay centered in the visible combat arena above the bottom skill bar when shown, and smoothly glide to the center of the full screen when the skill bar hides.',
+    ],
+  },
   {
     version: 'v3.7.0-dev23',
     date: '2026-12-08',

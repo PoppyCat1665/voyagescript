@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev24 (2026-12-08)
+- **Visible Combat Arena Centering (`PlayAdventure.tsx`)**: Dynamically reserves `skillBarHeight` as `paddingBottom` on `arenaRef` when the bottom skill bar is shown and transitions it smoothly to `0` when hidden, keeping tokens centered in the visible combat arena at all times.
+
 ### v3.7.0-dev23 (2026-12-08)
 - **Full Reset & Save Checkpoint Restore (`PlayAdventure.tsx`)**: Reset now reloads all enemies, positions, and world state—or restores directly to the loaded `.vsp` save checkpoint.
 - **Mobile `>` Toolbar & Compact Party Stats**: Added a smooth `>` collapsible toggle for the top-left map toolbar on mobile, and compacted `Party Stats` to text width with a smooth accordion on both PC and mobile.

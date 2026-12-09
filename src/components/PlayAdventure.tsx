@@ -1026,6 +1026,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       return null;
     });
   }, [triggerMotionBlurAnim]);
+  const [skillBarHeight, setSkillBarHeight] = useState<number>(170);
   const openCombatantInspect = (unitId: string, kind: 'hero' | 'monster', unitEl: HTMLElement) => {
     const arenaEl = arenaRef.current;
     const vw = window.innerWidth;
@@ -1042,10 +1043,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       }
       const arenaLeft = arenaEl.offsetLeft;
       const arenaTop = arenaEl.offsetTop;
+      const curPadBottom = !inspectedCombatantId ? parseFloat(getComputedStyle(arenaEl).paddingBottom) || 0 : 0;
       const arenaCenterX = arenaLeft + arenaEl.offsetWidth / 2;
       const arenaCenterY = arenaTop + arenaEl.offsetHeight / 2;
       const unitCenterX = arenaLeft + relLeft - arenaEl.scrollLeft + unitEl.offsetWidth / 2;
-      const unitCenterY = arenaTop + relTop - arenaEl.scrollTop + unitEl.offsetHeight / 2;
+      const unitCenterY = arenaTop + relTop - arenaEl.scrollTop + unitEl.offsetHeight / 2 + curPadBottom / 2;
       const panelOccupy = vw <= 768 ? 0 : Math.min(440, vw * 0.46) + 16;
       const targetX =
         vw <= 768
@@ -2585,6 +2587,20 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
   const inCombat = combatants.length > 0 && livingEnemies.length > 0 && livingHeroes.length > 0;
   const isDefeat = livingHeroes.length === 0;
+
+  useEffect(() => {
+    const el = skillBarRef.current;
+    if (!el || !inCombat) return;
+    const measure = () => {
+      const h = el.offsetHeight;
+      if (h > 0) setSkillBarHeight(h);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [inCombat]);
 
   useEffect(() => {
     if (!inCombat) {
@@ -9686,7 +9702,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   type="button"
                   className="btn btn-sm"
                   onClick={restartAdventure}
-                  title={checkpointSaveRef.current ? 'Return to Saved Checkpoint' : 'Restart Adventure'}
+                  title="Restart / Return to Checkpoint"
                 >
                   <RotateCcw size={13} />
                 </button>
@@ -10166,13 +10182,21 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               overflow: 'visible',
               position: 'relative',
               padding: isCompactMobile ? '2px 2vw' : '0 6vw',
+              paddingBottom:
+                combatHudStage !== 'hidden' &&
+                !skillBarHidden &&
+                !luckAnim &&
+                !(combatHudStyle === 'radial' && Boolean(inspectedCombatantId))
+                  ? skillBarHeight + (isCompactMobile ? 12 : 18)
+                  : 0,
               gap: isCompactMobile ? 12 : 40,
               boxSizing: 'border-box',
               transform:
                 combatHudStyle === 'radial' && inspectedCombatantId
                   ? inspectCameraTransform
                   : 'translate(0px, 0px) scale(1)',
-              transition: 'transform 0.42s cubic-bezier(0.22, 1, 0.36, 1)',
+              transition:
+                'padding-bottom 0.4s cubic-bezier(0.22, 1, 0.36, 1), transform 0.42s cubic-bezier(0.22, 1, 0.36, 1)',
               willChange: 'transform',
             }}
           >
