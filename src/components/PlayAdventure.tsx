@@ -9731,7 +9731,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 boxShadow: '0 8px 24px rgba(0,0,0,0.45)',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: isCompactMobile ? 3 : 5,
+                gap: notifCollapsed ? 0 : isCompactMobile ? 3 : 5,
+                transition: 'gap 0.28s cubic-bezier(0.22, 1, 0.36, 1)',
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
@@ -9740,7 +9741,13 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: isCompactMobile ? '0.72rem' : '0.78rem', fontWeight: 700, color: '#e9d5ff', cursor: 'pointer' }}
                 >
                   <Bell size={12} /> Log
-                  {notifCollapsed ? <ChevronDown size={12} /> : <ChevronUp size={12} />}
+                  <ChevronDown
+                    size={12}
+                    style={{
+                      transform: notifCollapsed ? 'rotate(0deg)' : 'rotate(180deg)',
+                      transition: 'transform 0.26s cubic-bezier(0.22, 1, 0.36, 1)',
+                    }}
+                  />
                 </span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                   <span className="badge badge-gold" style={{ fontSize: isCompactMobile ? '0.68rem' : undefined }}>
@@ -9777,8 +9784,17 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   </button>
                 </div>
               </div>
-              {!notifCollapsed && (
-                <>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateRows: notifCollapsed ? '0fr' : '1fr',
+                  opacity: notifCollapsed ? 0 : 1,
+                  pointerEvents: notifCollapsed ? 'none' : 'auto',
+                  transition: 'grid-template-rows 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease',
+                }}
+                aria-hidden={notifCollapsed}
+              >
+                <div style={{ overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: isCompactMobile ? 3 : 5 }}>
                   <div style={{ fontSize: isCompactMobile ? '0.68rem' : '0.76rem', color: '#f3e8ff' }}>
                     {banner ?? (showTouchControls ? 'Use Joystick to move • Tap Interact near objects.' : 'Move with WASD / Arrows • Press [E] near chests, doors & portals.')}
                   </div>
@@ -9796,8 +9812,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       {entry.details[0] ? ` — ${entry.details[0]}` : ''}
                     </div>
                   ))}
-                </>
-              )}
+                </div>
+              </div>
             </div>
           </div>
 
@@ -13094,14 +13110,16 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         );
       })()}
 
-      {!inCombat && visibleDialogueView && activeDialogueNode && (() => {
-        const sessId = visibleDialogueView.session.sessionId;
+      {(() => {
+        const isDialogueActive = Boolean(!inCombat && visibleDialogueView && activeDialogueNode);
+        const sessId = visibleDialogueView?.session.sessionId ?? '';
         const dispatchDialogueAction = (
           actionPayload:
             | { kind: 'advance'; sessionId: string }
             | { kind: 'choose'; sessionId: string; choiceId: string }
             | { kind: 'close'; sessionId: string },
         ) => {
+          if (!actionPayload.sessionId) return;
           if (multiplayerRole === 'peer' && p2pSession) {
             void p2pSession.sendIntent(
               buildNpcDialogueIntent(localControllerId, localHeroId || 'hero', actionPayload),
@@ -13114,6 +13132,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         };
         return (
           <NpcDialogueOverlay
+            active={isDialogueActive}
             view={visibleDialogueView}
             node={activeDialogueNode}
             mediaPool={scenario.mediaPool ?? []}

@@ -645,12 +645,22 @@ textarea:focus {
 }
 
 .npc-dialogue-shell {
-  pointer-events: auto;
+  pointer-events: none;
   width: 100%;
   max-width: 880px;
   display: flex;
   align-items: flex-end;
   gap: 14px;
+  transform: translateY(calc(100% + 36px));
+  opacity: 0;
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+  will-change: transform, opacity;
+}
+
+.npc-dialogue-shell.open {
+  pointer-events: auto;
+  transform: translateY(0);
+  opacity: 1;
 }
 
 .npc-dialogue-portrait-desktop {

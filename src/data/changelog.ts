@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev26';
+export const APP_VERSION = 'v3.7.0-dev27';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev27',
+    date: '2026-12-09',
+    type: 'mini',
+    title: 'Smooth NPC Dialogue Slide & Log Panel Collapse',
+    highlights: [
+      '**Smooth NPC Dialogue Slide (`NpcDialogueOverlay.tsx`, `index.css`, `PlayAdventure.tsx`):** Added a smooth `0.34s` slide-up from the bottom on open and retained the active dialogue snapshot during close so the dialogue box slides back down off-screen instead of snapping away.',
+      '**Smooth Log Panel Open/Close (`PlayAdventure.tsx`):** Replaced instant conditional unmounting on the top-right **Log** panel with a `grid-template-rows` (`0fr` ↔ `1fr`), opacity, gap, and chevron rotation transition matching **Party Stats**.',
+    ],
+  },
   {
     version: 'v3.7.0-dev26',
     date: '2026-12-08',

@@ -9,8 +9,9 @@ import {
 } from '../engine/npcDialogueEngine';
 
 interface NpcDialogueOverlayProps {
-  view: VisibleNpcDialogueView;
-  node: DialogueNode;
+  active?: boolean;
+  view: VisibleNpcDialogueView | null;
+  node: DialogueNode | null;
   mediaPool: MediaAsset[];
   evalCtx: WorldEvaluationContext;
   onAdvance: () => void;
@@ -18,13 +19,25 @@ interface NpcDialogueOverlayProps {
   onClose: () => void;
 }
 
+interface NpcDialogueCardProps {
+  view: VisibleNpcDialogueView;
+  node: DialogueNode;
+  mediaPool: MediaAsset[];
+  evalCtx: WorldEvaluationContext;
+  interactive: boolean;
+  onAdvance: () => void;
+  onChoose: (choiceId: string) => void;
+  onClose: () => void;
+}
+
 const TYPEWRITER_MS = 22;
 
-const NpcDialogueCard: React.FC<NpcDialogueOverlayProps> = ({
+const NpcDialogueCard: React.FC<NpcDialogueCardProps> = ({
   view,
   node,
   mediaPool,
   evalCtx,
+  interactive,
   onAdvance,
   onChoose,
   onClose,
@@ -86,7 +99,7 @@ const NpcDialogueCard: React.FC<NpcDialogueOverlayProps> = ({
   }, [node, evalCtx]);
 
   const handlePrimaryTap = () => {
-    if (!view.canControl) return;
+    if (!interactive || !view.canControl) return;
     if (isTyping) {
       setRevealedCount(fullText.length);
       return;
@@ -97,6 +110,7 @@ const NpcDialogueCard: React.FC<NpcDialogueOverlayProps> = ({
   };
 
   useEffect(() => {
+    if (!interactive) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (!view.canControl) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -132,15 +146,14 @@ const NpcDialogueCard: React.FC<NpcDialogueOverlayProps> = ({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [choiceEntries, fullText.length, node.kind, onAdvance, onChoose, onClose, revealedCount, view.canControl]);
+  }, [choiceEntries, fullText.length, interactive, node.kind, onAdvance, onChoose, onClose, revealedCount, view.canControl]);
 
   const fallbackTokenIcon = view.npc?.tokenIcon || '🗣️';
   const shownText = fullText.slice(0, revealedCount);
 
   return (
-    <div className="npc-dialogue-backdrop" role="dialog" aria-label={`Dialogue with ${speakerName}`}>
-      <div className="npc-dialogue-shell">
-        {/* Desktop / Tablet Portrait Card */}
+    <>
+      {/* Desktop / Tablet Portrait Card */}
         <div
           className="npc-dialogue-portrait-desktop"
           style={{ borderColor: view.npc?.tokenColor || 'rgba(56, 189, 248, 0.55)' }}
@@ -278,13 +291,114 @@ const NpcDialogueCard: React.FC<NpcDialogueOverlayProps> = ({
               )}
             </div>
           )}
-        </div>
       </div>
-    </div>
+    </>
   );
 };
 
-export const NpcDialogueOverlay: React.FC<NpcDialogueOverlayProps> = (props) => {
-  const key = `${props.view.session.sessionId}_${props.node.id}_${props.view.session.updatedAt}`;
-  return <NpcDialogueCard key={key} {...props} />;
+interface RenderedDialogueSnapshot {
+  view: VisibleNpcDialogueView;
+  node: DialogueNode;
+  mediaPool: MediaAsset[];
+  evalCtx: WorldEvaluationContext;
+  onAdvance: () => void;
+  onChoose: (choiceId: string) => void;
+  onClose: () => void;
+}
+
+export const NpcDialogueOverlay: React.FC<NpcDialogueOverlayProps> = ({
+  active = true,
+  view,
+  node,
+  mediaPool,
+  evalCtx,
+  onAdvance,
+  onChoose,
+  onClose,
+}) => {
+  const isActive = Boolean(active && view && node);
+  const [rendered, setRendered] = useState<RenderedDialogueSnapshot | null>(() =>
+    isActive && view && node
+      ? { view, node, mediaPool, evalCtx, onAdvance, onChoose, onClose }
+      : null,
+  );
+  const [isShown, setIsShown] = useState(false);
+  const closeTimerRef = useRef<number | null>(null);
+  const raf1Ref = useRef<number | null>(null);
+  const raf2Ref = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (isActive && view && node) {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+      setRendered({ view, node, mediaPool, evalCtx, onAdvance, onChoose, onClose });
+      if (!isShown) {
+        if (raf1Ref.current !== null) cancelAnimationFrame(raf1Ref.current);
+        if (raf2Ref.current !== null) cancelAnimationFrame(raf2Ref.current);
+        raf1Ref.current = requestAnimationFrame(() => {
+          raf1Ref.current = null;
+          raf2Ref.current = requestAnimationFrame(() => {
+            raf2Ref.current = null;
+            setIsShown(true);
+          });
+        });
+      }
+    } else {
+      if (raf1Ref.current !== null) {
+        cancelAnimationFrame(raf1Ref.current);
+        raf1Ref.current = null;
+      }
+      if (raf2Ref.current !== null) {
+        cancelAnimationFrame(raf2Ref.current);
+        raf2Ref.current = null;
+      }
+      if (isShown) {
+        setIsShown(false);
+      }
+      if (rendered && closeTimerRef.current === null) {
+        closeTimerRef.current = window.setTimeout(() => {
+          closeTimerRef.current = null;
+          setRendered(null);
+        }, 360);
+      }
+    }
+  }, [isActive, view, node, mediaPool, evalCtx, onAdvance, onChoose, onClose, isShown, rendered]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+      if (raf1Ref.current !== null) cancelAnimationFrame(raf1Ref.current);
+      if (raf2Ref.current !== null) cancelAnimationFrame(raf2Ref.current);
+    };
+  }, []);
+
+  if (!rendered) return null;
+
+  const speakerName = rendered.node.speakerName || rendered.view.npc?.name || 'NPC';
+  const cardKey = `${rendered.view.session.sessionId}_${rendered.node.id}_${rendered.view.session.updatedAt}`;
+
+  return (
+    <div
+      className="npc-dialogue-backdrop"
+      role="dialog"
+      aria-label={`Dialogue with ${speakerName}`}
+      aria-hidden={!isShown}
+    >
+      <div className={`npc-dialogue-shell ${isShown ? 'open' : ''}`}>
+        <NpcDialogueCard
+          key={cardKey}
+          view={rendered.view}
+          node={rendered.node}
+          mediaPool={rendered.mediaPool}
+          evalCtx={rendered.evalCtx}
+          interactive={isShown}
+          onAdvance={rendered.onAdvance}
+          onChoose={rendered.onChoose}
+          onClose={rendered.onClose}
+        />
+      </div>
+    </div>
+  );
 };
