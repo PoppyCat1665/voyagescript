@@ -551,6 +551,13 @@ function lerpNumber(from: number, to: number, t: number): number {
  */
 const COMBAT_ASSET_MAX_WAIT_MS = 2500;
 
+/**
+ * How often overworld movement mirrors its live refs into React state. The
+ * camera/hero are painted directly every RAF frame; this only throttles the
+ * full-component re-render cadence.
+ */
+const OVERWORLD_STATE_COMMIT_MS = 50;
+
 export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   scenario,
   partyGold,
@@ -915,6 +922,15 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   );
   const viewportRef = useRef<HTMLDivElement>(null);
   const [viewportSize, setViewportSize] = useState({ w: 1280, h: 720 });
+  const viewportSizeRef = useRef(viewportSize);
+  viewportSizeRef.current = viewportSize;
+  // Overworld movement writes camera/hero transforms straight to the DOM at
+  // RAF speed, while React state is committed at a lower cadence.
+  const mapCameraLayerRef = useRef<HTMLDivElement>(null);
+  const localHeroTokenRef = useRef<HTMLDivElement>(null);
+  const mapCamRef = useRef({ x: 0, y: 0 });
+  const lastPartyCommitAtRef = useRef(0);
+  const pendingPartyCommitRef = useRef(false);
 type FacingDir = 'N' | 'S' | 'E' | 'W';
 
 const FACING_ARROW: Record<FacingDir, string> = {
@@ -1392,10 +1408,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   useEffect(() => {
     liveEnemiesRef.current = liveEnemies;
   }, [liveEnemies]);
-
-  useEffect(() => {
-    partyPosRef.current = partyPos;
-  }, [partyPos]);
 
   useEffect(() => {
     playerFacingRef.current = playerFacing;
@@ -6518,7 +6530,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           }
           if (playerMoved) {
             partyPosRef.current = { x: px, y: py };
-            setPartyPos({ x: px, y: py });
 
             if (multiplayerRole === 'singleplayer') {
               const nextHwMap = { ...heroWorldsRef.current };
@@ -6537,7 +6548,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               }
               if (hwChanged) {
                 heroWorldsRef.current = nextHwMap;
-                setHeroWorlds(nextHwMap);
               }
             } else if (localHeroId && heroWorldsRef.current[localHeroId]) {
               const updatedHw: HeroWorldState = {
@@ -6549,7 +6559,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               };
               const nextHwMap = { ...heroWorldsRef.current, [localHeroId]: updatedHw };
               heroWorldsRef.current = nextHwMap;
-              setHeroWorlds(nextHwMap);
 
               if (multiplayerRole === 'peer' && p2pSession) {
                 lastLocalMoveAtRef.current = now;
@@ -6610,6 +6619,44 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             }
           }
         }
+      }
+
+      // 3. Paint the camera/hero directly at RAF speed, then mirror the live
+      // movement into React state at a lower cadence so the whole HUD/drawer
+      // tree is not reconciled 60 times per second.
+      if (playerMoved) {
+        const vp = viewportSizeRef.current;
+        const tilePx = vp.h <= 520 ? 38 : 52;
+        const mapPixelW = map.width * tilePx;
+        const mapPixelH = map.height * tilePx;
+        const nextCamX =
+          mapPixelW <= vp.w
+            ? (vp.w - mapPixelW) / 2
+            : Math.min(0, Math.max(vp.w - mapPixelW, vp.w / 2 - (px + 0.5) * tilePx));
+        const nextCamY =
+          mapPixelH <= vp.h
+            ? (vp.h - mapPixelH) / 2
+            : Math.min(0, Math.max(vp.h - mapPixelH, vp.h / 2 - (py + 0.5) * tilePx));
+        mapCamRef.current = { x: nextCamX, y: nextCamY };
+        if (mapCameraLayerRef.current) {
+          mapCameraLayerRef.current.style.transform = `translate3d(${nextCamX}px, ${nextCamY}px, 0)`;
+        }
+        if (localHeroTokenRef.current) {
+          localHeroTokenRef.current.style.left = `${px * tilePx + 6}px`;
+          localHeroTokenRef.current.style.top = `${py * tilePx + 6}px`;
+        }
+      }
+
+      const shouldCommitParty = playerMoved
+        ? now - lastPartyCommitAtRef.current >= OVERWORLD_STATE_COMMIT_MS
+        : pendingPartyCommitRef.current;
+      if (shouldCommitParty) {
+        lastPartyCommitAtRef.current = now;
+        pendingPartyCommitRef.current = false;
+        setPartyPos({ x: px, y: py });
+        setHeroWorlds(heroWorldsRef.current);
+      } else if (playerMoved) {
+        pendingPartyCommitRef.current = true;
       }
 
       // 2. Host / Singleplayer authoritative free-roam enemy tick, tile join-ins, & proximity pulls
@@ -8880,8 +8927,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     return () => window.removeEventListener('blur', onBlur);
   }, []);
 
-  // Map camera math (fixed 52px tile size, smoothly centered on local hero)
-  const camPos = localHeroWorld ? { x: localHeroWorld.x, y: localHeroWorld.y } : partyPos;
+  // Map camera math (fixed 52px tile size, smoothly centered on local hero).
+  // Read the live ref so throttled movement commits cannot rewind the camera.
+  const camPos = partyPosRef.current;
   const isCompactMobile = viewportSize.h <= 520;
   const isCompactTouch = isCompactMobile || showTouchControls;
   const TILE_PX = isCompactMobile ? 38 : 52;
@@ -8895,6 +8943,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     mapPixelH <= viewportSize.h
       ? (viewportSize.h - mapPixelH) / 2
       : Math.min(0, Math.max(viewportSize.h - mapPixelH, viewportSize.h / 2 - (camPos.y + 0.5) * TILE_PX));
+  mapCamRef.current = { x: camX, y: camY };
 
   // Slice visible tile window for 60fps even on 100x100 maps
   const minVisX = Math.max(0, Math.floor(-camX / TILE_PX) - 2);
@@ -8933,6 +8982,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       {!(inCombat || Boolean(victoryResult)) && activeMap && (
         <>
           <div
+            ref={mapCameraLayerRef}
             onPointerDown={(e) => {
               if (e.button !== 0 || e.pointerType === 'touch') return;
               const rect = viewportRef.current?.getBoundingClientRect();
@@ -8940,8 +8990,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 swingSword();
                 return;
               }
-              const worldX = (e.clientX - rect.left - camX) / TILE_PX;
-              const worldY = (e.clientY - rect.top - camY) / TILE_PX;
+              const worldX = (e.clientX - rect.left - mapCamRef.current.x) / TILE_PX;
+              const worldY = (e.clientY - rect.top - mapCamRef.current.y) / TILE_PX;
               const dx = worldX - (partyPosRef.current.x + 0.5);
               const dy = worldY - (partyPosRef.current.y + 0.5);
               const aimed = dirFromDelta(dx, dy, playerFacingRef.current);
@@ -8958,6 +9008,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 combatTransition?.preset === 'slash' && combatTransition.phase === 'focus' && combatTransition.focusActive
                   ? `translate3d(${camX}px, ${camY}px, 0) scale(1.14)`
                   : `translate3d(${camX}px, ${camY}px, 0)`,
+              willChange: 'transform',
               transformOrigin:
                 combatTransition?.preset === 'slash' && combatTransition.focusWorld
                   ? `${combatTransition.focusWorld.x * TILE_PX}px ${combatTransition.focusWorld.y * TILE_PX}px`
@@ -9401,13 +9452,16 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               const isLocal = hw.heroId === localHeroId || Object.keys(heroWorlds).length === 0;
               const heroMeta = heroes.find((h) => h.instanceId === hw.heroId);
               const label = isLocal ? 'YOU' : (heroMeta?.name ?? 'P2').slice(0, 4).toUpperCase();
+              const visualX = isLocal ? partyPosRef.current.x : hw.x;
+              const visualY = isLocal ? partyPosRef.current.y : hw.y;
               return (
                 <div
                   key={hw.heroId}
+                  ref={isLocal ? localHeroTokenRef : undefined}
                   style={{
                     position: 'absolute',
-                    left: hw.x * TILE_PX + 6,
-                    top: hw.y * TILE_PX + 6,
+                    left: visualX * TILE_PX + 6,
+                    top: visualY * TILE_PX + 6,
                     width: TILE_PX - 12,
                     height: TILE_PX - 12,
                     borderRadius: '50%',
@@ -11627,6 +11681,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                         ok,
                         () => {
                           if (ok) {
+                            partyPosRef.current = p.prevPos;
                             setPartyPos(p.prevPos);
                             setLiveEnemies((prev) =>
                               prev.map((e) => (e.id === p.placement.id ? { ...e, chasing: false } : e))
@@ -11703,6 +11758,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                         ok,
                         () => {
                           if (ok) {
+                            partyPosRef.current = p.prevPos;
                             setPartyPos(p.prevPos);
                             setLiveEnemies((prev) =>
                               prev.map((e) => (e.id === p.placement.id ? { ...e, chasing: false } : e))
@@ -11756,6 +11812,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     onClick={() => {
                       const p = ambushPrompt;
                       setAmbushPrompt(null);
+                      partyPosRef.current = p.prevPos;
                       setPartyPos(p.prevPos);
                       setBanner(`Stepped back from ${p.enemyName}.`);
                     }}

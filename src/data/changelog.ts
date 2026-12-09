@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev29';
+export const APP_VERSION = 'v3.7.0-dev30';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev30',
+    date: '2026-12-09',
+    type: 'fix',
+    title: 'Fix Joystick / Overworld Movement Input Lag',
+    highlights: [
+      '**Direct-DOM Overworld Rendering (`PlayAdventure.tsx`):** Camera and local hero transforms are now painted directly on every animation frame, while React state (position, hero worlds, HUD) is mirrored at ~20 Hz. Fast joystick movement no longer reconciles the full map/HUD tree 60 times per second, cutting input latency and stutter on mobile.',
+      '**Joystick Pointer Fast Path (`FloatingJoystick.tsx`):** Removed per-move `getBoundingClientRect()` layout reads and per-move React state updates; the knob now uses a cached client-space origin and a direct `translate3d` transform with `will-change`, keeping fast drags responsive.',
+      '**Live Camera Refs (`PlayAdventure.tsx`):** Click-to-swing and camera culling read the live camera/hero refs, so throttled state commits cannot rewind the camera or cause the hero token to jitter.',
+    ],
+  },
   {
     version: 'v3.7.0-dev29',
     date: '2026-12-09',

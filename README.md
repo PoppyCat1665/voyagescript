@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev30 (2026-12-09)
+- **Joystick / Overworld Movement Lag Fix (`PlayAdventure.tsx`, `FloatingJoystick.tsx`)**: The overworld camera and local hero are now painted directly every RAF frame while React state (position, hero worlds, HUD) syncs at ~20 Hz, so fast joystick movement no longer reconciles the entire map/HUD tree 60×/s. The joystick also drops per-move `getBoundingClientRect()` layout reads and per-move state updates, using a cached origin plus a direct `translate3d` knob transform.
+
 ### v3.7.0-dev29 (2026-12-09)
 - **Lazy Map Media Preloading & LRU Caps (`PlayAdventure.tsx`, `mediaCache.ts`, `audioEngine.ts`)**: Play Mode now only decodes the active map’s BGM, painted terrain textures, NPC art/voices, and placement sprites instead of the whole scenario media pool. Decoded textures/audio are capped by LRU caches (24 images / 8 audio buffers) so earlier maps are evicted and garbage-collected on mobile.
 - **Combat Asset-Ready Intro Hold (`PlayAdventure.tsx`, `index.css`)**: Combat intros preload the encounter’s BGM, skill SFX, and particle sprites in parallel, always play their normal minimum duration, and hold their dramatic pose with a subtle pulse if assets are still decoding. Combat begins once both the animation and assets are ready, with a 2.5s hard fallback for broken URLs.
