@@ -299,11 +299,6 @@ const NpcDialogueCard: React.FC<NpcDialogueCardProps> = ({
 interface RenderedDialogueSnapshot {
   view: VisibleNpcDialogueView;
   node: DialogueNode;
-  mediaPool: MediaAsset[];
-  evalCtx: WorldEvaluationContext;
-  onAdvance: () => void;
-  onChoose: (choiceId: string) => void;
-  onClose: () => void;
 }
 
 export const NpcDialogueOverlay: React.FC<NpcDialogueOverlayProps> = ({
@@ -318,14 +313,22 @@ export const NpcDialogueOverlay: React.FC<NpcDialogueOverlayProps> = ({
 }) => {
   const isActive = Boolean(active && view && node);
   const [rendered, setRendered] = useState<RenderedDialogueSnapshot | null>(() =>
-    isActive && view && node
-      ? { view, node, mediaPool, evalCtx, onAdvance, onChoose, onClose }
-      : null,
+    isActive && view && node ? { view, node } : null,
   );
   const [isShown, setIsShown] = useState(false);
+  const renderedRef = useRef<RenderedDialogueSnapshot | null>(rendered);
+  const isShownRef = useRef<boolean>(isShown);
   const closeTimerRef = useRef<number | null>(null);
   const raf1Ref = useRef<number | null>(null);
   const raf2Ref = useRef<number | null>(null);
+
+  useEffect(() => {
+    renderedRef.current = rendered;
+  }, [rendered]);
+
+  useEffect(() => {
+    isShownRef.current = isShown;
+  }, [isShown]);
 
   useEffect(() => {
     if (isActive && view && node) {
@@ -333,10 +336,8 @@ export const NpcDialogueOverlay: React.FC<NpcDialogueOverlayProps> = ({
         window.clearTimeout(closeTimerRef.current);
         closeTimerRef.current = null;
       }
-      setRendered({ view, node, mediaPool, evalCtx, onAdvance, onChoose, onClose });
-      if (!isShown) {
-        if (raf1Ref.current !== null) cancelAnimationFrame(raf1Ref.current);
-        if (raf2Ref.current !== null) cancelAnimationFrame(raf2Ref.current);
+      setRendered((prev) => (prev && prev.view === view && prev.node === node ? prev : { view, node }));
+      if (!isShownRef.current && raf1Ref.current === null) {
         raf1Ref.current = requestAnimationFrame(() => {
           raf1Ref.current = null;
           raf2Ref.current = requestAnimationFrame(() => {
@@ -354,17 +355,17 @@ export const NpcDialogueOverlay: React.FC<NpcDialogueOverlayProps> = ({
         cancelAnimationFrame(raf2Ref.current);
         raf2Ref.current = null;
       }
-      if (isShown) {
+      if (isShownRef.current) {
         setIsShown(false);
       }
-      if (rendered && closeTimerRef.current === null) {
+      if (renderedRef.current && closeTimerRef.current === null) {
         closeTimerRef.current = window.setTimeout(() => {
           closeTimerRef.current = null;
           setRendered(null);
         }, 360);
       }
     }
-  }, [isActive, view, node, mediaPool, evalCtx, onAdvance, onChoose, onClose, isShown, rendered]);
+  }, [isActive, view, node]);
 
   useEffect(() => {
     return () => {
@@ -391,12 +392,12 @@ export const NpcDialogueOverlay: React.FC<NpcDialogueOverlayProps> = ({
           key={cardKey}
           view={rendered.view}
           node={rendered.node}
-          mediaPool={rendered.mediaPool}
-          evalCtx={rendered.evalCtx}
+          mediaPool={mediaPool}
+          evalCtx={evalCtx}
           interactive={isShown}
-          onAdvance={rendered.onAdvance}
-          onChoose={rendered.onChoose}
-          onClose={rendered.onClose}
+          onAdvance={onAdvance}
+          onChoose={onChoose}
+          onClose={onClose}
         />
       </div>
     </div>

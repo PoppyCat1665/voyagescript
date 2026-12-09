@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev28 (2026-12-09)
+- **Fix NPC Dialogue Freeze (`NpcDialogueOverlay.tsx`)**: Fixed an infinite re-render loop when opening NPC dialogue caused by unstable callback/state dependencies in the slide-in/out `useEffect`.
+
 ### v3.7.0-dev27 (2026-12-09)
 - **Smooth NPC Dialogue & Log Transitions (`NpcDialogueOverlay.tsx`, `PlayAdventure.tsx`, `index.css`)**: NPC dialogue now slides smoothly up from the bottom when opening and slides back down when closing; the top-right **Log** panel now expands and collapses smoothly using `grid-template-rows`, opacity, and chevron rotation.
 

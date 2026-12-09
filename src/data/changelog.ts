@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev27';
+export const APP_VERSION = 'v3.7.0-dev28';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev28',
+    date: '2026-12-09',
+    type: 'fix',
+    title: 'Fix NPC Dialogue Freeze on Interaction',
+    highlights: [
+      '**Fix NPC Dialogue Render Loop (`NpcDialogueOverlay.tsx`):** Removed unstable inline callback/state dependencies from the dialogue slide-in/out `useEffect` and narrowed the retained snapshot to `{ view, node }`, fixing a browser freeze when interacting with an NPC.',
+    ],
+  },
   {
     version: 'v3.7.0-dev27',
     date: '2026-12-09',
