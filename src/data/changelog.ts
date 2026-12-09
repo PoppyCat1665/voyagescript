@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev32';
+export const APP_VERSION = 'v3.7.0-dev33';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev33',
+    date: '2026-12-09',
+    type: 'fix',
+    title: 'Fix Project ZIP Download & Publish to Main',
+    highlights: [
+      '**Synchronous Native Project ZIP Link (`FileManager.tsx`):** Replaced the async `fetch()` + synthetic click handler (which broke iPad/mobile user-gesture downloads) with a direct `<a download>` link pointing to `./downloads/voyagescript-<dev-version>.zip` in production and the GitHub `vdev-1` archive on localhost.',
+      '**Shared Pages Downloads (`deploy.yml`) & `main` Download Button:** Updated GitHub Pages deployment to publish `vdev-1` ZIPs to both `_site/downloads/` and `_site/vdev-1/downloads/`, enabled the Project ZIP button on `main`, and documented the rule in `README.md` to update the `main` download button on every dev release.',
+    ],
+  },
   {
     version: 'v3.7.0-dev32',
     date: '2026-12-09',

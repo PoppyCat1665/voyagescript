@@ -49,9 +49,10 @@ jobs:
 
       - name: Assemble Pages artifact
         run: |
-          mkdir -p _site/vdev-1
+          mkdir -p _site/vdev-1 _site/downloads
           cp -r site-main/dist/* _site/
           cp -r site-vdev1/dist/* _site/vdev-1/
+          cp -r site-vdev1/dist/downloads/* _site/downloads/
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

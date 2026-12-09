@@ -66,13 +66,16 @@ npm test         # Run Vitest suite
 ### Git Branch, Docs & Push Workflow
 - **Bug Fix on `main`:** Fix, bump `fix` version, verify build & tests, and **push to `main` right away** (and sync `vdev-1` if needed).
 - **New / Experimental Features:** Develop, test, and **push on `vdev-1` (dev)** without merging to `main` until ready.
-- **No Project ZIP on `main`:** Do **not** include the Project ZIP download button (or any `vdev-1` GitHub Pages link) on `main`.
+- **Update Project Download Button on `main` on Every Dev Release:** Whenever pushing a new dev release on `vdev-1`, also update the Project ZIP download button version on `main` (`latestDevZipVersion` in `src/components/FileManager.tsx`) to match the new `vdev-1` dev version and push `main` (`.github/workflows/deploy.yml` publishes `vdev-1`'s ZIP to both `_site/downloads/` and `_site/vdev-1/downloads/`).
 - **Scenario Updates (e.g. TCS Solo/Co-op, Veridian):** Bump scenario version + changelog, verify build & tests, and **push to both `vdev-1` and `main`**.
 - **Docs Sync:** Whenever adding a new feature or Scripting API (effect blocks, lifecycle hooks, or syntax), document it in `src/data/apiDocs.ts` (shown in the in-app **Docs** modal) and `README.md` if user-facing.
 
 ---
 
 ## Changelog
+
+### v3.7.0-dev33 (2026-12-09)
+- **Fix Project ZIP Download (`FileManager.tsx`, `deploy.yml`):** Replaced the async `fetch()` click handler with a synchronous `<a download>` link (fixing mobile/iPad Safari downloads), published `vdev-1` ZIPs to `_site/downloads/` as well as `_site/vdev-1/downloads/`, and enabled the Project ZIP button on `main`.
 
 ### v3.7.0-dev32 (2026-12-09)
 - **Combat Coin & Skill Card Timing (`PlayAdventure.tsx`, `index.css`)**: Skill coin cards appear with a stationary copper coin and only flip at the strike impact; the final 200ms crossfades to gold (Heads/Success) or silver (Tails/Fail) while scaling to 0.25x. Melee keeps the card/coin visible through the whole strike/retreat, and the card now enters with a clearing blur and exits with a blur-led fade.
