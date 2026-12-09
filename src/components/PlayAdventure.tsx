@@ -490,6 +490,7 @@ interface ActiveCombatAction {
   attackerRadius: number;
   /** Id of the skill/luck card shown for this sequence. */
   luckId?: number;
+  luckWalkFollow?: { startAnchor: CoinAnchor; endAnchor: CoinAnchor };
   projectile?: {
     start: CameraPoint;
     end: CameraPoint;
@@ -992,6 +993,7 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   const cameraRafRef = useRef<number | null>(null);
   const cameraLastTsRef = useRef<number>(0);
   const actionRef = useRef<ActiveCombatAction | null>(null);
+  const luckCardRef = useRef<HTMLDivElement | null>(null);
   const sequenceTimersRef = useRef<number[]>([]);
   const arenaRef = useRef<HTMLDivElement>(null);
   const skillGridRef = useRef<HTMLDivElement>(null);
@@ -3754,6 +3756,27 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const stopPoint = { x: startPoint.x + walkDx, y: startPoint.y + walkDy };
     const now = performance.now();
 
+    const luckWalkFollow =
+      isWalking && opts.existingLuckId && attackerUnit
+        ? (() => {
+            const sa = computeSideAnchoredLuckCard(
+              opts.attackerId,
+              attackerUnit.kind,
+              opts.luckSkillName,
+              opts.luckEvents ?? [],
+              startPoint
+            );
+            const ea = computeSideAnchoredLuckCard(
+              opts.attackerId,
+              attackerUnit.kind,
+              opts.luckSkillName,
+              opts.luckEvents ?? [],
+              stopPoint
+            );
+            return sa && ea ? { startAnchor: sa, endAnchor: ea } : undefined;
+          })()
+        : undefined;
+
     actionRef.current = {
       id: seqId,
       attackerId: opts.attackerId,
@@ -3769,6 +3792,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       targetPoint,
       attackerRadius,
       luckId: opts.existingLuckId,
+      luckWalkFollow,
     };
 
     setCombatTokenOffset(opts.attackerId, 0, 0);
@@ -4484,6 +4508,20 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               action.walkDx * eased,
               action.walkDy * eased
             );
+            if (action.luckWalkFollow && luckCardRef.current) {
+              const lx = lerpNumber(
+                action.luckWalkFollow.startAnchor.x,
+                action.luckWalkFollow.endAnchor.x,
+                eased
+              );
+              const ly = lerpNumber(
+                action.luckWalkFollow.startAnchor.y,
+                action.luckWalkFollow.endAnchor.y,
+                eased
+              );
+              luckCardRef.current.style.left = `${lx}px`;
+              luckCardRef.current.style.top = `${ly}px`;
+            }
             mode = {
               type: 'follow',
               point: {
@@ -11191,6 +11229,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               return (
                 <div
                   key={luckAnim.id}
+                  ref={luckCardRef}
                   className={`luck-card${luckAnim.closing ? ' closing' : ''}`}
                   style={{
                     position: 'absolute',
@@ -11217,7 +11256,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     background: 'rgba(15, 23, 42, 0.92)',
                     border: '1px solid rgba(250, 204, 21, 0.5)',
                     boxShadow: '0 10px 28px rgba(0,0,0,0.75)',
-                    transition: 'left 0.35s cubic-bezier(0.22, 1, 0.36, 1), top 0.35s cubic-bezier(0.22, 1, 0.36, 1)',
                     willChange: 'opacity, filter',
                   }}
                 >

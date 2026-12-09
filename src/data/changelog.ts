@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev37';
+export const APP_VERSION = 'v3.7.0-dev38';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev38',
+    date: '2026-12-09',
+    type: 'fix',
+    title: '60fps Melee Skill Card Token Tracking During Approach',
+    highlights: [
+      '**1:1 Token-Following Melee Card (`PlayAdventure.tsx`):** The side-anchored melee skill/coin card now moves frame-by-frame in the 60fps combat RAF loop alongside the walking unit (`luckCardRef` + `luckWalkFollow`) from the moment it starts moving until it stops at melee range to toss, then blurs and fades out after the strike.',
+    ],
+  },
   {
     version: 'v3.7.0-dev37',
     date: '2026-12-09',

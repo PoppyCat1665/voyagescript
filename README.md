@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev38 (2026-12-09)
+- **Melee Card Token Tracking (`PlayAdventure.tsx`)**: The melee skill/coin card now appears when the unit starts walking and tracks the moving token 1:1 in the 60fps RAF loop until it stops at melee range to toss, then blurs/fades out after the strike.
+
 ### v3.7.0-dev37 (2026-12-09)
 - **Melee Combat Sequence (`PlayAdventure.tsx`)**: Melee skills now follow **Approach → Coin Toss → Strike** (showing the side-anchored card while walking up, awaiting the full coin toss at melee range, then striking, applying HP/SP, and blurring/fading out the card before retreating); ranged/stationary skills still toss before firing.
 
