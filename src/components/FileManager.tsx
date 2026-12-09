@@ -105,6 +105,29 @@ export const FileManager: React.FC<FileManagerProps> = ({
             <button type="button" className="btn btn-sm" onClick={onOpenDocs} title="Scripting Documentation">
               <BookOpen size={13} color="var(--cyan)" /> Docs
             </button>
+            {(() => {
+              const latestDevZipVersion = APP_VERSION.includes('-dev') ? APP_VERSION : 'v3.7.0-dev33';
+              const isLocalDevServer =
+                typeof window !== 'undefined' &&
+                (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+              const projectZipUrl =
+                import.meta.env.PROD && !isLocalDevServer
+                  ? `./downloads/voyagescript-${latestDevZipVersion}.zip`
+                  : 'https://github.com/PoppyCat1665/voyagescript/archive/refs/heads/vdev-1.zip';
+              return (
+                <a
+                  href={projectZipUrl}
+                  download={`voyagescript-${latestDevZipVersion}.zip`}
+                  target={import.meta.env.PROD && !isLocalDevServer ? undefined : '_blank'}
+                  rel={import.meta.env.PROD && !isLocalDevServer ? undefined : 'noopener noreferrer'}
+                  className="btn btn-sm btn-primary"
+                  style={{ textDecoration: 'none' }}
+                  title={`Download full project source ZIP (${latestDevZipVersion})`}
+                >
+                  <Download size={13} /> Project ZIP ({latestDevZipVersion})
+                </a>
+              );
+            })()}
           </div>
           <h1 style={{ margin: '0 0 6px 0', fontSize: 'clamp(1.2rem, 4vw, 1.55rem)' }}>Your VoyageScript Scenarios</h1>
           <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
