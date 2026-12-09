@@ -513,6 +513,7 @@ interface AttackSequenceOptions {
   luckEvents?: LuckEvent[];
   luckActorName: string;
   luckSkillName: string;
+  existingLuckId?: number;
   beforeUnits: CombatantState[];
   afterUnits: CombatantState[];
   remote?: boolean;
@@ -561,10 +562,11 @@ const COMBAT_ASSET_MAX_WAIT_MS = 2500;
 const OVERWORLD_STATE_COMMIT_MS = 50;
 
 /** Coin flip animation window; the face settles for the final 200ms. */
+const COIN_STATIC_HOLD_MS = 160;
 const COIN_FLIP_MS = 650;
 const COIN_LAND_LEAD_MS = 200;
 const LUCK_CARD_EXIT_MS = 220;
-const LUCK_CARD_HOLD_AFTER_LAND_MS = 350;
+const LUCK_CARD_HOLD_AFTER_LAND_MS = 280;
 
 export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   scenario,
@@ -939,6 +941,20 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
       );
     }
   };
+
+  const playLuckFlipPromise = (id: number, events: LuckEvent[]): Promise<void> =>
+    new Promise((resolve) => {
+      luckTimersRef.current.push(
+        window.setTimeout(() => {
+          startLuckFlip(id, true, events);
+          luckTimersRef.current.push(
+            window.setTimeout(() => {
+              resolve();
+            }, COIN_FLIP_MS + LUCK_CARD_HOLD_AFTER_LAND_MS)
+          );
+        }, COIN_STATIC_HOLD_MS)
+      );
+    });
   const [floatingPopups, setFloatingPopups] = useState<
     Array<{ id: string; targetId: string; text: string; color: string }>
   >([]);
@@ -3751,6 +3767,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       walkDy,
       targetPoint,
       attackerRadius,
+      luckId: opts.existingLuckId,
     };
 
     setCombatTokenOffset(opts.attackerId, 0, 0);
@@ -3862,11 +3879,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       const action = actionRef.current;
       if (!action) return;
       action.phase = 'whip';
-      // Execution moment: flip the coin now. Melee keeps the card/coin on
-      // screen until the whole strike/retreat sequence completes.
-      if (action.luckId) {
-        startLuckFlip(action.luckId, opts.attackType === 'melee', opts.luckEvents ?? []);
-      }
       setBattleAnim({
         attackerId: opts.attackerId,
         targetId: resolvedTargetId,
@@ -4050,61 +4062,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         lambda: 9,
       };
 
-      const attackerKind = attackerUnit?.kind;
-      const side: CoinAnchorSide =
-        opts.attackType === 'melee'
-          ? 'below'
-          : attackerKind === 'hero'
-          ? 'right'
-          : 'left';
-      const anchor: CoinAnchor =
-        side === 'below'
-          ? {
-              x: action.stopPoint.x,
-              y: action.stopPoint.y + action.attackerRadius + 10,
-              side,
-            }
-          : side === 'right'
-          ? {
-              x: action.stopPoint.x + action.attackerRadius + 14,
-              y: action.stopPoint.y,
-              side,
-            }
-          : {
-              x: action.stopPoint.x - action.attackerRadius - 14,
-              y: action.stopPoint.y,
-              side,
-            };
-
-      const hasLuck =
-        !opts.remote &&
-        Boolean(
-          opts.luckEvents &&
-            opts.luckEvents.some((ev) => ev.kind === 'coin' || ev.kind === 'dice')
-        );
-      if (hasLuck) {
-        // Show the card (and a stationary coin) now; the flip itself starts at
-        // the strike impact, not while the skill is merely queued/approaching.
-        action.luckId = showLuckCard(
-          opts.luckActorName,
-          opts.luckSkillName,
-          opts.luckEvents ?? [],
-          anchor
-        );
-        if (multiplayerRole === 'host' && effectiveEncounterId) {
-          broadcastWorldSnapshot({
-            lastLuckAnim: {
-              id: `luck_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-              encounterId: effectiveEncounterId,
-              actorName: opts.luckActorName,
-              skillName: opts.luckSkillName,
-              events: opts.luckEvents ?? [],
-              at: Date.now(),
-            },
-            includeStaticWorld: false,
-          });
-        }
-      }
       scheduleSequence(beginStrike, STANCE_HOLD_MS);
     };
 
@@ -4139,6 +4096,157 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     });
   };
   triggerCombatAnimationRef.current = playSkillAnimation;
+
+  const computeSideAnchoredLuckCard = (
+    actorId: string,
+    actorKind: 'hero' | 'monster',
+    skillName: string,
+    luckEvents: LuckEvent[]
+  ): CoinAnchor | null => {
+    const atkEl = getCombatTokenEl(actorId);
+    const tokenCenter = getCombatLocalCenter(atkEl);
+    if (!tokenCenter) return null;
+
+    const svgEl = atkEl?.closest('[data-combatant-token="true"]')?.querySelector('.radial-hud-svg') as HTMLElement | null;
+    const outerHudRadius =
+      combatHudStyle === 'radial'
+        ? svgEl
+          ? svgEl.getBoundingClientRect().width / 2
+          : isCompactMobile
+          ? 48
+          : 70
+        : atkEl
+        ? atkEl.offsetWidth / 2
+        : 26;
+
+    const gap = 20;
+    const side: CoinAnchorSide = actorKind === 'hero' ? 'left' : 'right';
+    let x = side === 'left' ? tokenCenter.x - outerHudRadius - gap : tokenCenter.x + outerHudRadius + gap;
+    let y = tokenCenter.y;
+
+    const camEl = cameraLayerRef.current;
+    const vpEl = viewportRef.current;
+    if (camEl) {
+      const camRect = camEl.getBoundingClientRect();
+      const vpRect = vpEl
+        ? vpEl.getBoundingClientRect()
+        : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+      const coinCount = luckEvents.length;
+      const estW = Math.min(
+        280,
+        Math.max(116, Math.max(skillName.length * 8 + 30, coinCount * 56 + 24))
+      );
+      const estH = 90;
+      const pad = 8;
+
+      if (side === 'left') {
+        const minX = vpRect.left + pad - camRect.left + estW;
+        const maxX = vpRect.right - pad - camRect.left;
+        x = minX <= maxX ? clampNumber(x, minX, maxX) : minX;
+      } else {
+        const minX = vpRect.left + pad - camRect.left;
+        const maxX = vpRect.right - pad - camRect.left - estW;
+        x = minX <= maxX ? clampNumber(x, minX, maxX) : maxX;
+      }
+
+      const minY = vpRect.top + pad - camRect.top + estH / 2;
+      const maxY = vpRect.bottom - pad - camRect.top - estH / 2;
+      if (minY <= maxY) {
+        y = clampNumber(y, minY, maxY);
+      }
+    }
+
+    return { x, y, side };
+  };
+
+  /**
+   * Unified sequential combat orchestrator for both Player and Enemy/AI turns.
+   * Enforces mandatory coin/dice toss + animation frame + full flip completion
+   * BEFORE any attack movement, melee card exit blur/fade, or HP/SP changes run.
+   */
+  const executeCombatSkillTurn = async (params: {
+    encounterId?: string;
+    actor: CombatantState;
+    skill: Skill;
+    targetId?: string;
+    attackType: SkillAttackType;
+    effectBlocks: Skill['blocks'];
+    beforeUnits: CombatantState[];
+    withSpentUnits: CombatantState[];
+    globalVarsSnapshot: Record<string, VariableState>;
+    bagForActor: AwardedItem[];
+    onBeforeExecute?: () => void;
+    onImpactCommit: (res: ReturnType<typeof executeEffectBlocks>) => void;
+  }): Promise<void> => {
+    setActionBusy(true);
+    setSkillBarHidden(true);
+    params.onBeforeExecute?.();
+
+    const res = executeEffectBlocks(
+      params.effectBlocks,
+      params.actor.instanceId,
+      params.targetId,
+      params.withSpentUnits,
+      Math.random,
+      params.globalVarsSnapshot,
+      params.bagForActor
+    );
+
+    const luckEvents = res.luckEvents ?? [];
+    const hasCoinOrDice = luckEvents.some((ev) => ev.kind === 'coin' || ev.kind === 'dice');
+    let activeLuckId: number | undefined;
+
+    if (hasCoinOrDice) {
+      const anchor = computeSideAnchoredLuckCard(
+        params.actor.instanceId,
+        params.actor.kind,
+        params.skill.name,
+        luckEvents
+      );
+      activeLuckId = showLuckCard(params.actor.name, params.skill.name, luckEvents, anchor);
+      if (multiplayerRole === 'host' && params.encounterId) {
+        broadcastWorldSnapshot({
+          lastLuckAnim: {
+            id: `luck_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            encounterId: params.encounterId,
+            actorName: params.actor.name,
+            skillName: params.skill.name,
+            events: luckEvents,
+            at: Date.now(),
+          },
+          includeStaticWorld: false,
+        });
+      }
+
+      // Yield 1 animation frame so the card and static coins mount visibly before tossing.
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await playLuckFlipPromise(activeLuckId, luckEvents);
+
+      if (params.encounterId && !encountersRef.current[params.encounterId]) {
+        setActionBusy(false);
+        setSkillBarHidden(false);
+        return;
+      }
+
+      if (params.attackType !== 'melee') {
+        closeLuckCard(activeLuckId);
+      }
+    }
+
+    runAttackSequence({
+      attackerId: params.actor.instanceId,
+      targetId: params.targetId,
+      attackType: params.attackType,
+      particleRef: params.skill.particleRef,
+      luckEvents,
+      luckActorName: params.actor.name,
+      luckSkillName: params.skill.name,
+      existingLuckId: params.attackType === 'melee' ? activeLuckId : undefined,
+      beforeUnits: params.beforeUnits,
+      afterUnits: res.updatedCombatants,
+      onImpact: () => params.onImpactCommit(res),
+    });
+  };
 
   useEffect(() => {
     if (inCombat || victoryResult || !activeMap) {
@@ -4659,7 +4767,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
     const tExecute = setTimeout(() => {
       setEnemyAiPreview(null);
-      revealEnemySkill(activeActor.sourceId, chosenSkill.id);
       const spCost = chosenSkill.spCost ?? 0;
       const manaCost = chosenSkill.manaCost ?? 0;
       const encId = localEncounterId;
@@ -4679,27 +4786,20 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             }
           : c
       );
-      const res = executeEffectBlocks(
-        chosenSkill.blocks,
-        activeActor.instanceId,
-        target.instanceId,
-        withSpent,
-        Math.random,
-        latestSnap.globalVars,
-        getBagForController(target.controllerId ?? localControllerId)
-      );
 
-      runAttackSequence({
-        attackerId: activeActor.instanceId,
+      void executeCombatSkillTurn({
+        encounterId: encId ?? undefined,
+        actor: activeActor,
+        skill: chosenSkill,
         targetId: target.instanceId,
         attackType: atkType,
-        particleRef: chosenSkill.particleRef,
-        luckEvents: res.luckEvents,
-        luckActorName: activeActor.name,
-        luckSkillName: chosenSkill.name,
+        effectBlocks: chosenSkill.blocks,
         beforeUnits: latestCombatants,
-        afterUnits: res.updatedCombatants,
-        onImpact: () => {
+        withSpentUnits: withSpent,
+        globalVarsSnapshot: latestSnap.globalVars,
+        bagForActor: getBagForController(target.controllerId ?? localControllerId),
+        onBeforeExecute: () => revealEnemySkill(activeActor.sourceId, chosenSkill.id),
+        onImpactCommit: (res) => {
           playScriptSounds(res.soundTriggers);
           spawnPopupsFromDiff(latestCombatants, res.updatedCombatants);
           const cc = consumeScriptResultTelemetry(res, undefined, res.updatedCombatants);
@@ -4925,27 +5025,18 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         : c
     );
     const actorCtrlId = activeActor.controllerId ?? localControllerId;
-    const res = executeEffectBlocks(
-      expandSkillBlocksForTarget(skill.blocks, skill.target),
-      activeActor.instanceId,
-      target?.instanceId,
-      withSpSpent,
-      Math.random,
-      globalVars,
-      getBagForController(actorCtrlId)
-    );
-
-    runAttackSequence({
-      attackerId: activeActor.instanceId,
+    void executeCombatSkillTurn({
+      encounterId: localEncounterId ?? undefined,
+      actor: activeActor,
+      skill,
       targetId: target?.instanceId,
       attackType: atkType,
-      particleRef: skill.particleRef,
-      luckEvents: res.luckEvents,
-      luckActorName: activeActor.name,
-      luckSkillName: skill.name,
+      effectBlocks: expandSkillBlocksForTarget(skill.blocks, skill.target),
       beforeUnits: combatants,
-      afterUnits: res.updatedCombatants,
-      onImpact: () => {
+      withSpentUnits: withSpSpent,
+      globalVarsSnapshot: globalVars,
+      bagForActor: getBagForController(actorCtrlId),
+      onImpactCommit: (res) => {
         audioEngine.playSound(atkType === 'magic' || atkType === 'support' ? 'sfx_magic' : 'sfx_hit', scenario.mediaPool ?? []);
         playScriptSounds(res.soundTriggers);
         spawnPopupsFromDiff(combatants, res.updatedCombatants);
@@ -8625,6 +8716,46 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               }
             : c
         );
+        const peerAtkType: SkillAttackType =
+          skill.attackType ??
+          (skill.target === 'single_monster' || skill.target === 'random_monster' || skill.target === 'all_monsters' || skill.target === 'random_all'
+            ? 'melee'
+            : 'support');
+
+        if (enc.encounterId === effectiveEncounterId) {
+          void executeCombatSkillTurn({
+            encounterId: enc.encounterId,
+            actor,
+            skill,
+            targetId,
+            attackType: peerAtkType,
+            effectBlocks: expandSkillBlocksForTarget(skill.blocks, skill.target),
+            beforeUnits: enc.combatants,
+            withSpentUnits: withSpSpent,
+            globalVarsSnapshot: globalVarsRef.current,
+            bagForActor: getBagForController(intent.controllerId),
+            onImpactCommit: (res) => {
+              const cc = consumeScriptResultTelemetry(res, actor, res.updatedCombatants);
+              if (res.goldDelta !== 0) awardForController(intent.controllerId, res.goldDelta, []);
+              onLog({
+                category: 'auto_skill',
+                title: `${actor.name} used "${skill.name}"`,
+                details: res.logs.length > 0 ? res.logs : ['Executed.'],
+              });
+              if (cc) {
+                const nextHeroMap = new Map(res.updatedCombatants.filter((c) => c.kind === 'hero').map((c) => [c.instanceId, c]));
+                const merged = heroesRef.current.map((h) => nextHeroMap.get(h.instanceId) ?? h);
+                heroesRef.current = merged;
+                setHeroes(merged);
+                triggerCampaignComplete(cc, { heroes: merged });
+                return;
+              }
+              runLifecycleAndAdvance(actor, res.updatedCombatants, res.updatedGlobalVars, enc.encounterId);
+            },
+          });
+          return;
+        }
+
         const res = executeEffectBlocks(
           expandSkillBlocksForTarget(skill.blocks, skill.target),
           actor.instanceId,
@@ -8649,28 +8780,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           triggerCampaignComplete(cc, { heroes: merged });
           return;
         }
-        const peerAtkType: SkillAttackType =
-          skill.attackType ??
-          (skill.target === 'single_monster' || skill.target === 'random_monster' || skill.target === 'all_monsters' || skill.target === 'random_all'
-            ? 'melee'
-            : 'support');
         const finishPeerSkill = () => {
-          if (enc.encounterId === effectiveEncounterId) {
-            runAttackSequence({
-              attackerId: actor.instanceId,
-              targetId,
-              attackType: peerAtkType,
-              particleRef: skill.particleRef,
-              luckEvents: res.luckEvents,
-              luckActorName: actor.name,
-              luckSkillName: skill.name,
-              beforeUnits: enc.combatants,
-              afterUnits: res.updatedCombatants,
-              onImpact: () => {
-                runLifecycleAndAdvance(actor, res.updatedCombatants, res.updatedGlobalVars, enc.encounterId);
-              },
-            });
-          } else {
+          {
             if (res.luckEvents && res.luckEvents.length > 0) {
               broadcastWorldSnapshot({
                 lastLuckAnim: {
@@ -11022,8 +11133,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
-                    gap: 8,
-                    padding: isCompactMobile ? '8px 14px' : '10px 18px',
+                    gap: 6,
+                    padding: isCompactMobile ? '6px 12px' : '8px 14px',
                     borderRadius: 14,
                     background: 'rgba(15, 23, 42, 0.92)',
                     border: '1px solid rgba(250, 204, 21, 0.5)',
@@ -11043,27 +11154,24 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   >
                     {luckAnim.skillName}
                   </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 12 }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 10 }}>
                     {luckAnim.events.map((ev, idx) =>
                       ev.kind === 'coin' ? (
-                        <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                        <div key={idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           {(() => {
                             const landed = Boolean(luckAnim.landing || luckAnim.phase === 'settled');
                             const success = ev.result === 'Heads';
                             return (
-                              <div style={{ position: 'relative', width: 12, height: 12 }}>
-                                <div
-                                  style={{
-                                    position: 'absolute',
-                                    left: -18,
-                                    top: -18,
-                                    width: 48,
-                                    height: 48,
-                                    transform: 'scale(0.25)',
-                                    transformOrigin: '50% 50%',
-                                    willChange: 'transform',
-                                  }}
-                                >
+                              <div
+                                style={{
+                                  width: 44,
+                                  height: 44,
+                                  transform: landed ? 'scale(0.75)' : 'scale(1)',
+                                  transformOrigin: '50% 50%',
+                                  transition: `transform ${COIN_LAND_LEAD_MS}ms cubic-bezier(0.33, 1, 0.68, 1)`,
+                                  willChange: 'transform',
+                                }}
+                              >
                                 <div
                                   className={luckAnim.phase === 'rolling' ? 'anim-coin-spin' : ''}
                                   style={{
@@ -11126,11 +11234,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                                     />
                                   </div>
                                 </div>
-                                </div>
                               </div>
                             );
                           })()}
-                          <span style={{ fontSize: '0.68rem', color: '#94a3b8' }}>{ev.label}</span>
                         </div>
                       ) : (
                         <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>

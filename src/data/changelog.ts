@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev34';
+export const APP_VERSION = 'v3.7.0-dev35';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev35',
+    date: '2026-12-09',
+    type: 'fix',
+    title: 'Sequential Coin Toss Orchestrator, Side-Anchored Card & Clean Coin UI',
+    highlights: [
+      '**Mandatory Sequential Coin Toss (`PlayAdventure.tsx`):** Routed player skills, Enemy AI turns, and host-visible peer skill intents through a single `async/await` `executeCombatSkillTurn` orchestrator. Cards mount visibly for 1 `requestAnimationFrame` before tossing, coins flip and shrink to 75% (`0.2s` before landing) as gold/silver, and only after the toss Promise resolves do attack movement, melee card blur/fade-out, and HP/SP updates begin.',
+      '**Side-Anchored Card Positioning:** Anchored the skill/coin card horizontally beside the acting unit’s outer radial HUD ring (`left` of heroes, `right` of monsters) with `20px` breathing room and viewport-edge clamping so it never overlaps the token, HP ring, or Mana/SP arcs.',
+      '**Clean Compact Coin UI:** Removed `"Coin #1 (50%)"` labels underneath coins and tightened card vertical padding.',
+    ],
+  },
   {
     version: 'v3.7.0-dev34',
     date: '2026-12-09',

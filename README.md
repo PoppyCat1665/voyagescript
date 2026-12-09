@@ -74,11 +74,14 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
-### v3.7.0-dev33 (2026-12-09)
-- **Fix Project ZIP Download (`FileManager.tsx`, `deploy.yml`):** Replaced the async `fetch()` click handler with a synchronous `<a download>` link (fixing mobile/iPad Safari downloads), published `vdev-1` ZIPs to `_site/downloads/` as well as `_site/vdev-1/downloads/`, and enabled the Project ZIP button on `main`.
+### v3.7.0-dev35 (2026-12-09)
+- **Sequential Coin Toss, Side-Anchored Card & Clean Coin UI (`PlayAdventure.tsx`)**: Unified player, Enemy AI, and peer skill execution through `executeCombatSkillTurn` so coin tosses always mount (1 `rAF`), flip, and settle (shrinking to 75% `0.2s` before landing) before any attack/HP/SP changes; anchored cards outside the outer radial HUD ring (`left` of heroes, `right` of monsters, viewport-clamped) and removed `"Coin #N"` labels below coins.
 
 ### v3.7.0-dev34 (2026-12-09)
 - **Always-Small Combat Coin (`PlayAdventure.tsx`)**: The coin is rendered at a constant `0.25x` scale in idle, flipping, and landed states; landing only crossfades copper → gold/silver over the final 200ms (no shrink-on-exit).
+
+### v3.7.0-dev33 (2026-12-09)
+- **Fix Project ZIP Download (`FileManager.tsx`, `deploy.yml`):** Replaced the async `fetch()` click handler with a synchronous `<a download>` link (fixing mobile/iPad Safari downloads), published `vdev-1` ZIPs to `_site/downloads/` as well as `_site/vdev-1/downloads/`, and enabled the Project ZIP button on `main`.
 
 ### v3.7.0-dev32 (2026-12-09)
 - **Combat Coin & Skill Card Timing (`PlayAdventure.tsx`, `index.css`)**: Skill coin cards appear with a stationary copper coin and only flip at the strike impact; the final 200ms crossfades to gold (Heads/Success) or silver (Tails/Fail) while scaling to 0.25x. Melee keeps the card/coin visible through the whole strike/retreat, and the card now enters with a clearing blur and exits with a blur-led fade.
