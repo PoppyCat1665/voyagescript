@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev38';
+export const APP_VERSION = 'v3.7.0-dev39';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev39',
+    date: '2026-12-09',
+    type: 'mini',
+    title: 'Built-in TCS Terrains & Textures in Map Editor & Media Pool',
+    highlights: [
+      '**TCS Terrains Preset Picker (`MapEditor.tsx`):** Added a **TCS Terrains (30)** button next to **+ New Ground** so creators can preview all 30 built-in TCS pixel-art terrains/textures, add & paint any individual tile in 1 click, or load all 30 at once, plus a live pixelated preview swatch next to the Custom Terrain texture dropdown.',
+      '**Built-in TCS Textures Browser (`MediaPoolManager.tsx`):** Added a collapsible **Built-in TCS Pixel Textures (30)** library under **Textures** with 1-click **Remix in Pool** to copy any TCS texture into the scenario Media Pool and edit its pixels.',
+    ],
+  },
   {
     version: 'v3.7.0-dev38',
     date: '2026-12-09',

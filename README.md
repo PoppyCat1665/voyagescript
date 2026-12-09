@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev39 (2026-12-09)
+- **Built-in TCS Terrains & Textures (`MapEditor.tsx`, `MediaPoolManager.tsx`)**: Added a **TCS Terrains (30)** preset picker (with 1-click individual add/paint and **Add All**) plus live texture preview swatches in the Map Editor, and a collapsible **Built-in TCS Pixel Textures (30)** browser with **Remix in Pool** in the Media Pool.
+
 ### v3.7.0-dev38 (2026-12-09)
 - **Melee Card Token Tracking (`PlayAdventure.tsx`)**: The melee skill/coin card now appears when the unit starts walking and tracks the moving token 1:1 in the 60fps RAF loop until it stops at melee range to toss, then blurs/fades out after the strike.
 

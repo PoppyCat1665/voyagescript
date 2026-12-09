@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookmarkCheck, Compass, DoorOpen, Eraser, GitBranch, GripVertical, Lock, Map as MapIcon, MessageSquare, MessageSquareWarning, Music, Package, Plus, Shield, ShoppingBag, Skull, Swords, Trash2 } from 'lucide-react';
+import { BookmarkCheck, Compass, DoorOpen, Eraser, GitBranch, GripVertical, Lock, Map as MapIcon, MessageSquare, MessageSquareWarning, Music, Package, Plus, Shield, ShoppingBag, Skull, Sparkles, Swords, Trash2 } from 'lucide-react';
 import type {
   Hero,
   Chest,
@@ -24,7 +24,7 @@ import type {
 } from '../types/scenario';
 import { EffectBuilder } from './EffectBuilder';
 import { WorldPortalGraphModal } from './WorldPortalGraphModal';
-import { BUILTIN_TEXTURES, resolveTextureAsset } from '../data/builtinTextures';
+import { BUILTIN_TERRAINS, BUILTIN_TEXTURES, resolveTextureAsset } from '../data/builtinTextures';
 import { DialogueNodeGraphModal } from './DialogueNodeGraphModal';
 import { createStarterDialogueTree } from '../engine/npcDialogueEngine';
 import { STARTER_SOUNDS } from '../engine/audioEngine';
@@ -109,6 +109,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
   const [selectedEnemyId, setSelectedEnemyId] = useState<string | null>(null);
   const [selectedDoorId, setSelectedDoorId] = useState<string | null>(null);
   const [selectedCustomTerrainId, setSelectedCustomTerrainId] = useState<string | null>(null);
+  const [tcsPaletteOpen, setTcsPaletteOpen] = useState(false);
   const [selectedShopId, setSelectedShopId] = useState<string | null>(null);
   const [selectedSpawnId, setSelectedSpawnId] = useState<string | null>(null);
   const [selectedSavepointId, setSelectedSavepointId] = useState<string | null>(null);
@@ -612,31 +613,120 @@ export const MapEditor: React.FC<MapEditorProps> = ({
               );
             })}
             {onChangeCustomTerrains && (
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => {
-                  const id = `ct_${Date.now().toString(36)}`;
-                  const next: CustomTerrainDef = {
-                    id,
-                    name: `Ground ${customTerrains.length + 1}`,
-                    color: '#4d7c0f',
-                    passable: true,
-                    blocksSight: false,
-                    speedMultiplier: 1,
-                    damageOnTouch: 0,
-                    touchCooldownSec: 0,
-                    onTouchBlocks: [],
-                  };
-                  onChangeCustomTerrains([...customTerrains, next]);
-                  setSelectedCustomTerrainId(id);
-                  setBrush({ kind: 'terrain', terrain: id });
-                }}
-              >
-                <Plus size={12} /> New Ground
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    const id = `ct_${Date.now().toString(36)}`;
+                    const next: CustomTerrainDef = {
+                      id,
+                      name: `Ground ${customTerrains.length + 1}`,
+                      color: '#4d7c0f',
+                      passable: true,
+                      blocksSight: false,
+                      speedMultiplier: 1,
+                      damageOnTouch: 0,
+                      touchCooldownSec: 0,
+                      onTouchBlocks: [],
+                    };
+                    onChangeCustomTerrains([...customTerrains, next]);
+                    setSelectedCustomTerrainId(id);
+                    setBrush({ kind: 'terrain', terrain: id });
+                  }}
+                >
+                  <Plus size={12} /> New Ground
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${tcsPaletteOpen ? 'btn-primary' : ''}`}
+                  onClick={() => setTcsPaletteOpen((v) => !v)}
+                  title="Browse & add built-in TCS pixel-art terrains & textures"
+                >
+                  <Sparkles size={12} /> TCS Terrains ({BUILTIN_TERRAINS.length})
+                </button>
+              </>
             )}
           </div>
+          {onChangeCustomTerrains && tcsPaletteOpen && (
+            <div
+              style={{
+                padding: 8,
+                borderRadius: 8,
+                background: 'var(--surface-2)',
+                border: '1px solid rgba(168, 85, 247, 0.45)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 6,
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <strong style={{ fontSize: '0.75rem', color: '#e9d5ff' }}>
+                  Built-in TCS Terrains (click to add &amp; paint)
+                </strong>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  style={{ padding: '2px 8px', fontSize: '0.7rem' }}
+                  onClick={() => {
+                    const existingIds = new Set(customTerrains.map((c) => c.id));
+                    const missing = BUILTIN_TERRAINS.filter((t) => !existingIds.has(t.id));
+                    if (missing.length > 0) {
+                      onChangeCustomTerrains([...customTerrains, ...missing]);
+                    }
+                    setTcsPaletteOpen(false);
+                  }}
+                >
+                  Add All ({BUILTIN_TERRAINS.length})
+                </button>
+              </div>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
+                  gap: 4,
+                  maxHeight: 190,
+                  overflowY: 'auto',
+                }}
+              >
+                {BUILTIN_TERRAINS.map((preset) => {
+                  const tex = resolveTextureAsset(preset.textureId, mediaPool);
+                  const alreadyAdded = customTerrains.some((c) => c.id === preset.id);
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className={`btn btn-sm ${alreadyAdded ? 'btn-primary' : ''}`}
+                      style={{ justifyContent: 'flex-start', padding: '4px 6px', fontSize: '0.72rem' }}
+                      onClick={() => {
+                        if (!alreadyAdded) {
+                          onChangeCustomTerrains([...customTerrains, preset]);
+                        }
+                        setSelectedCustomTerrainId(preset.id);
+                        setBrush({ kind: 'terrain', terrain: preset.id });
+                      }}
+                      title={`${preset.name}${!preset.passable ? ' (Solid)' : ''}${preset.damageOnTouch ? ` (${preset.damageOnTouch} dmg)` : ''}`}
+                    >
+                      <span
+                        style={{
+                          width: 14,
+                          height: 14,
+                          flexShrink: 0,
+                          borderRadius: 2,
+                          background: tex ? `url(${tex.dataUrl}) center/cover` : preset.color,
+                          imageRendering: 'pixelated',
+                          border: '1px solid rgba(255,255,255,0.4)',
+                        }}
+                      />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {preset.name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
               <button
                 type="button"
@@ -1157,25 +1247,44 @@ export const MapEditor: React.FC<MapEditorProps> = ({
               </div>
               <div>
                 <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Texture (Built-in &amp; Media Pool)</label>
-                <select
-                  style={{ width: '100%' }}
-                  value={ct.textureId ?? ''}
-                  onChange={(e) => updateCt({ ...ct, textureId: e.target.value || undefined })}
-                >
-                  <option value="">Solid Color (No Texture)</option>
-                  {textures.length > 0 && (
-                    <optgroup label="Scenario Media Pool">
-                      {textures.map((t) => (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  {(() => {
+                    const previewTex = resolveTextureAsset(ct.textureId, mediaPool);
+                    return (
+                      <div
+                        style={{
+                          width: 30,
+                          height: 30,
+                          flexShrink: 0,
+                          borderRadius: 4,
+                          border: '1px solid var(--border)',
+                          background: previewTex ? `url(${previewTex.dataUrl}) center/cover` : ct.color,
+                          imageRendering: 'pixelated',
+                        }}
+                        title={previewTex?.name ?? 'Solid color'}
+                      />
+                    );
+                  })()}
+                  <select
+                    style={{ flex: 1, minWidth: 0 }}
+                    value={ct.textureId ?? ''}
+                    onChange={(e) => updateCt({ ...ct, textureId: e.target.value || undefined })}
+                  >
+                    <option value="">Solid Color (No Texture)</option>
+                    {textures.length > 0 && (
+                      <optgroup label="Scenario Media Pool">
+                        {textures.map((t) => (
+                          <option key={t.id} value={t.id}>{t.name}</option>
+                        ))}
+                      </optgroup>
+                    )}
+                    <optgroup label="Built-in TCS Pixel Textures">
+                      {BUILTIN_TEXTURES.map((t) => (
                         <option key={t.id} value={t.id}>{t.name}</option>
                       ))}
                     </optgroup>
-                  )}
-                  <optgroup label="Built-in Pixel Textures">
-                    {BUILTIN_TEXTURES.map((t) => (
-                      <option key={t.id} value={t.id}>{t.name}</option>
-                    ))}
-                  </optgroup>
-                </select>
+                  </select>
+                </div>
               </div>
               <div>
                 <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Speed Multiplier (1.0 = normal)</label>
