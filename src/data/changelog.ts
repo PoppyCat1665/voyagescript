@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev30';
+export const APP_VERSION = 'v3.7.0-dev31';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev31',
+    date: '2026-12-09',
+    type: 'fix',
+    title: 'Combat Attack Alignment & In-Arena Coin Toss',
+    highlights: [
+      '**Token-Centered Melee & Projectiles (`PlayAdventure.tsx`):** Attack measurements now use painted token rects converted through the live camera matrix, so projectiles leave and land exactly on token centers. Melee lunges finish with the attacker directly on the enemy, and the striking column lifts above the target for the impact frame.',
+      '**In-Arena Luck Panel (`PlayAdventure.tsx`):** Coin/dice tosses now render inside the combat camera layer at the attacking token’s anchor instead of a fixed screen corner, and the header shows only the skill name (attacker name removed).',
+      '**Copper Coin Faces:** Removed the `?`/HEADS/TAILS text from the coin; the flipping coin is now a polished copper disc (aged copper on tails) with a rim highlight.',
+    ],
+  },
   {
     version: 'v3.7.0-dev30',
     date: '2026-12-09',

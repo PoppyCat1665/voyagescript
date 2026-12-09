@@ -1146,23 +1146,28 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   const getCombatLocalCenter = (el: HTMLElement | null): CameraPoint | null => {
     const layer = cameraLayerRef.current;
     if (!el || !layer) return null;
-    let x = 0;
-    let y = 0;
-    let node: HTMLElement | null = el;
-    while (node && node !== layer) {
-      x += node.offsetLeft;
-      y += node.offsetTop;
-      node = node.offsetParent as HTMLElement | null;
-    }
-    if (node === layer) {
-      return { x: x + el.offsetWidth / 2, y: y + el.offsetHeight / 2 };
-    }
+    // Always derive the center from painted geometry. The token can sit inside
+    // transformed rows/HUD wrappers, so offsetParent math alone can drift from
+    // what the player actually sees. Convert viewport rects back into the
+    // camera layer's local (pre-transform) space using its live matrix scale.
     const elRect = el.getBoundingClientRect();
     const layerRect = layer.getBoundingClientRect();
-    const scale = cameraStateRef.current.scale || 1;
+    let scale = cameraStateRef.current.scale || 1;
+    try {
+      if (typeof window !== 'undefined') {
+        const matrix = window.getComputedStyle(layer).transform;
+        if (matrix && matrix !== 'none' && typeof DOMMatrixReadOnly !== 'undefined') {
+          const parsed = new DOMMatrixReadOnly(matrix);
+          if (parsed.a) scale = parsed.a;
+        }
+      }
+    } catch {
+      // fall back to the tracked camera scale
+    }
+    const safeScale = scale || 1;
     return {
-      x: (elRect.left + elRect.width / 2 - layerRect.left) / scale,
-      y: (elRect.top + elRect.height / 2 - layerRect.top) / scale,
+      x: (elRect.left + elRect.width / 2 - layerRect.left) / safeScale,
+      y: (elRect.top + elRect.height / 2 - layerRect.top) / safeScale,
     };
   };
 
@@ -3824,8 +3829,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       const dirY = (action.targetPoint.y - action.stopPoint.y) / dirLength;
 
       if (isWalking) {
-        const lungePx = isCompactMobile ? 30 : 44;
-        setCombatTokenOffset(opts.attackerId, action.walkDx + dirX * lungePx, action.walkDy + dirY * lungePx);
+        // Finish the lunge with the attacker's center exactly on the target's
+        // center, so melee reads as landing "inside" the enemy token.
+        const reachX = action.targetPoint.x - action.stopPoint.x;
+        const reachY = action.targetPoint.y - action.stopPoint.y;
+        setCombatTokenOffset(opts.attackerId, action.walkDx + reachX, action.walkDy + reachY);
       }
 
       cameraModeRef.current = {
@@ -3877,9 +3885,17 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       broadcastStrike();
 
       if (opts.attackType === 'ranged' || opts.attackType === 'magic') {
+        // Re-measure both tokens right before launch: the HUD pop-out/camera
+        // can settle between sequence start and this strike, and the projectile
+        // must leave/land exactly on the visible token centers.
+        const freshStart = getCombatLocalCenter(getCombatTokenEl(opts.attackerId)) ?? action.stopPoint;
+        const freshEnd = resolvedTargetId
+          ? getCombatLocalCenter(getCombatTokenEl(resolvedTargetId)) ?? action.targetPoint
+          : action.targetPoint;
+        action.targetPoint = freshEnd;
         action.projectile = {
-          start: action.stopPoint,
-          end: action.targetPoint,
+          start: freshStart,
+          end: freshEnd,
           startAt: performance.now(),
           duration: PROJECTILE_MS,
           scaleStart: CAMERA_PROJECTILE_START_SCALE,
@@ -3890,10 +3906,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           targetId: resolvedTargetId,
           kind: opts.attackType,
           phase: 'stance',
-          projStartX: action.stopPoint.x,
-          projStartY: action.stopPoint.y,
-          projEndX: action.targetPoint.x,
-          projEndY: action.targetPoint.y,
+          projStartX: freshStart.x,
+          projStartY: freshStart.y,
+          projEndX: freshEnd.x,
+          projEndY: freshEnd.y,
           projDuration: PROJECTILE_MS,
         });
         if (
@@ -8908,6 +8924,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     combatants.length > 0 ? combatants.filter((c) => c.kind === 'hero') : heroes;
   const battleHeroes = combatants.filter((c) => c.kind === 'hero');
   const battleEnemies = combatants.filter((c) => c.kind === 'monster');
+  // At the melee impact the attacker's token lands on the target's center;
+  // lift the attacking column so it reads as striking over the enemy.
+  const meleeImpactAttackerId =
+    battleAnim?.kind === 'melee' && battleAnim.phase === 'impact' ? battleAnim.attackerId : null;
+  const heroColumnZ = battleHeroes.some((h) => h.instanceId === meleeImpactAttackerId) ? 8 : 5;
+  const enemyColumnZ = battleEnemies.some((c) => c.instanceId === meleeImpactAttackerId) ? 8 : 5;
   const hoveredCombatant = hoveredCombatantId
     ? combatants.find((c) => c.instanceId === hoveredCombatantId) ?? null
     : null;
@@ -10398,7 +10420,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               }}
             />
             {/* Left Side: Player Party */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: isCompactMobile ? 6 : 28, zIndex: 5 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: isCompactMobile ? 6 : 28, zIndex: heroColumnZ }}>
               {battleHeroes.map((h) => {
                 const isTurn = activeActor?.instanceId === h.instanceId;
                 const isAllyConfirmTarget =
@@ -10641,14 +10663,14 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       gridAutoFlow: 'column',
                       columnGap: isCompactTouch ? 10 : 20,
                       rowGap: isCompactTouch ? 6 : 14,
-                      zIndex: 5,
+                      zIndex: enemyColumnZ,
                       alignItems: 'center',
                     }
                   : {
                       display: 'flex',
                       flexDirection: 'column',
                       gap: isCompactTouch ? 8 : 28,
-                      zIndex: 5,
+                      zIndex: enemyColumnZ,
                     }
               }
             >
@@ -10878,120 +10900,127 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   )}
               </div>
             )}
+            {luckAnim && (() => {
+              return (
+                <div
+                  style={{
+                    position: 'absolute',
+                    ...(luckAnim.anchor
+                      ? {
+                          left: luckAnim.anchor.x,
+                          top: luckAnim.anchor.y,
+                          transform:
+                            luckAnim.anchor.side === 'below'
+                              ? 'translate(-50%, 0)'
+                              : luckAnim.anchor.side === 'right'
+                              ? 'translate(0, -50%)'
+                              : 'translate(-100%, -50%)',
+                        }
+                      : { bottom: 14, left: '50%', transform: 'translateX(-50%)' }),
+                    zIndex: 35,
+                    pointerEvents: 'none',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: isCompactMobile ? '8px 14px' : '10px 18px',
+                    borderRadius: 14,
+                    background: 'rgba(15, 23, 42, 0.92)',
+                    border: '1px solid rgba(250, 204, 21, 0.5)',
+                    boxShadow: '0 10px 28px rgba(0,0,0,0.75)',
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: isCompactMobile ? '0.72rem' : '0.82rem',
+                      fontWeight: 700,
+                      color: 'var(--gold)',
+                      whiteSpace: 'nowrap',
+                      textAlign: 'center',
+                      width: '100%',
+                    }}
+                  >
+                    {luckAnim.skillName}
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 12 }}>
+                    {luckAnim.events.map((ev, idx) =>
+                      ev.kind === 'coin' ? (
+                        <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                          <div
+                            className={luckAnim.phase === 'rolling' ? 'anim-coin-spin' : ''}
+                            style={{
+                              position: 'relative',
+                              width: 48,
+                              height: 48,
+                              borderRadius: '50%',
+                              background:
+                                luckAnim.phase === 'rolling'
+                                  ? 'radial-gradient(circle at 34% 30%, #f6c28b 0%, #d98d4f 38%, #a85a29 68%, #6e3417 100%)'
+                                  : ev.result === 'Heads'
+                                  ? 'radial-gradient(circle at 34% 30%, #f8d3a4 0%, #d99251 40%, #b06331 70%, #7a3b18 100%)'
+                                  : 'radial-gradient(circle at 34% 30%, #c98a5a 0%, #9c5c31 40%, #6f3a1b 72%, #4a230e 100%)',
+                              border: '3px solid #e7a86b',
+                              boxShadow:
+                                luckAnim.phase === 'settled' && ev.result === 'Heads'
+                                  ? '0 0 18px rgba(217, 138, 79, 0.9), inset 0 0 12px rgba(255, 220, 180, 0.45)'
+                                  : '0 4px 12px rgba(0,0,0,0.5), inset 0 0 10px rgba(90, 45, 20, 0.55)',
+                            }}
+                          >
+                            <span
+                              style={{
+                                position: 'absolute',
+                                inset: 6,
+                                borderRadius: '50%',
+                                border: '1px solid rgba(255, 226, 196, 0.35)',
+                              }}
+                            />
+                          </div>
+                          <span style={{ fontSize: '0.68rem', color: '#94a3b8' }}>{ev.label}</span>
+                        </div>
+                      ) : (
+                        <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                          <div
+                            className={luckAnim.phase === 'rolling' ? 'anim-dice-tumble' : ''}
+                            style={{
+                              width: 48,
+                              height: 48,
+                              borderRadius: 10,
+                              background:
+                                luckAnim.phase === 'rolling'
+                                  ? 'linear-gradient(135deg, #6366f1, #4338ca)'
+                                  : ev.pass
+                                  ? 'linear-gradient(135deg, #10b981, #047857)'
+                                  : 'linear-gradient(135deg, #ef4444, #991b1b)',
+                              border: '2px solid #e0e7ff',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontWeight: 900,
+                              fontSize: '1.05rem',
+                              color: '#fff',
+                              boxShadow:
+                                luckAnim.phase === 'settled'
+                                  ? ev.pass
+                                    ? '0 0 18px rgba(16, 185, 129, 0.85)'
+                                    : '0 0 18px rgba(239, 68, 68, 0.8)'
+                                  : '0 4px 12px rgba(0,0,0,0.5)',
+                            }}
+                          >
+                            {luckAnim.phase === 'rolling' ? `d${ev.sides}` : ev.roll}
+                          </div>
+                          <span style={{ fontSize: '0.68rem', color: '#94a3b8' }}>
+                            {ev.label} {luckAnim.phase === 'settled' ? (ev.pass ? '✓' : '✗') : ''}
+                          </span>
+                        </div>
+                      )
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
             </div>
           </div>
 
-          {luckAnim && (() => {
-            const isHeroLuck =
-              (combatants.find((c) => c.name === luckAnim.actorName)?.kind ?? activeActor?.kind ?? 'hero') === 'hero';
-            return (
-              <div
-                style={{
-                  position: 'fixed',
-                  top: '50%',
-                  ...(isHeroLuck
-                    ? { left: isCompactMobile ? 12 : 28 }
-                    : { right: isCompactMobile ? 12 : 28 }),
-                  transform: 'translateY(-50%)',
-                  zIndex: 35,
-                  pointerEvents: 'none',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: isHeroLuck ? 'flex-end' : 'flex-start',
-                  gap: 8,
-                  padding: isCompactMobile ? '8px 14px' : '10px 18px',
-                  borderRadius: 14,
-                  background: 'rgba(15, 23, 42, 0.92)',
-                  border: '1px solid rgba(250, 204, 21, 0.5)',
-                  boxShadow: '0 10px 28px rgba(0,0,0,0.75)',
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: isCompactMobile ? '0.72rem' : '0.82rem',
-                    fontWeight: 700,
-                    color: '#e2e8f0',
-                    whiteSpace: 'nowrap',
-                    textAlign: isHeroLuck ? 'right' : 'left',
-                    width: '100%',
-                  }}
-                >
-                  {luckAnim.actorName} — <span style={{ color: 'var(--gold)' }}>{luckAnim.skillName}</span>
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: isHeroLuck ? 'flex-end' : 'flex-start', gap: 12 }}>
-                  {luckAnim.events.map((ev, idx) =>
-                    ev.kind === 'coin' ? (
-                      <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                        <div
-                          className={luckAnim.phase === 'rolling' ? 'anim-coin-spin' : ''}
-                          style={{
-                            width: 48,
-                            height: 48,
-                            borderRadius: '50%',
-                            background:
-                              luckAnim.phase === 'rolling'
-                                ? 'radial-gradient(circle, #fde047, #ca8a04)'
-                                : ev.result === 'Heads'
-                                ? 'radial-gradient(circle, #fde047, #eab308)'
-                                : 'radial-gradient(circle, #cbd5e1, #475569)',
-                            border: '3px solid #fef08a',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontWeight: 900,
-                            fontSize: '0.78rem',
-                            color: luckAnim.phase === 'rolling' || ev.result === 'Heads' ? '#422006' : '#f8fafc',
-                            boxShadow:
-                              luckAnim.phase === 'settled' && ev.result === 'Heads'
-                                ? '0 0 18px rgba(250, 204, 21, 0.85)'
-                                : '0 4px 12px rgba(0,0,0,0.5)',
-                          }}
-                        >
-                          {luckAnim.phase === 'rolling' ? '?' : ev.result === 'Heads' ? 'HEADS' : 'TAILS'}
-                        </div>
-                        <span style={{ fontSize: '0.68rem', color: '#94a3b8' }}>{ev.label}</span>
-                      </div>
-                    ) : (
-                      <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                        <div
-                          className={luckAnim.phase === 'rolling' ? 'anim-dice-tumble' : ''}
-                          style={{
-                            width: 48,
-                            height: 48,
-                            borderRadius: 10,
-                            background:
-                              luckAnim.phase === 'rolling'
-                                ? 'linear-gradient(135deg, #6366f1, #4338ca)'
-                                : ev.pass
-                                ? 'linear-gradient(135deg, #10b981, #047857)'
-                                : 'linear-gradient(135deg, #ef4444, #991b1b)',
-                            border: '2px solid #e0e7ff',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontWeight: 900,
-                            fontSize: '1.05rem',
-                            color: '#fff',
-                            boxShadow:
-                              luckAnim.phase === 'settled'
-                                ? ev.pass
-                                  ? '0 0 18px rgba(16, 185, 129, 0.85)'
-                                  : '0 0 18px rgba(239, 68, 68, 0.8)'
-                                : '0 4px 12px rgba(0,0,0,0.5)',
-                          }}
-                        >
-                          {luckAnim.phase === 'rolling' ? `d${ev.sides}` : ev.roll}
-                        </div>
-                        <span style={{ fontSize: '0.68rem', color: '#94a3b8' }}>
-                          {ev.label} {luckAnim.phase === 'settled' ? (ev.pass ? '✓' : '✗') : ''}
-                        </span>
-                      </div>
-                    )
-                  )}
-                </div>
-              </div>
-            );
-          })()}
 
           {/* Bottom-Center HUD: Active Player HP/SP + Usable Skills */}
           <div

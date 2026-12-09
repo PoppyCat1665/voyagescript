@@ -74,6 +74,10 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev31 (2026-12-09)
+- **Combat Attack Alignment (`PlayAdventure.tsx`)**: Projectile start/end points and melee impact positions are now measured from the painted token rects through the live camera matrix, so attacks land on token centers; melee finishes on the enemy and the striking column lifts for the impact frame.
+- **In-Arena Coin Toss (`PlayAdventure.tsx`)**: Coin/dice tosses render inside the combat camera layer next to the attacking token, show only the skill name, and use a text-free copper coin face.
+
 ### v3.7.0-dev30 (2026-12-09)
 - **Joystick / Overworld Movement Lag Fix (`PlayAdventure.tsx`, `FloatingJoystick.tsx`)**: The overworld camera and local hero are now painted directly every RAF frame while React state (position, hero worlds, HUD) syncs at ~20 Hz, so fast joystick movement no longer reconciles the entire map/HUD tree 60×/s. The joystick also drops per-move `getBoundingClientRect()` layout reads and per-move state updates, using a cached origin plus a direct `translate3d` knob transform.
 
