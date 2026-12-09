@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev20';
+export const APP_VERSION = 'v3.7.0-dev21';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev21',
+    date: '2026-12-08',
+    type: 'fix',
+    title: 'Side-Aligned Coin Toss, Single-Line Skill Label & Fixed Bottom Skill Bar',
+    highlights: [
+      '**Fixed Bottom Skill Bar Overlay (`index.css`, `PlayAdventure.tsx`):** Converted `.combat-skill-bar` to a fixed bottom overlay and kept `arenaRef` `overflow: visible`, removing the horizontal cutoff line and hiding the skill bar completely without reserving space during `luckAnim` coin/dice tosses.',
+      '**Side-Aligned Coin Toss & Single-Line Skill Name:** Placed `luckAnim` on the actor’s side (left for heroes, right for monsters, vertically centered) with a single-line `nowrap` actor/skill header aligned right toward hero tokens and left toward monster tokens.',
+    ],
+  },
   {
     version: 'v3.7.0-dev20',
     date: '2026-12-08',

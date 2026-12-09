@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev21 (2026-12-08)
+- **Side-Aligned Coin Toss & Fixed Bottom Skill Bar (`index.css`, `PlayAdventure.tsx`)**: Made `.combat-skill-bar` a fixed bottom overlay (hiding completely during `luckAnim` without reserving flex space or clipping `arenaRef`), moved the coin/dice toss overlay to the actor's side (left for hero, right for monster), and formatted the actor/skill name as a single line aligned toward the token.
+
 ### v3.7.0-dev20 (2026-12-08)
 - **Dynamic Frame-Rate-Independent Combat Camera (`PlayAdventure.tsx`)**: Wrapped the battle stage in a GPU `translate3d(x, y, 0) scale(s)` layer driven by `requestAnimationFrame` with `deltaTime` exponential damping (`1 - Math.exp(-lambda * dt)`), clamped arena-edge translation, and neutral framing while a unit inspection modal is open.
 - **Cinematic `0.8s` Attack Choreography**: Melee attackers walk to their target over `800ms` while the camera follows their live position (`1.12 -> 1.18`) and tightens to `~1.24x`; ranged/magic skills track the projectile (`1.13 -> 1.24`, `lambda = 16`) until impact.

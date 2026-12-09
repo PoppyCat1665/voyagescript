@@ -9949,7 +9949,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             style={{
               flex: 1,
               minHeight: 0,
-              overflow: combatHudStyle === 'radial' && inspectedCombatantId ? 'visible' : 'auto',
+              overflow: 'visible',
               position: 'relative',
               padding: isCompactMobile ? '2px 2vw' : '0 6vw',
               gap: isCompactMobile ? 12 : 40,
@@ -10467,43 +10467,47 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   )}
               </div>
             )}
-            {luckAnim && (
+            </div>
+          </div>
+
+          {luckAnim && (() => {
+            const isHeroLuck =
+              (combatants.find((c) => c.name === luckAnim.actorName)?.kind ?? activeActor?.kind ?? 'hero') === 'hero';
+            return (
               <div
                 style={{
-                  position: 'absolute',
-                  ...(luckAnim.anchor
-                    ? {
-                        left: luckAnim.anchor.x,
-                        top: luckAnim.anchor.y,
-                        transform:
-                          luckAnim.anchor.side === 'below'
-                            ? 'translate(-50%, 0)'
-                            : luckAnim.anchor.side === 'right'
-                            ? 'translate(0, -50%)'
-                            : 'translate(-100%, -50%)',
-                      }
-                    : {
-                        bottom: 14,
-                        left: '50%',
-                        transform: 'translateX(-50%)',
-                      }),
+                  position: 'fixed',
+                  top: '50%',
+                  ...(isHeroLuck
+                    ? { left: isCompactMobile ? 12 : 28 }
+                    : { right: isCompactMobile ? 12 : 28 }),
+                  transform: 'translateY(-50%)',
                   zIndex: 35,
                   pointerEvents: 'none',
                   display: 'flex',
                   flexDirection: 'column',
-                  alignItems: 'center',
+                  alignItems: isHeroLuck ? 'flex-end' : 'flex-start',
                   gap: 8,
-                  padding: '10px 18px',
+                  padding: isCompactMobile ? '8px 14px' : '10px 18px',
                   borderRadius: 14,
                   background: 'rgba(15, 23, 42, 0.92)',
                   border: '1px solid rgba(250, 204, 21, 0.5)',
                   boxShadow: '0 10px 28px rgba(0,0,0,0.75)',
                 }}
               >
-                <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#e2e8f0' }}>
+                <div
+                  style={{
+                    fontSize: isCompactMobile ? '0.72rem' : '0.82rem',
+                    fontWeight: 700,
+                    color: '#e2e8f0',
+                    whiteSpace: 'nowrap',
+                    textAlign: isHeroLuck ? 'right' : 'left',
+                    width: '100%',
+                  }}
+                >
                   {luckAnim.actorName} — <span style={{ color: 'var(--gold)' }}>{luckAnim.skillName}</span>
                 </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 12 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: isHeroLuck ? 'flex-end' : 'flex-start', gap: 12 }}>
                   {luckAnim.events.map((ev, idx) =>
                     ev.kind === 'coin' ? (
                       <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
@@ -10575,9 +10579,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   )}
                 </div>
               </div>
-            )}
-            </div>
-          </div>
+            );
+          })()}
 
           {/* Bottom-Center HUD: Active Player HP/SP + Usable Skills */}
           <div
@@ -10585,16 +10588,22 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             className={`combat-skill-bar ${
               combatHudStage === 'hidden' ||
               skillBarHidden ||
+              Boolean(luckAnim) ||
               (combatHudStyle === 'radial' && Boolean(inspectedCombatantId))
                 ? 'hidden'
                 : ''
             }`}
             style={{
-              position: 'relative',
-              width: 'min(760px, 100%)',
-              margin: '0 auto',
+              bottom: isCompactMobile ? 8 : 14,
+              width: isCompactMobile ? 'calc(100vw - 16px)' : 'min(760px, calc(100vw - 24px))',
               zIndex: 10,
-              flexShrink: 0,
+              pointerEvents:
+                combatHudStage === 'ready' &&
+                !skillBarHidden &&
+                !luckAnim &&
+                !(combatHudStyle === 'radial' && Boolean(inspectedCombatantId))
+                  ? 'auto'
+                  : 'none',
             }}
           >
             {/* PC Skill Hover Drawer — slides up smoothly from underneath the purple bar */}
