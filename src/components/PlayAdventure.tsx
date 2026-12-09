@@ -89,8 +89,8 @@ import {
   type CombatHudStyle,
 } from '../engine/combatHud';
 import {
-  computeDirectionalBlur,
-  computeUiMotionBlurPx,
+  COMBAT_MOTION_BLUR_INTENSITY,
+  computeCombatMotionBlurPx,
   getSavedVideoSettings,
   resetVideoSettings,
   setSavedVideoSettings,
@@ -988,15 +988,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   const [inspectedCombatantId, setInspectedCombatantId] = useState<string | null>(null);
   const [lastInspectedCombatantId, setLastInspectedCombatantId] = useState<string | null>(null);
   const [inspectCameraTransform, setInspectCameraTransform] = useState<string>('translate(0px, 0px) scale(1)');
-  const mapWorldRef = useRef<HTMLDivElement | null>(null);
-  const gameplayBlurNodeRef = useRef<SVGFEGaussianBlurElement | null>(null);
-  const gameplayBlurVelRef = useRef<{ vx: number; vy: number }>({ vx: 0, vy: 0 });
-  const playerBlurNodeRef = useRef<SVGFEGaussianBlurElement | null>(null);
-  const playerBlurVelRef = useRef<{ vx: number; vy: number }>({ vx: 0, vy: 0 });
-  const localPlayerRef = useRef<HTMLDivElement | null>(null);
-  const prevCamPosRef = useRef<{ x: number; y: number; mapId: string } | null>(null);
-  const prevEnemyPosMapRef = useRef<Map<string, { x: number; y: number }>>(new Map());
-  const enemyBlurVelMapRef = useRef<Map<string, { vx: number; vy: number }>>(new Map());
   const skillBarRef = useRef<HTMLDivElement | null>(null);
   const skillDrawerRef = useRef<HTMLDivElement | null>(null);
   const inspectRightRef = useRef<HTMLDivElement | null>(null);
@@ -1004,10 +995,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   const triggerMotionBlurAnim = useCallback(
     (el: HTMLElement | null, category: 'ui' | 'gameplay', durationMs = 260) => {
       if (!el || typeof el.animate !== 'function') return;
-      const vs = videoSettingsRef.current;
-      if (category === 'ui' && !vs.ui) return;
-      if (category === 'gameplay' && !vs.gameplay) return;
-      const px = computeUiMotionBlurPx(vs.intensity, category === 'gameplay' ? 4.0 : 3.5);
+      const px = computeCombatMotionBlurPx(
+        videoSettingsRef.current.enabled,
+        category === 'gameplay' ? 1.8 : 1.4
+      );
       if (px <= 0.05) return;
       el.animate([{ filter: `blur(${px}px)` }, { filter: 'blur(0px)' }], {
         duration: durationMs,
@@ -3923,8 +3914,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         const ctx = canvas.getContext('2d');
         if (ctx) {
           ctx.clearRect(0, 0, canvas.width, canvas.height);
-          const vs = videoSettingsRef.current;
-          sys.render(ctx, 0, 0, vs.gameplay ? vs.intensity : 0);
+          sys.render(ctx, 0, 0, 0);
         }
       }
       raf = requestAnimationFrame(loop);
@@ -3958,8 +3948,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         const ctx = canvas.getContext('2d');
         if (ctx) {
           ctx.clearRect(0, 0, canvas.width, canvas.height);
-          const vs = videoSettingsRef.current;
-          sys.render(ctx, 0, 0, vs.gameplay ? vs.intensity : 0);
+          sys.render(ctx, 0, 0, videoSettingsRef.current.enabled ? COMBAT_MOTION_BLUR_INTENSITY : 0);
         }
       }
       raf = requestAnimationFrame(loop);
@@ -6301,8 +6290,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
       let px = partyPosRef.current.x;
       let py = partyPosRef.current.y;
-      const startPx = px;
-      const startPy = py;
       let curPlayerFacing = playerFacingRef.current;
       let playerMoved = false;
 
@@ -6431,77 +6418,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 lastTerrainTouchRef.current = null;
               }
             }
-          }
-        }
-      }
-
-      // Directional Gameplay Motion Blur: map blurs only when camera scrolls; player blurs when moving on screen
-      {
-        const vs = videoSettingsRef.current;
-        const safeDt = Math.max(0.004, dt);
-        const tilePxNow = viewportSize.h <= 520 ? 38 : 52;
-        const mapWpx = map.width * tilePxNow;
-        const mapHpx = map.height * tilePxNow;
-        const curCamX =
-          mapWpx <= viewportSize.w
-            ? (viewportSize.w - mapWpx) / 2
-            : Math.min(0, Math.max(viewportSize.w - mapWpx, viewportSize.w / 2 - (px + 0.5) * tilePxNow));
-        const curCamY =
-          mapHpx <= viewportSize.h
-            ? (viewportSize.h - mapHpx) / 2
-            : Math.min(0, Math.max(viewportSize.h - mapHpx, viewportSize.h / 2 - (py + 0.5) * tilePxNow));
-        const prevCam = prevCamPosRef.current;
-        const camDeltaX = prevCam && prevCam.mapId === map.id ? curCamX - prevCam.x : 0;
-        const camDeltaY = prevCam && prevCam.mapId === map.id ? curCamY - prevCam.y : 0;
-        prevCamPosRef.current = { x: curCamX, y: curCamY, mapId: map.id };
-
-        const camVxTiles = -camDeltaX / tilePxNow / safeDt;
-        const camVyTiles = -camDeltaY / tilePxNow / safeDt;
-        const camMoved = Math.abs(camDeltaX) > 0.05 || Math.abs(camDeltaY) > 0.05;
-        const camBlend = camMoved ? 0.35 : 0.25;
-        const nextCamVx = gameplayBlurVelRef.current.vx + (camVxTiles - gameplayBlurVelRef.current.vx) * camBlend;
-        const nextCamVy = gameplayBlurVelRef.current.vy + (camVyTiles - gameplayBlurVelRef.current.vy) * camBlend;
-        gameplayBlurVelRef.current = {
-          vx: Math.abs(nextCamVx) < 0.05 ? 0 : nextCamVx,
-          vy: Math.abs(nextCamVy) < 0.05 ? 0 : nextCamVy,
-        };
-        const mapBlur =
-          vs.gameplay && vs.intensity > 0
-            ? computeDirectionalBlur(gameplayBlurVelRef.current.vx, gameplayBlurVelRef.current.vy, vs.intensity)
-            : { blurX: 0, blurY: 0, isActive: false };
-        if (gameplayBlurNodeRef.current) {
-          gameplayBlurNodeRef.current.setAttribute('stdDeviation', `${mapBlur.blurX} ${mapBlur.blurY}`);
-        }
-        if (mapWorldRef.current) {
-          const targetFilter = mapBlur.isActive ? 'url(#gameplay-motion-blur-filter)' : '';
-          if (mapWorldRef.current.style.filter !== targetFilter) {
-            mapWorldRef.current.style.filter = targetFilter;
-          }
-        }
-
-        const instVx = playerMoved ? (px - startPx) / safeDt : 0;
-        const instVy = playerMoved ? (py - startPy) / safeDt : 0;
-        const playerScreenVx = instVx + camDeltaX / tilePxNow / safeDt;
-        const playerScreenVy = instVy + camDeltaY / tilePxNow / safeDt;
-        const playerScreenMoved = Math.hypot(playerScreenVx, playerScreenVy) > 0.15;
-        const pBlend = playerScreenMoved ? 0.35 : 0.25;
-        const nextPVx = playerBlurVelRef.current.vx + (playerScreenVx - playerBlurVelRef.current.vx) * pBlend;
-        const nextPVy = playerBlurVelRef.current.vy + (playerScreenVy - playerBlurVelRef.current.vy) * pBlend;
-        playerBlurVelRef.current = {
-          vx: Math.abs(nextPVx) < 0.05 ? 0 : nextPVx,
-          vy: Math.abs(nextPVy) < 0.05 ? 0 : nextPVy,
-        };
-        const pBlur =
-          vs.gameplay && vs.intensity > 0
-            ? computeDirectionalBlur(playerBlurVelRef.current.vx, playerBlurVelRef.current.vy, vs.intensity, 3.6)
-            : { blurX: 0, blurY: 0, isActive: false };
-        if (playerBlurNodeRef.current) {
-          playerBlurNodeRef.current.setAttribute('stdDeviation', `${pBlur.blurX} ${pBlur.blurY}`);
-        }
-        if (localPlayerRef.current && combatTransition?.phase !== 'focus') {
-          const targetPFilter = pBlur.isActive ? 'url(#player-motion-blur-filter)' : '';
-          if (localPlayerRef.current.style.filter !== targetPFilter) {
-            localPlayerRef.current.style.filter = targetPFilter;
           }
         }
       }
@@ -6700,52 +6616,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             encounters: encountersRef.current,
             includeStaticWorld: false,
           });
-        }
-      }
-
-      // Apply motion blur to moving enemies on the active map
-      if (mapWorldRef.current && combatTransition?.phase !== 'focus') {
-        const vs = videoSettingsRef.current;
-        const safeDt = Math.max(0.004, dt);
-        const curMapEnemies = liveEnemiesRef.current.filter(
-          (e) => (!e.mapId || e.mapId === map.id) && !defeatedPlacementIds.includes(e.id)
-        );
-        const activeIds = new Set<string>();
-        for (const foe of curMapEnemies) {
-          activeIds.add(foe.id);
-          const prevPos = prevEnemyPosMapRef.current.get(foe.id);
-          const evx = prevPos ? (foe.x - prevPos.x) / safeDt : 0;
-          const evy = prevPos ? (foe.y - prevPos.y) / safeDt : 0;
-          prevEnemyPosMapRef.current.set(foe.id, { x: foe.x, y: foe.y });
-          const prevVel = enemyBlurVelMapRef.current.get(foe.id) ?? { vx: 0, vy: 0 };
-          const moving = Math.hypot(evx, evy) > 0.15;
-          const blend = moving ? 0.35 : 0.25;
-          const nvx = prevVel.vx + (evx - prevVel.vx) * blend;
-          const nvy = prevVel.vy + (evy - prevVel.vy) * blend;
-          const cleanVx = Math.abs(nvx) < 0.05 ? 0 : nvx;
-          const cleanVy = Math.abs(nvy) < 0.05 ? 0 : nvy;
-          if (cleanVx === 0 && cleanVy === 0) {
-            enemyBlurVelMapRef.current.delete(foe.id);
-          } else {
-            enemyBlurVelMapRef.current.set(foe.id, { vx: cleanVx, vy: cleanVy });
-          }
-          const eBlur =
-            vs.gameplay && vs.intensity > 0
-              ? computeDirectionalBlur(cleanVx, cleanVy, vs.intensity, 3.0)
-              : { blurX: 0, blurY: 0, isActive: false };
-          const el = mapWorldRef.current.querySelector<HTMLElement>(`[data-map-enemy-id="${foe.id}"]`);
-          if (el) {
-            const targetFilter = eBlur.isActive ? `blur(${Math.max(eBlur.blurX, eBlur.blurY).toFixed(2)}px)` : '';
-            if (el.style.filter !== targetFilter) {
-              el.style.filter = targetFilter;
-            }
-          }
-        }
-        for (const id of Array.from(prevEnemyPosMapRef.current.keys())) {
-          if (!activeIds.has(id)) {
-            prevEnemyPosMapRef.current.delete(id);
-            enemyBlurVelMapRef.current.delete(id);
-          }
         }
       }
 
@@ -8828,21 +8698,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       {/* ===================== FULLSCREEN MAP SCREEN ===================== */}
       {!(inCombat || Boolean(victoryResult)) && activeMap && (
         <>
-          <svg
-            aria-hidden="true"
-            style={{ position: 'absolute', width: 0, height: 0, pointerEvents: 'none' }}
-          >
-            <defs>
-              <filter id="gameplay-motion-blur-filter" x="-10%" y="-10%" width="120%" height="120%">
-                <feGaussianBlur ref={gameplayBlurNodeRef} in="SourceGraphic" stdDeviation="0 0" />
-              </filter>
-              <filter id="player-motion-blur-filter" x="-25%" y="-25%" width="150%" height="150%">
-                <feGaussianBlur ref={playerBlurNodeRef} in="SourceGraphic" stdDeviation="0 0" />
-              </filter>
-            </defs>
-          </svg>
           <div
-            ref={mapWorldRef}
             onPointerDown={(e) => {
               if (e.button !== 0 || e.pointerType === 'touch') return;
               const rect = viewportRef.current?.getBoundingClientRect();
@@ -9314,7 +9170,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               return (
                 <div
                   key={hw.heroId}
-                  ref={isLocal ? localPlayerRef : undefined}
                   style={{
                     position: 'absolute',
                     left: hw.x * TILE_PX + 6,
@@ -13928,69 +13783,59 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
             {settingsTab === 'video' && (
               <>
-                {/* Motion Blur Intensity Slider */}
                 <div
                   style={{
                     display: 'flex',
-                    flexDirection: 'column',
-                    gap: 8,
-                    padding: '10px 12px',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 12,
+                    padding: '12px 14px',
                     borderRadius: 8,
                     background: 'var(--surface-2)',
                     border: '1px solid var(--border)',
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', fontWeight: 600 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.86rem', fontWeight: 600 }}>
                       <Monitor size={14} color="var(--cyan)" /> Motion Blur
                     </span>
-                    <span className="badge badge-cyan" style={{ fontSize: '0.7rem' }}>
-                      {videoSettings.intensity === 0 ? 'Off' : `${videoSettings.intensity}%`}
+                    <span style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>
+                      Combat animations, particles &amp; HUD transitions
                     </span>
                   </div>
-                  <input
-                    type="range"
-                    aria-label="Motion Blur Intensity"
-                    min={0}
-                    max={100}
-                    step={5}
-                    value={videoSettings.intensity}
-                    onChange={(e) =>
-                      updateVideoSettings({
-                        ...videoSettings,
-                        intensity: Number(e.target.value),
-                      })
-                    }
-                    style={{ width: '100%', accentColor: 'var(--cyan)', cursor: 'pointer' }}
-                  />
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginTop: 2 }}>
-                    <button
-                      type="button"
-                      className={`btn btn-sm ${videoSettings.gameplay ? 'btn-primary' : ''}`}
-                      onClick={() =>
-                        updateVideoSettings({
-                          ...videoSettings,
-                          gameplay: !videoSettings.gameplay,
-                        })
-                      }
-                      style={{ fontSize: '0.76rem' }}
-                    >
-                      Gameplay: {videoSettings.gameplay ? 'ON' : 'OFF'}
-                    </button>
-                    <button
-                      type="button"
-                      className={`btn btn-sm ${videoSettings.ui ? 'btn-primary' : ''}`}
-                      onClick={() =>
-                        updateVideoSettings({
-                          ...videoSettings,
-                          ui: !videoSettings.ui,
-                        })
-                      }
-                      style={{ fontSize: '0.76rem' }}
-                    >
-                      UI: {videoSettings.ui ? 'ON' : 'OFF'}
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={videoSettings.enabled}
+                    aria-label="Combat Motion Blur"
+                    onClick={() => updateVideoSettings({ enabled: !videoSettings.enabled })}
+                    style={{
+                      position: 'relative',
+                      width: 46,
+                      height: 26,
+                      borderRadius: 999,
+                      border: '1px solid rgba(148, 163, 184, 0.35)',
+                      background: videoSettings.enabled ? 'var(--cyan)' : 'rgba(15, 23, 42, 0.85)',
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                      transition: 'background 0.22s ease',
+                      padding: 0,
+                    }}
+                  >
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: 2,
+                        left: videoSettings.enabled ? 22 : 2,
+                        width: 20,
+                        height: 20,
+                        borderRadius: '50%',
+                        background: '#ffffff',
+                        boxShadow: '0 2px 6px rgba(0, 0, 0, 0.45)',
+                        transition: 'left 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
+                      }}
+                    />
+                  </button>
                 </div>
               </>
             )}

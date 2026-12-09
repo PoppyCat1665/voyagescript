@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev25';
+export const APP_VERSION = 'v3.7.0-dev26';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev26',
+    date: '2026-12-08',
+    type: 'mini',
+    title: 'Single Motion Blur Toggle & Combat-Only Motion Blur',
+    highlights: [
+      '**Single Motion Blur Switch (`videoSettings.ts`, `PlayAdventure.tsx`):** Simplified the **Video** settings tab to a single toggleable **Motion Blur** switch (`ON`/`OFF`, default `ON`, migrating legacy saved preferences).',
+      '**Combat-Only Motion Blur:** Removed overworld 2D map, player, and roaming enemy motion blur so the map always stays crisp; motion blur now applies exclusively during combat (camera zoom, combat particles, and combat HUD/drawer transitions).',
+    ],
+  },
   {
     version: 'v3.7.0-dev25',
     date: '2026-12-08',

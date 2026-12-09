@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev26 (2026-12-08)
+- **Single Motion Blur Switch (Combat Only) (`videoSettings.ts`, `PlayAdventure.tsx`)**: Replaced the Video tab slider and Gameplay/UI toggles with a single **Motion Blur** switch, and restricted motion blur exclusively to combat (removing overworld map/player/enemy blur).
+
 ### v3.7.0-dev25 (2026-12-08)
 - **Scrollable Fixed-Size Settings & Danger Intro Wait (`PlayAdventure.tsx`)**: Made the Settings modal consistent in size across Audio/Interface/Video with a scrollable body on mobile, and ensured **DANGER!!** enemies wait until the combat intro and `0.4s` HUD/skill bar slide-in finish before acting.
 

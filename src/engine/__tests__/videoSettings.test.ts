@@ -2,9 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_VIDEO_SETTINGS,
   VIDEO_SETTINGS_STORAGE_KEY,
-  clampMotionBlurIntensity,
-  computeDirectionalBlur,
-  computeUiMotionBlurPx,
+  computeCombatMotionBlurPx,
   getSavedVideoSettings,
   resetVideoSettings,
   setSavedVideoSettings,
@@ -30,57 +28,25 @@ describe('videoSettings', () => {
     vi.unstubAllGlobals();
   });
 
-  it('uses 40% intensity with gameplay & ui enabled by default', () => {
-    expect(DEFAULT_VIDEO_SETTINGS).toEqual({
-      intensity: 40,
-      gameplay: true,
-      ui: true,
-    });
-    expect(getSavedVideoSettings()).toEqual(DEFAULT_VIDEO_SETTINGS);
+  it('defaults to motion blur enabled', () => {
+    expect(DEFAULT_VIDEO_SETTINGS).toEqual({ enabled: true });
+    expect(getSavedVideoSettings()).toEqual({ enabled: true });
   });
 
-  it('clamps motion blur intensity between 0 and 100', () => {
-    expect(clampMotionBlurIntensity(-20)).toBe(0);
-    expect(clampMotionBlurIntensity(150)).toBe(100);
-    expect(clampMotionBlurIntensity(42.6)).toBe(43);
-    expect(clampMotionBlurIntensity(Number.NaN)).toBe(40);
-  });
+  it('persists, migrates legacy format, and resets video settings in localStorage', () => {
+    setSavedVideoSettings({ enabled: false });
+    expect(JSON.parse(store.get(VIDEO_SETTINGS_STORAGE_KEY)!)).toEqual({ enabled: false });
+    expect(getSavedVideoSettings()).toEqual({ enabled: false });
 
-  it('persists and resets video settings in localStorage', () => {
-    setSavedVideoSettings({ intensity: 75, gameplay: true, ui: false });
-    expect(JSON.parse(store.get(VIDEO_SETTINGS_STORAGE_KEY)!)).toEqual({
-      intensity: 75,
-      gameplay: true,
-      ui: false,
-    });
-    expect(getSavedVideoSettings()).toEqual({
-      intensity: 75,
-      gameplay: true,
-      ui: false,
-    });
+    store.set(VIDEO_SETTINGS_STORAGE_KEY, JSON.stringify({ intensity: 0, gameplay: true, ui: true }));
+    expect(getSavedVideoSettings()).toEqual({ enabled: false });
 
     expect(resetVideoSettings()).toEqual(DEFAULT_VIDEO_SETTINGS);
-    expect(getSavedVideoSettings()).toEqual(DEFAULT_VIDEO_SETTINGS);
+    expect(getSavedVideoSettings()).toEqual({ enabled: true });
   });
 
-  it('computes directional blur only when moving and intensity > 0', () => {
-    expect(computeDirectionalBlur(0, 0, 40)).toEqual({ blurX: 0, blurY: 0, isActive: false });
-    expect(computeDirectionalBlur(4.8, 0, 0)).toEqual({ blurX: 0, blurY: 0, isActive: false });
-
-    const horiz = computeDirectionalBlur(4.8, 0, 40);
-    expect(horiz.isActive).toBe(true);
-    expect(horiz.blurX).toBeGreaterThan(1);
-    expect(horiz.blurY).toBe(0);
-
-    const vert = computeDirectionalBlur(0, -4.8, 100);
-    expect(vert.isActive).toBe(true);
-    expect(vert.blurX).toBe(0);
-    expect(vert.blurY).toBeCloseTo(4.5, 1);
-  });
-
-  it('computes UI motion blur px proportional to intensity', () => {
-    expect(computeUiMotionBlurPx(0)).toBe(0);
-    expect(computeUiMotionBlurPx(40)).toBeCloseTo(1.4, 2);
-    expect(computeUiMotionBlurPx(100)).toBeCloseTo(3.5, 2);
+  it('computes combat motion blur px only when enabled', () => {
+    expect(computeCombatMotionBlurPx(false)).toBe(0);
+    expect(computeCombatMotionBlurPx(true)).toBeGreaterThan(0);
   });
 });
