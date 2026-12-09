@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev21';
+export const APP_VERSION = 'v3.7.0-dev22';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev22',
+    date: '2026-12-08',
+    type: 'fix',
+    title: 'Fix Inspect Panel Reopening When Tapping Right of Monster / Left of Hero',
+    highlights: [
+      '**Outside-Click Inspect Dismissal (`PlayAdventure.tsx`):** Moved `closeCombatantInspect()` from `battleContainerRef` `onPointerDown` to `onClick` (with `e.stopPropagation()` on token clicks), preventing the un-zoom transition between `pointerdown` and `click` from placing the token under the pointer and immediately reopening the inspect panel.',
+    ],
+  },
   {
     version: 'v3.7.0-dev21',
     date: '2026-12-08',

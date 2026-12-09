@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev22 (2026-12-08)
+- **Radial Inspect Outside-Click Fix (`PlayAdventure.tsx`)**: Moved `closeCombatantInspect()` from `onPointerDown` to `onClick` (with `stopPropagation` on tokens) so tapping empty space to the right of a monster or left of a hero closes the inspect panel cleanly without reopening.
+
 ### v3.7.0-dev21 (2026-12-08)
 - **Side-Aligned Coin Toss & Fixed Bottom Skill Bar (`index.css`, `PlayAdventure.tsx`)**: Made `.combat-skill-bar` a fixed bottom overlay (hiding completely during `luckAnim` without reserving flex space or clipping `arenaRef`), moved the coin/dice toss overlay to the actor's side (left for hero, right for monster), and formatted the actor/skill name as a single line aligned toward the token.
 

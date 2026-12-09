@@ -9836,9 +9836,17 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             const targetEl = e.target as HTMLElement;
             if (!targetEl.closest('[data-combatant-token]')) {
               setHoveredCombatantId(null);
-              if (combatHudStyle === 'radial' && !targetEl.closest('[data-combat-inspect-panel]')) {
-                closeCombatantInspect();
-              }
+            }
+          }}
+          onClick={(e) => {
+            const targetEl = e.target as HTMLElement;
+            if (
+              combatHudStyle === 'radial' &&
+              inspectedCombatantId &&
+              !targetEl.closest('[data-combatant-token]') &&
+              !targetEl.closest('[data-combat-inspect-panel]')
+            ) {
+              closeCombatantInspect();
             }
           }}
           style={{
@@ -10029,6 +10037,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                         return;
                       }
                       if (combatHudStage === 'ready' && h.currentHp > 0) {
+                        e.stopPropagation();
                         openCombatantInspect(h.instanceId, 'hero', e.currentTarget);
                       }
                     }}
@@ -10279,6 +10288,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       }
                       setSelectedTargetId(c.instanceId);
                       if (combatHudStage === 'ready' && c.currentHp > 0) {
+                        e.stopPropagation();
                         openCombatantInspect(c.instanceId, 'monster', e.currentTarget);
                       }
                     }}
