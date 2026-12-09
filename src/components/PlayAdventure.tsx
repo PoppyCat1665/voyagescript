@@ -11559,12 +11559,20 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     </div>
                   ) : battleSubMenu === 'skills' ? (
                     <div
+                      className={!isCompactTouch ? 'no-scrollbar' : undefined}
                       style={{
                         display: 'grid',
                         gridTemplateColumns: isCompactTouch
                           ? 'repeat(auto-fit, minmax(150px, 1fr))'
                           : 'repeat(auto-fit, minmax(210px, 1fr))',
                         gap: isCompactTouch ? 5 : 8,
+                        ...(!isCompactTouch
+                          ? {
+                              maxHeight: 138,
+                              overflowY: 'auto',
+                              overscrollBehavior: 'contain',
+                            }
+                          : {}),
                       }}
                     >
                       {activeActor.skills.map((skill) => {
@@ -11706,11 +11714,19 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   </div>
                   <div
                     ref={skillGridRef}
+                    className={!isCompactTouch ? 'no-scrollbar' : undefined}
                     style={{
                       position: 'relative',
                       display: 'grid',
                       gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
                       gap: 8,
+                      ...(!isCompactTouch
+                        ? {
+                            maxHeight: 138,
+                            overflowY: 'auto',
+                            overscrollBehavior: 'contain',
+                          }
+                        : {}),
                     }}
                   >
                     {(activeActor?.skills ?? []).map((skill) => {

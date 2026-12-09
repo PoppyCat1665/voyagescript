@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev35';
+export const APP_VERSION = 'v3.7.0-dev36';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev36',
+    date: '2026-12-09',
+    type: 'mini',
+    title: 'Scrollable PC Combat Skill Grid with Row-2 Peek',
+    highlights: [
+      '**Scrollable PC Skill Grid (`PlayAdventure.tsx`, `index.css`):** Capped the PC combat skill grid (and enemy skill preview grid) at `138px` height with `overflowY: auto` and `.no-scrollbar` (`scrollbar-width: none`, `::-webkit-scrollbar { display: none }`), keeping the bottom HUD compact while leaving the top of row 2 visibly peeking so players know it scrolls.',
+    ],
+  },
   {
     version: 'v3.7.0-dev35',
     date: '2026-12-09',

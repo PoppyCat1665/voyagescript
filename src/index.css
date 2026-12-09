@@ -344,6 +344,15 @@ textarea:focus {
   }
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Responsive Studio Layouts */
 .topbar-mobile-only {
   display: none !important;

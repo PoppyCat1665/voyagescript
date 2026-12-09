@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev36 (2026-12-09)
+- **Scrollable PC Combat Skill Grid (`PlayAdventure.tsx`, `index.css`)**: Capped the PC skill grid at `138px` with `overflowY: auto` and hidden scrollbars (`.no-scrollbar`), keeping the bottom bar compact while showing a peek of row 2 so players know it is scrollable.
+
 ### v3.7.0-dev35 (2026-12-09)
 - **Sequential Coin Toss, Side-Anchored Card & Clean Coin UI (`PlayAdventure.tsx`)**: Unified player, Enemy AI, and peer skill execution through `executeCombatSkillTurn` so coin tosses always mount (1 `rAF`), flip, and settle (shrinking to 75% `0.2s` before landing) before any attack/HP/SP changes; anchored cards outside the outer radial HUD ring (`left` of heroes, `right` of monsters, viewport-clamped) and removed `"Coin #N"` labels below coins.
 
