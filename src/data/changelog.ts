@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev33';
+export const APP_VERSION = 'v3.7.0-dev34';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev34',
+    date: '2026-12-09',
+    type: 'fix',
+    title: 'Combat Coin Always Renders at 0.25x',
+    highlights: [
+      '**Always-Small Coin (`PlayAdventure.tsx`):** The combat coin now renders at a constant `0.25x` of its 48px art for idle, flipping, and landed states. Only the 200ms copper → gold/silver face crossfade happens on landing; the coin no longer shrinks as an exit animation.',
+    ],
+  },
   {
     version: 'v3.7.0-dev33',
     date: '2026-12-09',

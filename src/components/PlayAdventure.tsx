@@ -11051,16 +11051,19 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                             const landed = Boolean(luckAnim.landing || luckAnim.phase === 'settled');
                             const success = ev.result === 'Heads';
                             return (
-                              <div
-                                style={{
-                                  width: 48,
-                                  height: 48,
-                                  transform: landed ? 'scale(0.25)' : 'scale(1)',
-                                  transformOrigin: '50% 50%',
-                                  transition: `transform ${COIN_LAND_LEAD_MS}ms cubic-bezier(0.33, 1, 0.68, 1)`,
-                                  willChange: 'transform',
-                                }}
-                              >
+                              <div style={{ position: 'relative', width: 12, height: 12 }}>
+                                <div
+                                  style={{
+                                    position: 'absolute',
+                                    left: -18,
+                                    top: -18,
+                                    width: 48,
+                                    height: 48,
+                                    transform: 'scale(0.25)',
+                                    transformOrigin: '50% 50%',
+                                    willChange: 'transform',
+                                  }}
+                                >
                                 <div
                                   className={luckAnim.phase === 'rolling' ? 'anim-coin-spin' : ''}
                                   style={{
@@ -11122,6 +11125,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                                       }}
                                     />
                                   </div>
+                                </div>
                                 </div>
                               </div>
                             );
