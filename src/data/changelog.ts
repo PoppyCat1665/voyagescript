@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev22';
+export const APP_VERSION = 'v3.7.0-dev23';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev23',
+    date: '2026-12-08',
+    type: 'mini',
+    title: 'Full Checkpoint Reset, Mobile > Toolbar, Compact Party Stats & Melee Stance Spacing',
+    highlights: [
+      '**Full Reset & Save Checkpoint Restore (`PlayAdventure.tsx`):** `restartAdventure` now resets all live enemies, combat state, traps, emitters, hazards, and party positions—and restores directly to the loaded `.vsp` save checkpoint (`checkpointSaveRef`) whenever a game was loaded from a save.',
+      '**Mobile-Only `>` Toolbar & Smooth Party Stats Accordion:** Added a smooth `>` expand/collapse toggle for the top-left toolbar on mobile (`isCompactMobile`), and sized `Party Stats` to `fit-content` when collapsed with a smooth `grid-template-rows` accordion on both PC and mobile.',
+      '**Cleaner Combat Top Bar & Non-Clipping Melee Stance:** Removed the combat top bar banner text pill, and increased melee walk `stopGap` so radial HP/Mana rings stay separated while holding stance—lunging into close range only during the strike impact.',
+    ],
+  },
   {
     version: 'v3.7.0-dev22',
     date: '2026-12-08',

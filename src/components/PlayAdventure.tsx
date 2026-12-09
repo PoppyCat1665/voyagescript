@@ -5,6 +5,7 @@ import {
   Bot,
   Briefcase,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Coins,
   Compass,
@@ -616,6 +617,9 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   const [aiSelectedActorId, setAiSelectedActorId] = useState<string>('');
 
   const maps = liveMaps;
+
+  const checkpointSaveRef = useRef<VoyageScriptSave | null>(initialSave ?? null);
+  const [mobileToolbarExpanded, setMobileToolbarExpanded] = useState(false);
 
   const [currentMapId, setCurrentMapId] = useState<string>(initialSave?.currentMapId ?? maps[0]?.id ?? '');
   const activeMap = maps.find((m) => m.id === currentMapId) ?? maps[0];
@@ -3445,7 +3449,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       Boolean(resolvedTargetId) &&
       resolvedTargetId !== opts.attackerId &&
       Boolean(targetUnit && attackerUnit && targetUnit.kind !== attackerUnit.kind);
-    const stopGap = (attackerRadius + targetRadius) * 0.96;
+    const stopGap = attackerRadius + targetRadius + (isCompactMobile ? 44 : 64);
     const walkDistance = isWalking ? Math.max(0, distance - stopGap) : 0;
     const walkDx = (dx / distance) * walkDistance;
     const walkDy = (dy / distance) * walkDistance;
@@ -3610,6 +3614,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       const dirX = (action.targetPoint.x - action.stopPoint.x) / dirLength;
       const dirY = (action.targetPoint.y - action.stopPoint.y) / dirLength;
 
+      if (isWalking) {
+        const lungePx = isCompactMobile ? 30 : 44;
+        setCombatTokenOffset(opts.attackerId, action.walkDx + dirX * lungePx, action.walkDy + dirY * lungePx);
+      }
+
       cameraModeRef.current = {
         type: 'whip',
         from: { ...cameraStateRef.current },
@@ -3626,6 +3635,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         const reboundAction = actionRef.current;
         if (!reboundAction) return;
         reboundAction.phase = 'rebound';
+        if (isWalking) {
+          setCombatTokenOffset(opts.attackerId, reboundAction.walkDx, reboundAction.walkDy);
+        }
         cameraModeRef.current = {
           type: 'centered',
           point: reboundAction.targetPoint,
@@ -7078,6 +7090,145 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
   const restartAdventure = () => {
     if (multiplayerRole === 'peer') return;
+    const checkpoint = checkpointSaveRef.current;
+
+    clearCombatIntroTimers();
+    setCombatTransition(null);
+    setCombatEntryTag(null);
+    setCombatHudStage('ready');
+    setInspectedCombatantId(null);
+    setInspectedSkill(null);
+    setHoveredSkill(null);
+    setPendingSkillChoices([]);
+    setActiveShop(null);
+    setActiveSavepoint(null);
+    setBagOpen(false);
+    setLootToasts([]);
+    setAmbushPrompt(null);
+    setActiveEvent(null);
+    setVictoryResult(null);
+    setCampaignResults(null);
+    campaignResultsRef.current = null;
+    setEncounters({});
+    encountersRef.current = {};
+    lastTrapTileRef.current = null;
+    lastTerrainTouchRef.current = null;
+    encounterCooldownRef.current = 0;
+    escapedFromEncounterRef.current.clear();
+
+    if (checkpoint) {
+      const restoredMaps: ScenarioMap[] = checkpoint.aiSession?.liveMaps
+        ? JSON.parse(JSON.stringify(checkpoint.aiSession.liveMaps))
+        : JSON.parse(JSON.stringify(baseMaps));
+      setLiveMaps(restoredMaps);
+      setLiveEnemiesCatalog(
+        checkpoint.aiSession?.liveEnemiesCatalog
+          ? JSON.parse(JSON.stringify(checkpoint.aiSession.liveEnemiesCatalog))
+          : JSON.parse(JSON.stringify(scenario.monsters))
+      );
+      setLiveChests(
+        checkpoint.aiSession?.liveChests
+          ? JSON.parse(JSON.stringify(checkpoint.aiSession.liveChests))
+          : JSON.parse(JSON.stringify(scenario.chests))
+      );
+      setLiveCustomTerrains(
+        checkpoint.aiSession?.liveCustomTerrains
+          ? JSON.parse(JSON.stringify(checkpoint.aiSession.liveCustomTerrains))
+          : JSON.parse(JSON.stringify(scenario.customTerrains ?? []))
+      );
+      setFloorItems(checkpoint.aiSession?.floorItems ?? []);
+      setWorldSnapshots([]);
+      setDmWorldNotes(checkpoint.aiSession?.dmWorldNotes ?? []);
+      setRollingSummary(checkpoint.aiSession?.rollingSummary ?? '');
+      setLastSummarizedIndex(checkpoint.aiSession?.lastSummarizedIndex ?? 0);
+      setAiMessages(checkpoint.aiSession?.messages ?? []);
+      setAiErrorMsg(null);
+
+      const restoredHw = initializeHeroWorldStates(checkpoint.heroes, {
+        mapId: checkpoint.currentMapId,
+        x: checkpoint.playerPos.x,
+        y: checkpoint.playerPos.y,
+        facing: checkpoint.playerFacing ?? 'E',
+        defaultControllerId: 'local',
+      });
+      setHeroes(restoredHw.heroes);
+      heroesRef.current = restoredHw.heroes;
+      setHeroWorlds(restoredHw.heroWorlds);
+      heroWorldsRef.current = restoredHw.heroWorlds;
+      runTelemetryRef.current = createInitialRunTelemetry(restoredHw.heroes, checkpoint.runTelemetry);
+      sessionStartMsRef.current = Date.now();
+      setCurrentMapId(checkpoint.currentMapId);
+      setPartyPos(checkpoint.playerPos);
+      partyPosRef.current = checkpoint.playerPos;
+      const restoredFacing = checkpoint.playerFacing ?? 'E';
+      playerFacingRef.current = restoredFacing;
+      setPlayerFacing(restoredFacing);
+      setGlobalVars(checkpoint.globalVars ?? {});
+      setOpenedChestIds(checkpoint.openedChestIds ?? []);
+      setResolvedEventIds(checkpoint.resolvedEventIds ?? []);
+      setDefeatedPlacementIds(checkpoint.defeatedPlacementIds ?? []);
+      setUnlockedDoorIds(checkpoint.unlockedDoorIds ?? []);
+      setRevealedEnemySkills(checkpoint.revealedEnemySkills ?? {});
+      setDisabledEmitterIds(checkpoint.disabledEmitterIds ?? []);
+      setActiveHazards(checkpoint.activeHazards ?? []);
+      const restoredNpcStates = initializeNpcStates(scenario, checkpoint.npcStates);
+      npcStatesRef.current = restoredNpcStates;
+      setNpcStates(restoredNpcStates);
+      activeDialoguesRef.current = {};
+      setActiveDialogues({});
+      setEquippedGear(checkpoint.equippedGear ?? {});
+
+      const targetMap = restoredMaps.find((m) => m.id === checkpoint.currentMapId) ?? restoredMaps[0];
+      const rebuiltEnemies =
+        multiplayerRole === 'host'
+          ? restoredMaps.flatMap((m) => {
+              const hp = m.placements.find((p) => p.kind === 'hero');
+              return buildLiveEnemiesForMap(m, hp ? { x: hp.x, y: hp.y } : checkpoint.playerPos);
+            })
+          : targetMap
+          ? buildLiveEnemiesForMap(targetMap, checkpoint.playerPos)
+          : [];
+      liveEnemiesRef.current = rebuiltEnemies;
+      setLiveEnemies(rebuiltEnemies);
+
+      const knownCtrlIds = Array.from(
+        new Set([
+          localControllerId,
+          ...(lobbyStateRef.current?.players.map((p) => p.controllerId) ?? []),
+          ...restoredHw.heroes.map((h) => h.controllerId).filter((id): id is string => Boolean(id)),
+        ])
+      );
+      const restoredBags = initializePlayerBags({
+        controllerIds: knownCtrlIds,
+        hostControllerId: lobbyStateRef.current?.hostControllerId || localControllerId,
+        fallbackInventory: checkpoint.inventory ?? [],
+        fallbackGold: checkpoint.partyGold ?? 0,
+        savedInventories: checkpoint.playerInventories,
+        savedGold: checkpoint.playerGold,
+      });
+      updatePlayerBags(restoredBags);
+      setBanner('Returned to saved checkpoint!');
+      broadcastWorldSnapshot({
+        currentMapId: checkpoint.currentMapId,
+        heroWorlds: restoredHw.heroWorlds,
+        heroes: restoredHw.heroes,
+        liveEnemies: rebuiltEnemies,
+        encounters: {},
+        globalVars: checkpoint.globalVars ?? {},
+        openedChestIds: checkpoint.openedChestIds ?? [],
+        resolvedEventIds: checkpoint.resolvedEventIds ?? [],
+        defeatedPlacementIds: checkpoint.defeatedPlacementIds ?? [],
+        unlockedDoorIds: checkpoint.unlockedDoorIds ?? [],
+        npcStates: restoredNpcStates,
+        activeDialogues: {},
+        equippedGear: checkpoint.equippedGear ?? {},
+        playerInventories: restoredBags.inventories,
+        playerGold: restoredBags.gold,
+        banner: 'Returned to saved checkpoint!',
+      });
+      return;
+    }
+
     const freshMaps: ScenarioMap[] = JSON.parse(JSON.stringify(baseMaps));
     setLiveMaps(freshMaps);
     setLiveEnemiesCatalog(JSON.parse(JSON.stringify(scenario.monsters)));
@@ -7110,24 +7261,33 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     heroWorldsRef.current = initHw.heroWorlds;
     runTelemetryRef.current = createInitialRunTelemetry(initHw.heroes);
     sessionStartMsRef.current = Date.now();
-    campaignResultsRef.current = null;
-    setCampaignResults(null);
-    setVictoryResult(null);
-    setEncounters({});
-    encountersRef.current = {};
     setGlobalVars(buildInitialGlobalVars(scenario.variables));
     setOpenedChestIds([]);
     setResolvedEventIds([]);
     setDefeatedPlacementIds([]);
     setUnlockedDoorIds([]);
+    setRevealedEnemySkills({});
+    setDisabledEmitterIds([]);
+    setActiveHazards([]);
     const resetNpcStates = initializeNpcStates(scenario);
     npcStatesRef.current = resetNpcStates;
     setNpcStates(resetNpcStates);
     activeDialoguesRef.current = {};
     setActiveDialogues({});
     setEquippedGear({});
-    setBagOpen(false);
-    setLootToasts([]);
+
+    const rebuiltEnemies =
+      multiplayerRole === 'host'
+        ? freshMaps.flatMap((m) => {
+            const hp = m.placements.find((p) => p.kind === 'hero');
+            return buildLiveEnemiesForMap(m, hp ? { x: hp.x, y: hp.y } : spawn);
+          })
+        : freshMaps[0]
+        ? buildLiveEnemiesForMap(freshMaps[0], spawn)
+        : [];
+    liveEnemiesRef.current = rebuiltEnemies;
+    setLiveEnemies(rebuiltEnemies);
+
     const knownCtrlIds = Array.from(
       new Set([
         localControllerId,
@@ -7142,20 +7302,28 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       fallbackGold: 0,
     });
     updatePlayerBags(resetBags);
-    setAmbushPrompt(null);
-    setActiveEvent(null);
     setBanner('Adventure restarted!');
     if (freshMaps[0]) {
       setCurrentMapId(freshMaps[0].id);
+      partyPosRef.current = spawn;
       setPartyPos(spawn);
+      playerFacingRef.current = 'E';
+      setPlayerFacing('E');
     }
     broadcastWorldSnapshot({
       currentMapId: startMapId,
       heroWorlds: initHw.heroWorlds,
       heroes: initHw.heroes,
+      liveEnemies: rebuiltEnemies,
       encounters: {},
+      globalVars: buildInitialGlobalVars(scenario.variables),
+      openedChestIds: [],
+      resolvedEventIds: [],
+      defeatedPlacementIds: [],
+      unlockedDoorIds: [],
       npcStates: resetNpcStates,
       activeDialogues: {},
+      equippedGear: {},
       playerInventories: resetBags.inventories,
       playerGold: resetBags.gold,
       banner: 'Adventure restarted!',
@@ -9306,6 +9474,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           >
             <div
               style={{
+                alignSelf: 'flex-start',
                 display: 'flex',
                 alignItems: 'center',
                 flexWrap: 'wrap',
@@ -9351,6 +9520,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   if (f) {
                     try {
                       const save = await importSaveVsp(f);
+                      checkpointSaveRef.current = save;
                       setCurrentMapId(save.currentMapId);
                       setPartyPos(save.playerPos);
                       partyPosRef.current = save.playerPos;
@@ -9472,64 +9642,106 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   e.target.value = '';
                 }}
               />
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => vspInputRef.current?.click()}
-                title="Load .vsp Save File"
-              >
-                <Upload size={13} color="var(--emerald)" />
-              </button>
-              <button type="button" className="btn btn-sm" onClick={restartAdventure} title="Restart Adventure">
-                <RotateCcw size={13} />
-              </button>
-              <button
-                type="button"
-                className={`btn btn-sm ${showTouchControls ? 'btn-primary' : ''}`}
-                onClick={() => setShowTouchControls((v) => !v)}
-                title="Toggle Mobile Joystick & Interact Controls"
-              >
-                <Gamepad2 size={13} />
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => {
-                  const next = !muted;
-                  audioEngine.setMuted(next);
-                  setMuted(next);
-                }}
-                title={muted ? 'Unmute Audio' : 'Mute Audio'}
-              >
-                {muted ? <VolumeX size={13} color="var(--crimson)" /> : <Volume2 size={13} color="var(--emerald)" />}
-              </button>
-              <button
-                type="button"
-                className={`btn btn-sm ${audioSettingsOpen ? 'btn-primary' : ''}`}
-                onClick={() => setAudioSettingsOpen((v) => !v)}
-                title="Audio Settings (Music & SFX)"
-              >
-                <Settings size={13} />
-              </button>
-              <button
-                type="button"
-                className={`btn btn-sm ${aiDmOpen ? 'btn-primary' : ''}`}
-                onClick={() => setAiDmOpen((v) => !v)}
-                title="Toggle AI Game Master Drawer"
-              >
-                <Bot size={13} color={aiDmOpen ? undefined : '#e9d5ff'} /> AI GM
-              </button>
-              {onExitToStudio && (
-                <button type="button" className="btn btn-sm" onClick={onExitToStudio} title="Exit to Studio">
-                  <LogOut size={13} /> Studio
+              {isCompactMobile && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setMobileToolbarExpanded((v) => !v)}
+                  title={mobileToolbarExpanded ? 'Collapse Menu' : 'Expand Menu'}
+                  aria-expanded={mobileToolbarExpanded}
+                  style={{ padding: '4px 6px' }}
+                >
+                  <ChevronRight
+                    size={13}
+                    style={{
+                      transform: mobileToolbarExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
+                      transition: 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)',
+                    }}
+                  />
                 </button>
               )}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: isCompactMobile ? 4 : 6,
+                  overflow: 'hidden',
+                  maxWidth: !isCompactMobile || mobileToolbarExpanded ? 460 : 0,
+                  opacity: !isCompactMobile || mobileToolbarExpanded ? 1 : 0,
+                  pointerEvents: !isCompactMobile || mobileToolbarExpanded ? 'auto' : 'none',
+                  transition:
+                    'max-width 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => vspInputRef.current?.click()}
+                  title="Load .vsp Save File"
+                >
+                  <Upload size={13} color="var(--emerald)" />
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={restartAdventure}
+                  title={checkpointSaveRef.current ? 'Return to Saved Checkpoint' : 'Restart Adventure'}
+                >
+                  <RotateCcw size={13} />
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${showTouchControls ? 'btn-primary' : ''}`}
+                  onClick={() => setShowTouchControls((v) => !v)}
+                  title="Toggle Mobile Joystick & Interact Controls"
+                >
+                  <Gamepad2 size={13} />
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    const next = !muted;
+                    audioEngine.setMuted(next);
+                    setMuted(next);
+                  }}
+                  title={muted ? 'Unmute Audio' : 'Mute Audio'}
+                >
+                  {muted ? <VolumeX size={13} color="var(--crimson)" /> : <Volume2 size={13} color="var(--emerald)" />}
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${audioSettingsOpen ? 'btn-primary' : ''}`}
+                  onClick={() => setAudioSettingsOpen((v) => !v)}
+                  title="Settings"
+                >
+                  <Settings size={13} />
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${aiDmOpen ? 'btn-primary' : ''}`}
+                  onClick={() => setAiDmOpen((v) => !v)}
+                  title="Toggle AI Game Master Drawer"
+                >
+                  <Bot size={13} color={aiDmOpen ? undefined : '#e9d5ff'} /> AI GM
+                </button>
+                {onExitToStudio && (
+                  <button type="button" className="btn btn-sm" onClick={onExitToStudio} title="Exit to Studio">
+                    <LogOut size={13} /> Studio
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Compact Collapsible Party Stats (Top-Left) */}
             <div
               style={{
-                padding: '8px 10px',
+                alignSelf: 'flex-start',
+                width: 'fit-content',
+                minWidth: statsCollapsed ? 0 : isCompactMobile ? 230 : 280,
+                maxWidth: '100%',
+                padding: statsCollapsed ? '6px 10px' : '8px 10px',
                 borderRadius: 10,
                 background: 'rgba(13, 17, 23, 0.88)',
                 backdropFilter: 'blur(8px)',
@@ -9537,14 +9749,15 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 boxShadow: '0 8px 24px rgba(0,0,0,0.45)',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 6,
+                gap: statsCollapsed ? 0 : 6,
+                transition: 'gap 0.28s ease, padding 0.25s ease',
               }}
             >
               <div
                 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', gap: 8 }}
                 onClick={() => setStatsCollapsed((v) => !v)}
               >
-                <strong style={{ fontSize: '0.78rem', color: 'var(--gold)' }}>Party Stats</strong>
+                <strong style={{ fontSize: '0.78rem', color: 'var(--gold)', whiteSpace: 'nowrap' }}>Party Stats</strong>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
                   {Object.entries(globalVars).map(([name, v]) => (
                     <span key={name} className="badge badge-purple" style={{ fontSize: '0.65rem' }}>
@@ -9554,54 +9767,64 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   {statsCollapsed ? <ChevronDown size={14} color="var(--muted)" /> : <ChevronUp size={14} color="var(--muted)" />}
                 </div>
               </div>
-              {!statsCollapsed &&
-                displayHeroes.map((h) => {
-                  const hpPct = h.maxHp > 0 ? Math.max(0, Math.min(100, (h.currentHp / h.maxHp) * 100)) : 0;
-                  const spMax = h.maxSp ?? 100;
-                  const spCur = h.currentSp ?? spMax;
-                  const spPct = computeSpBarPct(spCur, spMax, h.minSp ?? 0);
-                  const manaMax = h.maxMana ?? 50;
-                  const manaCur = h.currentMana ?? manaMax;
-                  const manaPct = manaMax > 0 ? Math.max(0, Math.min(100, (manaCur / manaMax) * 100)) : 0;
-                  const gear = equippedGear[h.sourceId];
-                  const xpNeeded = evalLevelFormula(
-                    scenario.rules?.xpToNextLevelFormula ?? 'level * 100',
-                    h.level ?? 1,
-                    (h.level ?? 1) * 100
-                  );
-                  return (
-                    <div key={h.instanceId} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.74rem' }}>
-                        <strong>
-                          {h.name} <span style={{ color: 'var(--gold)', fontWeight: 600 }}>Lv.{h.level ?? 1}</span>
-                        </strong>
-                        <span>
-                          <Heart size={10} color="var(--emerald)" style={{ verticalAlign: 'middle' }} /> {h.currentHp}/{h.maxHp}
-                          {h.shield > 0 ? ` (+${h.shield})` : ''} • Sanity {spCur}/{spMax} • Mana {manaCur}/{manaMax}
-                        </span>
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.64rem', color: 'var(--muted)' }}>
-                        <span>XP {h.xp ?? 0}/{xpNeeded} • AC {h.ac} • Atk +{h.atkBonus ?? 0}</span>
-                        {(gear?.weapon || gear?.armor) && (
-                          <span style={{ color: '#fde68a' }}>
-                            {gear.weapon ? `⚔ ${gear.weapon.name}` : ''}
-                            {gear.weapon && gear.armor ? ' • ' : ''}
-                            {gear.armor ? `🛡 ${gear.armor.name}` : ''}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateRows: statsCollapsed ? '0fr' : '1fr',
+                  opacity: statsCollapsed ? 0 : 1,
+                  transition: 'grid-template-rows 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease',
+                }}
+              >
+                <div style={{ overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {displayHeroes.map((h) => {
+                    const hpPct = h.maxHp > 0 ? Math.max(0, Math.min(100, (h.currentHp / h.maxHp) * 100)) : 0;
+                    const spMax = h.maxSp ?? 100;
+                    const spCur = h.currentSp ?? spMax;
+                    const spPct = computeSpBarPct(spCur, spMax, h.minSp ?? 0);
+                    const manaMax = h.maxMana ?? 50;
+                    const manaCur = h.currentMana ?? manaMax;
+                    const manaPct = manaMax > 0 ? Math.max(0, Math.min(100, (manaCur / manaMax) * 100)) : 0;
+                    const gear = equippedGear[h.sourceId];
+                    const xpNeeded = evalLevelFormula(
+                      scenario.rules?.xpToNextLevelFormula ?? 'level * 100',
+                      h.level ?? 1,
+                      (h.level ?? 1) * 100
+                    );
+                    return (
+                      <div key={h.instanceId} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.74rem', gap: 8 }}>
+                          <strong>
+                            {h.name} <span style={{ color: 'var(--gold)', fontWeight: 600 }}>Lv.{h.level ?? 1}</span>
+                          </strong>
+                          <span>
+                            <Heart size={10} color="var(--emerald)" style={{ verticalAlign: 'middle' }} /> {h.currentHp}/{h.maxHp}
+                            {h.shield > 0 ? ` (+${h.shield})` : ''} • Sanity {spCur}/{spMax} • Mana {manaCur}/{manaMax}
                           </span>
-                        )}
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.64rem', color: 'var(--muted)' }}>
+                          <span>XP {h.xp ?? 0}/{xpNeeded} • AC {h.ac} • Atk +{h.atkBonus ?? 0}</span>
+                          {(gear?.weapon || gear?.armor) && (
+                            <span style={{ color: '#fde68a' }}>
+                              {gear.weapon ? `⚔ ${gear.weapon.name}` : ''}
+                              {gear.weapon && gear.armor ? ' • ' : ''}
+                              {gear.armor ? `🛡 ${gear.armor.name}` : ''}
+                            </span>
+                          )}
+                        </div>
+                        <div className="hp-bar-bg" style={{ height: 5 }}>
+                          <div className="hp-bar-fill" style={{ width: `${hpPct}%` }} />
+                        </div>
+                        <div className="hp-bar-bg" style={{ height: 3 }}>
+                          <div className="hp-bar-fill" style={{ width: `${spPct}%`, background: '#38bdf8' }} />
+                        </div>
+                        <div className="hp-bar-bg" style={{ height: 3 }}>
+                          <div className="hp-bar-fill" style={{ width: `${manaPct}%`, background: '#a855f7' }} />
+                        </div>
                       </div>
-                      <div className="hp-bar-bg" style={{ height: 5 }}>
-                        <div className="hp-bar-fill" style={{ width: `${hpPct}%` }} />
-                      </div>
-                      <div className="hp-bar-bg" style={{ height: 3 }}>
-                        <div className="hp-bar-fill" style={{ width: `${spPct}%`, background: '#38bdf8' }} />
-                      </div>
-                      <div className="hp-bar-bg" style={{ height: 3 }}>
-                        <div className="hp-bar-fill" style={{ width: `${manaPct}%`, background: '#a855f7' }} />
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </div>
 
@@ -9908,23 +10131,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 </span>
                 );
               })()}
-              {banner && (
-                <span
-                  style={{
-                    fontSize: isCompactMobile ? '0.7rem' : '0.82rem',
-                    color: '#e2e8f0',
-                    background: 'rgba(0,0,0,0.45)',
-                    padding: isCompactMobile ? '2px 7px' : '4px 10px',
-                    borderRadius: 6,
-                    maxWidth: isCompactMobile ? '46vw' : undefined,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {banner}
-                </span>
-              )}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <button

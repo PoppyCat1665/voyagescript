@@ -74,6 +74,11 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev23 (2026-12-08)
+- **Full Reset & Save Checkpoint Restore (`PlayAdventure.tsx`)**: Reset now reloads all enemies, positions, and world state—or restores directly to the loaded `.vsp` save checkpoint.
+- **Mobile `>` Toolbar & Compact Party Stats**: Added a smooth `>` collapsible toggle for the top-left map toolbar on mobile, and compacted `Party Stats` to text width with a smooth accordion on both PC and mobile.
+- **Combat Banner & Melee Stance Spacing**: Removed the combat top bar banner pill and increased melee walk `stopGap` so radial HP rings never clip together until the strike lunge.
+
 ### v3.7.0-dev22 (2026-12-08)
 - **Radial Inspect Outside-Click Fix (`PlayAdventure.tsx`)**: Moved `closeCombatantInspect()` from `onPointerDown` to `onClick` (with `stopPropagation` on tokens) so tapping empty space to the right of a monster or left of a hero closes the inspect panel cleanly without reopening.
 
