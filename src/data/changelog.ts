@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev24';
+export const APP_VERSION = 'v3.7.0-dev25';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev25',
+    date: '2026-12-08',
+    type: 'fix',
+    title: 'Consistent Scrollable Settings Modal & Danger Enemy Intro Wait',
+    highlights: [
+      '**Consistent & Scrollable Settings Modal (`PlayAdventure.tsx`):** Fixed the Settings modal height across all 3 tabs (**Audio**, **Interface**, **Video**) with a pinned header/tabs/footer and scrollable body (`overflowY: auto`), preventing top/bottom clipping on mobile landscape viewports.',
+      '**Danger Encounter Intro Wait:** Guarded the Monster Auto-AI `useEffect` with `combatHudStage === \'ready\' && !combatTransition` so enemies on **DANGER!!** ambushes wait until the Diagonal Slash split, `DANGER!!` banner, and `0.4s` HUD/skill bar slide-in finish before acting.',
+    ],
+  },
   {
     version: 'v3.7.0-dev24',
     date: '2026-12-08',

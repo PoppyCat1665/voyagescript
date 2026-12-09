@@ -4156,7 +4156,15 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   // Auto-AI for Monster Turns (Host / Singleplayer only — Skill Sequence + Smart AI + Two-Step Cursor Animation)
   useEffect(() => {
     if (multiplayerRole === 'peer') return;
-    if (!inCombat || !activeActor || activeActor.kind !== 'monster' || activeActor.currentHp <= 0 || isBusyAnimating) {
+    if (
+      !inCombat ||
+      !activeActor ||
+      activeActor.kind !== 'monster' ||
+      activeActor.currentHp <= 0 ||
+      isBusyAnimating ||
+      combatHudStage !== 'ready' ||
+      Boolean(combatTransition)
+    ) {
       return;
     }
 
@@ -4428,7 +4436,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       clearTimeout(tExecute);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inCombat, turnIndex, activeActor?.instanceId, isBusyAnimating, multiplayerRole]);
+  }, [inCombat, turnIndex, activeActor?.instanceId, isBusyAnimating, multiplayerRole, combatHudStage, combatTransition]);
 
   // Host-only background Auto-AI for split-world encounters that the Host's hero is not currently in
   useEffect(() => {
@@ -13675,13 +13683,15 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             onClick={(e) => e.stopPropagation()}
             style={{
               width: 'min(100%, 420px)',
+              height: isCompactMobile ? 'min(88vh, 410px)' : 'min(86vh, 450px)',
+              maxHeight: '90vh',
               display: 'flex',
               flexDirection: 'column',
-              gap: 14,
+              gap: isCompactMobile ? 10 : 14,
               borderColor: 'rgba(56, 189, 248, 0.45)',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexShrink: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Settings size={16} color="var(--cyan)" />
                 <strong style={{ fontSize: '1rem', color: 'var(--text)' }}>Settings</strong>
@@ -13697,7 +13707,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             </div>
 
             {/* Section Tabs: Audio | Interface | Video */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, flexShrink: 0 }}>
               <button
                 type="button"
                 className={`btn btn-sm ${settingsTab === 'audio' ? 'btn-primary' : ''}`}
@@ -13721,6 +13731,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               </button>
             </div>
 
+            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12, paddingRight: 2 }}>
             {settingsTab === 'audio' && (
               <>
                 {/* Master Mute */}
@@ -13983,8 +13994,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 </div>
               </>
             )}
+            </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexShrink: 0 }}>
               <span style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
                 {APP_VERSION}
               </span>

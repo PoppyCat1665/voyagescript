@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev25 (2026-12-08)
+- **Scrollable Fixed-Size Settings & Danger Intro Wait (`PlayAdventure.tsx`)**: Made the Settings modal consistent in size across Audio/Interface/Video with a scrollable body on mobile, and ensured **DANGER!!** enemies wait until the combat intro and `0.4s` HUD/skill bar slide-in finish before acting.
+
 ### v3.7.0-dev24 (2026-12-08)
 - **Visible Combat Arena Centering (`PlayAdventure.tsx`)**: Dynamically reserves `skillBarHeight` as `paddingBottom` on `arenaRef` when the bottom skill bar is shown and transitions it smoothly to `0` when hidden, keeping tokens centered in the visible combat arena at all times.
 
