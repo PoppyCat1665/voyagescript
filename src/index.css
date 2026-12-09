@@ -306,6 +306,42 @@ textarea:focus {
 
 .anim-coin-spin {
   animation: coinSpin 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+/* Attack/luck skill card: blur clears in on entry, leads the fade on exit. */
+.luck-card {
+  animation: luckCardIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.luck-card.closing {
+  animation: luckCardOut 0.22s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@keyframes luckCardIn {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0px);
+  }
+}
+
+@keyframes luckCardOut {
+  0% {
+    opacity: 1;
+    filter: blur(0px);
+  }
+  35% {
+    opacity: 0.9;
+    filter: blur(2.5px);
+  }
+  100% {
+    opacity: 0;
+    filter: blur(8px);
+  }
 }
 
 /* Responsive Studio Layouts */

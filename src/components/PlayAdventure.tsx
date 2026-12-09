@@ -488,6 +488,8 @@ interface ActiveCombatAction {
   walkDy: number;
   targetPoint: CameraPoint;
   attackerRadius: number;
+  /** Id of the skill/luck card shown for this sequence. */
+  luckId?: number;
   projectile?: {
     start: CameraPoint;
     end: CameraPoint;
@@ -557,6 +559,12 @@ const COMBAT_ASSET_MAX_WAIT_MS = 2500;
  * full-component re-render cadence.
  */
 const OVERWORLD_STATE_COMMIT_MS = 50;
+
+/** Coin flip animation window; the face settles for the final 200ms. */
+const COIN_FLIP_MS = 650;
+const COIN_LAND_LEAD_MS = 200;
+const LUCK_CARD_EXIT_MS = 220;
+const LUCK_CARD_HOLD_AFTER_LAND_MS = 350;
 
 export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   scenario,
@@ -863,12 +871,74 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
     cursorY: number;
   } | null>(null);
   const [luckAnim, setLuckAnim] = useState<{
+    id: number;
     actorName: string;
     skillName: string;
     events: LuckEvent[];
-    phase: 'rolling' | 'settled';
+    /** idle = card shown, coin stationary; rolling = flip; settled = landed face. */
+    phase: 'idle' | 'rolling' | 'settled';
+    /** Starts 200ms before the flip ends so the face/scale settle smoothly. */
+    landing?: boolean;
+    closing?: boolean;
     anchor?: CoinAnchor | null;
   } | null>(null);
+  const luckIdRef = useRef(0);
+  const luckTimersRef = useRef<number[]>([]);
+  const clearLuckTimers = useCallback(() => {
+    for (const id of luckTimersRef.current) window.clearTimeout(id);
+    luckTimersRef.current = [];
+  }, []);
+  useEffect(() => () => clearLuckTimers(), [clearLuckTimers]);
+
+  const closeLuckCard = (id: number) => {
+    setLuckAnim((prev) => (prev && prev.id === id && !prev.closing ? { ...prev, closing: true } : prev));
+    luckTimersRef.current.push(
+      window.setTimeout(() => {
+        setLuckAnim((prev) => (prev && prev.id === id ? null : prev));
+      }, LUCK_CARD_EXIT_MS)
+    );
+  };
+
+  const showLuckCard = (
+    actorName: string,
+    skillName: string,
+    events: LuckEvent[],
+    anchor?: CoinAnchor | null
+  ): number => {
+    clearLuckTimers();
+    const id = ++luckIdRef.current;
+    setLuckAnim({ id, actorName, skillName, events, phase: 'idle', closing: false, anchor: anchor ?? null });
+    return id;
+  };
+
+  const startLuckFlip = (id: number, keepOpen: boolean, events: LuckEvent[]) => {
+    const hasCoin = events.some((ev) => ev.kind === 'coin');
+    const hasDice = events.some((ev) => ev.kind === 'dice');
+    if (hasCoin) audioEngine.playSound('sfx_coin', scenario.mediaPool ?? []);
+    if (hasDice) audioEngine.playSound('sfx_dice', scenario.mediaPool ?? []);
+    setLuckAnim((prev) => (prev && prev.id === id && prev.phase === 'idle' ? { ...prev, phase: 'rolling' } : prev));
+    // Begin the landing crossfade/scale-down 200ms before the flip ends, then
+    // finish exactly when the spin animation completes (no mid-spin snap).
+    luckTimersRef.current.push(
+      window.setTimeout(() => {
+        setLuckAnim((prev) =>
+          prev && prev.id === id && !prev.closing ? { ...prev, landing: true } : prev
+        );
+      }, COIN_FLIP_MS - COIN_LAND_LEAD_MS)
+    );
+    luckTimersRef.current.push(
+      window.setTimeout(() => {
+        setLuckAnim((prev) =>
+          prev && prev.id === id && !prev.closing ? { ...prev, phase: 'settled', landing: true } : prev
+        );
+      }, COIN_FLIP_MS)
+    );
+    if (!keepOpen) {
+      luckTimersRef.current.push(
+        window.setTimeout(() => closeLuckCard(id), COIN_FLIP_MS + LUCK_CARD_HOLD_AFTER_LAND_MS)
+      );
+    }
+  };
   const [floatingPopups, setFloatingPopups] = useState<
     Array<{ id: string; targetId: string; text: string; color: string }>
   >([]);
@@ -3574,19 +3644,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     }
 
     if (joinLuckAnimPayload) {
-      audioEngine.playSound('sfx_coin', scenario.mediaPool ?? []);
-      setLuckAnim({
-        actorName: joinLuckAnimPayload.actorName,
-        skillName: joinLuckAnimPayload.skillName,
-        events: joinLuckAnimPayload.events,
-        phase: 'rolling',
-      });
-      window.setTimeout(() => {
-        setLuckAnim((prev) => (prev ? { ...prev, phase: 'settled' } : null));
-        window.setTimeout(() => {
-          setLuckAnim(null);
-        }, 500);
-      }, 520);
+      const joinLuckId = showLuckCard(
+        joinLuckAnimPayload.actorName,
+        joinLuckAnimPayload.skillName,
+        joinLuckAnimPayload.events
+      );
+      startLuckFlip(joinLuckId, false, joinLuckAnimPayload.events);
     }
 
     broadcastWorldSnapshot({
@@ -3632,6 +3695,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const previousAction = actionRef.current;
     if (previousAction) {
       setCombatTokenOffset(previousAction.attackerId, 0, 0);
+      if (previousAction.luckId) {
+        clearLuckTimers();
+        setLuckAnim(null);
+      }
       actionRef.current = null;
     }
 
@@ -3759,7 +3826,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const finishSequence = () => {
       if (!seqAlive()) return;
       const action = actionRef.current;
-      if (action) setCombatTokenOffset(action.attackerId, 0, 0);
+      if (action) {
+        setCombatTokenOffset(action.attackerId, 0, 0);
+        // Melee keeps the card/coin visible for the whole sequence; release it
+        // together with the end of the strike (with the blur/fade exit).
+        if (action.luckId) closeLuckCard(action.luckId);
+      }
       actionRef.current = null;
       setBattleAnim(null);
       setActionBusy(false);
@@ -3790,6 +3862,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       const action = actionRef.current;
       if (!action) return;
       action.phase = 'whip';
+      // Execution moment: flip the coin now. Melee keeps the card/coin on
+      // screen until the whole strike/retreat sequence completes.
+      if (action.luckId) {
+        startLuckFlip(action.luckId, opts.attackType === 'melee', opts.luckEvents ?? []);
+      }
       setBattleAnim({
         attackerId: opts.attackerId,
         targetId: resolvedTargetId,
@@ -3999,28 +4076,36 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               side,
             };
 
-      const proceed = () => beginStrike();
       const hasLuck =
         !opts.remote &&
         Boolean(
           opts.luckEvents &&
             opts.luckEvents.some((ev) => ev.kind === 'coin' || ev.kind === 'dice')
         );
-      const luckFn = playLuckAnimationRef.current;
-      if (hasLuck && luckFn) {
-        luckFn(
+      if (hasLuck) {
+        // Show the card (and a stationary coin) now; the flip itself starts at
+        // the strike impact, not while the skill is merely queued/approaching.
+        action.luckId = showLuckCard(
           opts.luckActorName,
           opts.luckSkillName,
           opts.luckEvents ?? [],
-          () => {
-            if (!seqAlive()) return;
-            scheduleSequence(proceed, 0);
-          },
           anchor
         );
-      } else {
-        scheduleSequence(proceed, STANCE_HOLD_MS);
+        if (multiplayerRole === 'host' && effectiveEncounterId) {
+          broadcastWorldSnapshot({
+            lastLuckAnim: {
+              id: `luck_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              encounterId: effectiveEncounterId,
+              actorName: opts.luckActorName,
+              skillName: opts.luckSkillName,
+              events: opts.luckEvents ?? [],
+              at: Date.now(),
+            },
+            includeStaticWorld: false,
+          });
+        }
       }
+      scheduleSequence(beginStrike, STANCE_HOLD_MS);
     };
 
     if (opts.remote) {
@@ -4354,7 +4439,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     }
   };
 
-  const isBusyAnimating = Boolean(battleAnim) || Boolean(luckAnim) || actionBusy;
+  const isBusyAnimating =
+    Boolean(battleAnim) || Boolean(luckAnim && !luckAnim.closing) || actionBusy;
 
   const isLocalPlayersTurn =
     multiplayerRole === 'singleplayer' ||
@@ -4745,23 +4831,27 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         includeStaticWorld: false,
       });
     }
-    const hasCoin = events.some((e) => e.kind === 'coin');
-    const hasDice = events.some((e) => e.kind === 'dice');
-    if (hasCoin) audioEngine.playSound('sfx_coin', scenario.mediaPool ?? []);
-    if (hasDice) audioEngine.playSound('sfx_dice', scenario.mediaPool ?? []);
-    setLuckAnim({ actorName, skillName, events, phase: 'rolling', anchor: anchor ?? null });
-    scheduleSequence(() => {
-      setLuckAnim((prev) => (prev ? { ...prev, phase: 'settled' } : null));
-      scheduleSequence(() => {
-        setLuckAnim(null);
-        onDone();
-      }, 500);
-    }, 520);
+    // Standalone tosses (escape attempts / remote replay) show the card idle
+    // for a beat, then flip once at resolution.
+    const id = showLuckCard(actorName, skillName, events, anchor);
+    luckTimersRef.current.push(
+      window.setTimeout(() => startLuckFlip(id, false, events), 40)
+    );
+    // Resolution callback must survive a later card being replaced.
+    window.setTimeout(() => onDone(), COIN_FLIP_MS + 80);
   };
   playLuckAnimationRef.current = playLuckAnimation;
 
   const executeHeroSkillOnTarget = (skill: Skill, explicitTargetId?: string) => {
-    if (!activeActor || activeActor.kind !== 'hero' || battleAnim || luckAnim || actionBusy) return;
+    if (
+      !activeActor ||
+      activeActor.kind !== 'hero' ||
+      battleAnim ||
+      (luckAnim && !luckAnim.closing) ||
+      actionBusy
+    ) {
+      return;
+    }
     if (!isLocalPlayersTurn) {
       setBanner(`Waiting for ${activeActor.name}'s player...`);
       return;
@@ -4882,7 +4972,15 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
   };
 
   const handleHeroSkill = (skill: Skill) => {
-    if (!activeActor || activeActor.kind !== 'hero' || battleAnim || luckAnim || actionBusy) return;
+    if (
+      !activeActor ||
+      activeActor.kind !== 'hero' ||
+      battleAnim ||
+      (luckAnim && !luckAnim.closing) ||
+      actionBusy
+    ) {
+      return;
+    }
     const cdLeft = activeActor.skillCooldowns?.[skill.id] ?? 0;
     if (cdLeft > 0) {
       setBanner(`${skill.name} is on cooldown (${cdLeft}T remaining)!`);
@@ -10903,6 +11001,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             {luckAnim && (() => {
               return (
                 <div
+                  key={luckAnim.id}
+                  className={`luck-card${luckAnim.closing ? ' closing' : ''}`}
                   style={{
                     position: 'absolute',
                     ...(luckAnim.anchor
@@ -10928,6 +11028,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     background: 'rgba(15, 23, 42, 0.92)',
                     border: '1px solid rgba(250, 204, 21, 0.5)',
                     boxShadow: '0 10px 28px rgba(0,0,0,0.75)',
+                    willChange: 'opacity, filter',
                   }}
                 >
                   <div
@@ -10946,35 +11047,85 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                     {luckAnim.events.map((ev, idx) =>
                       ev.kind === 'coin' ? (
                         <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                          <div
-                            className={luckAnim.phase === 'rolling' ? 'anim-coin-spin' : ''}
-                            style={{
-                              position: 'relative',
-                              width: 48,
-                              height: 48,
-                              borderRadius: '50%',
-                              background:
-                                luckAnim.phase === 'rolling'
-                                  ? 'radial-gradient(circle at 34% 30%, #f6c28b 0%, #d98d4f 38%, #a85a29 68%, #6e3417 100%)'
-                                  : ev.result === 'Heads'
-                                  ? 'radial-gradient(circle at 34% 30%, #f8d3a4 0%, #d99251 40%, #b06331 70%, #7a3b18 100%)'
-                                  : 'radial-gradient(circle at 34% 30%, #c98a5a 0%, #9c5c31 40%, #6f3a1b 72%, #4a230e 100%)',
-                              border: '3px solid #e7a86b',
-                              boxShadow:
-                                luckAnim.phase === 'settled' && ev.result === 'Heads'
-                                  ? '0 0 18px rgba(217, 138, 79, 0.9), inset 0 0 12px rgba(255, 220, 180, 0.45)'
-                                  : '0 4px 12px rgba(0,0,0,0.5), inset 0 0 10px rgba(90, 45, 20, 0.55)',
-                            }}
-                          >
-                            <span
-                              style={{
-                                position: 'absolute',
-                                inset: 6,
-                                borderRadius: '50%',
-                                border: '1px solid rgba(255, 226, 196, 0.35)',
-                              }}
-                            />
-                          </div>
+                          {(() => {
+                            const landed = Boolean(luckAnim.landing || luckAnim.phase === 'settled');
+                            const success = ev.result === 'Heads';
+                            return (
+                              <div
+                                style={{
+                                  width: 48,
+                                  height: 48,
+                                  transform: landed ? 'scale(0.25)' : 'scale(1)',
+                                  transformOrigin: '50% 50%',
+                                  transition: `transform ${COIN_LAND_LEAD_MS}ms cubic-bezier(0.33, 1, 0.68, 1)`,
+                                  willChange: 'transform',
+                                }}
+                              >
+                                <div
+                                  className={luckAnim.phase === 'rolling' ? 'anim-coin-spin' : ''}
+                                  style={{
+                                    position: 'relative',
+                                    width: '100%',
+                                    height: '100%',
+                                    transformStyle: 'preserve-3d',
+                                  }}
+                                >
+                                  {/* Stationary copper flip face */}
+                                  <div
+                                    style={{
+                                      position: 'absolute',
+                                      inset: 0,
+                                      borderRadius: '50%',
+                                      background:
+                                        'radial-gradient(circle at 34% 30%, #f6c28b 0%, #d98d4f 38%, #a85a29 68%, #6e3417 100%)',
+                                      border: '3px solid #e7a86b',
+                                      boxShadow:
+                                        '0 4px 12px rgba(0,0,0,0.5), inset 0 0 10px rgba(90, 45, 20, 0.55)',
+                                      opacity: landed ? 0 : 1,
+                                      transition: `opacity ${COIN_LAND_LEAD_MS}ms linear`,
+                                    }}
+                                  >
+                                    <span
+                                      style={{
+                                        position: 'absolute',
+                                        inset: 6,
+                                        borderRadius: '50%',
+                                        border: '1px solid rgba(255, 226, 196, 0.35)',
+                                      }}
+                                    />
+                                  </div>
+                                  {/* Resolved face (gold heads / silver tails) */}
+                                  <div
+                                    style={{
+                                      position: 'absolute',
+                                      inset: 0,
+                                      borderRadius: '50%',
+                                      background: success
+                                        ? 'radial-gradient(circle at 34% 30%, #fff6cf 0%, #f5d97a 36%, #d4af37 70%, #8a6a12 100%)'
+                                        : 'radial-gradient(circle at 34% 30%, #ffffff 0%, #dbe3ea 36%, #aab4bf 70%, #66707a 100%)',
+                                      border: success ? '3px solid #f5d97a' : '3px solid #c9d3dc',
+                                      boxShadow: success
+                                        ? '0 0 18px rgba(245, 217, 122, 0.95), inset 0 0 12px rgba(255, 248, 214, 0.55)'
+                                        : '0 0 18px rgba(203, 213, 225, 0.9), inset 0 0 12px rgba(255, 255, 255, 0.5)',
+                                      opacity: landed ? 1 : 0,
+                                      transition: `opacity ${COIN_LAND_LEAD_MS}ms linear`,
+                                    }}
+                                  >
+                                    <span
+                                      style={{
+                                        position: 'absolute',
+                                        inset: 6,
+                                        borderRadius: '50%',
+                                        border: success
+                                          ? '1px solid rgba(255, 248, 214, 0.6)'
+                                          : '1px solid rgba(255, 255, 255, 0.65)',
+                                      }}
+                                    />
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })()}
                           <span style={{ fontSize: '0.68rem', color: '#94a3b8' }}>{ev.label}</span>
                         </div>
                       ) : (

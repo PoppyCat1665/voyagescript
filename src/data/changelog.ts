@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev31';
+export const APP_VERSION = 'v3.7.0-dev32';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,18 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev32',
+    date: '2026-12-09',
+    type: 'fix',
+    title: 'Combat Coin Timing, Copper-to-Gold/Silver Landing & Skill Card Blur',
+    highlights: [
+      '**Coin Flips at Resolution (`PlayAdventure.tsx`):** Skill coin cards now appear with a stationary coin while the skill is queued/approaching; the flip only starts at the strike impact.',
+      '**Landing Crossfade & 0.25x Settle (`PlayAdventure.tsx`):** During the final 200ms of the flip the copper face crossfades to gold (Heads/Success) or silver (Tails/Fail) while the coin scales down to 0.25x, finishing exactly as the spin animation ends.',
+      '**Melee Card Persistence (`PlayAdventure.tsx`):** The skill card and coin stay on screen through the entire melee strike/rebound/retreat sequence instead of unmounting early.',
+      '**Skill Card Blur Transitions (`index.css`):** Attack cards enter with `opacity 0→1` + `blur(8px)→0` and exit with a blur-led fade (`blur(0)→8px`, then opacity out), using transform/opacity/filter only and id/timer guards so rapid actions never leave a stuck card.',
+    ],
+  },
   {
     version: 'v3.7.0-dev31',
     date: '2026-12-09',
