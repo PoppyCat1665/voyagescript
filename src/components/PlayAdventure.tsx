@@ -11322,7 +11322,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                                       }}
                                     />
                                   </div>
-                                  {/* Resolved face (gold heads / silver tails) */}
+                                  {/* Resolved face (gold heads / darker copper tails) */}
                                   <div
                                     style={{
                                       position: 'absolute',
@@ -11330,11 +11330,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                                       borderRadius: '50%',
                                       background: success
                                         ? 'radial-gradient(circle at 34% 30%, #fff6cf 0%, #f5d97a 36%, #d4af37 70%, #8a6a12 100%)'
-                                        : 'radial-gradient(circle at 34% 30%, #ffffff 0%, #dbe3ea 36%, #aab4bf 70%, #66707a 100%)',
-                                      border: success ? '3px solid #f5d97a' : '3px solid #c9d3dc',
+                                        : 'radial-gradient(circle at 34% 30%, #c4845a 0%, #8c4820 38%, #5c2b10 72%, #331506 100%)',
+                                      border: success ? '3px solid #f5d97a' : '3px solid #8c4b27',
                                       boxShadow: success
                                         ? '0 0 18px rgba(245, 217, 122, 0.95), inset 0 0 12px rgba(255, 248, 214, 0.55)'
-                                        : '0 0 18px rgba(203, 213, 225, 0.9), inset 0 0 12px rgba(255, 255, 255, 0.5)',
+                                        : '0 0 14px rgba(140, 72, 32, 0.65), inset 0 0 12px rgba(32, 12, 4, 0.72)',
                                       opacity: landed ? 1 : 0,
                                       transition: `opacity ${COIN_LAND_LEAD_MS}ms linear`,
                                     }}
@@ -11346,7 +11346,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                                         borderRadius: '50%',
                                         border: success
                                           ? '1px solid rgba(255, 248, 214, 0.6)'
-                                          : '1px solid rgba(255, 255, 255, 0.65)',
+                                          : '1px solid rgba(212, 146, 102, 0.4)',
                                       }}
                                     />
                                   </div>

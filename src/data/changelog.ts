@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev39';
+export const APP_VERSION = 'v3.7.0-dev40';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev40',
+    date: '2026-12-13',
+    type: 'fix',
+    title: 'Darker Copper Coin Face for Tails',
+    highlights: [
+      '**Darker Copper Tails Coin (`PlayAdventure.tsx`):** Updated the landed **Tails** combat coin face from silver to darker copper, keeping **Copper** while untossed/flipping and **Gold** when landing on **Heads**.',
+    ],
+  },
   {
     version: 'v3.7.0-dev39',
     date: '2026-12-09',

@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev40 (2026-12-13)
+- **Darker Copper Tails Coin (`PlayAdventure.tsx`)**: Combat coins remain copper when untossed/flipping, turn gold on **Heads**, and turn darker copper on **Tails** (replacing silver).
+
 ### v3.7.0-dev39 (2026-12-09)
 - **Built-in TCS Terrains & Textures (`MapEditor.tsx`, `MediaPoolManager.tsx`)**: Added a **TCS Terrains (30)** preset picker (with 1-click individual add/paint and **Add All**) plus live texture preview swatches in the Map Editor, and a collapsible **Built-in TCS Pixel Textures (30)** browser with **Remix in Pool** in the Media Pool.
 
