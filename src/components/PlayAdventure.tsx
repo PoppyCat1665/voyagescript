@@ -116,6 +116,8 @@ import {
   type DiagonalSplitGeometry,
 } from '../engine/combatIntro';
 import { RadialCombatToken } from './RadialCombatToken';
+import { resolveFieldResonance } from '../engine/fieldResonance';
+import { FieldResonanceCylinder, FieldResonanceFloor } from './FieldResonanceBackdrop';
 import { exportSaveVsp, importSaveVsp } from '../engine/scenarioIO';
 import { PARTICLE_PRESETS, ParticleSystem } from '../engine/particleEngine';
 import { computeWorldChecksum } from '../engine/worldChecksum';
@@ -2171,7 +2173,11 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     if (enemyIds.length === 0) return;
     const catalog = overrideCatalog ?? liveEnemiesCatalogRef.current;
     const plc = placementId
-      ? activeMapRef.current?.placements.find((p) => p.id === placementId)
+      ? activeMapRef.current?.placements.find(
+          (p) =>
+            p.id === placementId ||
+            (p.kind === 'spawn_zone' && placementId.startsWith(`${p.id}_sp_`))
+        )
       : undefined;
     const liveFoeMatch = placementId ? liveEnemiesRef.current.find((e) => e.id === placementId) : undefined;
     const trigHeroId = triggerHeroIdOverride ?? localHeroId;
@@ -11074,6 +11080,18 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             boxSizing: 'border-box',
           }}
         >
+          {(() => {
+            const resolvedFieldResonance = resolveFieldResonance(
+              localEncounter?.fieldResonance ?? scenario.rules?.fieldResonance,
+              localEncounter?.advantageState ?? 'normal'
+            );
+            return (
+              <FieldResonanceCylinder
+                preset={resolvedFieldResonance}
+                seed={localEncounter?.encounterId ?? 'combat'}
+              />
+            );
+          })()}
           {/* Top-center Battle Banner */}
           <div data-combat-hud-overlay="true" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 10, flexShrink: 0, gap: 6, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flexWrap: 'wrap' }}>
@@ -11153,6 +11171,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               minHeight: 0,
               overflow: 'visible',
               position: 'relative',
+              zIndex: 2,
               touchAction: 'none',
               padding: isCompactMobile ? '2px 2vw' : '0 6vw',
               paddingBottom:
@@ -11188,6 +11207,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 willChange: 'transform',
               }}
             >
+            <FieldResonanceFloor
+              preset={resolveFieldResonance(
+                localEncounter?.fieldResonance ?? scenario.rules?.fieldResonance,
+                localEncounter?.advantageState ?? 'normal'
+              )}
+            />
             <canvas
               ref={combatParticleCanvasRef}
               style={{

@@ -2,11 +2,13 @@ import type {
   CompareOp,
   ConditionExpr,
   EffectBlock,
+  FieldResonanceMode,
   StatKey,
   TargetScope,
   VarField,
   VarSubject,
 } from '../types/scenario';
+import { normalizeFieldResonance } from './fieldResonance';
 import { validateFormula } from './formula';
 
 let blockCounter = 0;
@@ -1267,3 +1269,12 @@ export function validateBlocks(blocks: EffectBlock[]): string[] {
   walk(blocks);
   return errors;
 }
+
+export function serializeFieldResonance(mode: FieldResonanceMode | undefined): FieldResonanceMode | undefined {
+  return normalizeFieldResonance(mode);
+}
+
+export function deserializeFieldResonance(raw: unknown): FieldResonanceMode | undefined {
+  return normalizeFieldResonance(raw);
+}
+

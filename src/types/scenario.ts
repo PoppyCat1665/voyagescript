@@ -144,6 +144,7 @@ export interface MapPlacement {
   roamMode?: 'stationary' | 'wander_chase';
   aggroRadius?: number;
   battleBgmId?: string;
+  fieldResonance?: FieldResonanceMode;
   spawnRadius?: number;
   spawnCount?: number;
   minPlayerDist?: number;
@@ -568,9 +569,21 @@ export interface ScenarioRules {
   customPlaylists?: CustomBgmPlaylist[];
   audioOverrides?: Record<string, string>;
   combatIntroPreset?: CombatIntroPreset;
+  fieldResonance?: FieldResonanceMode;
 }
 
 export type CombatIntroPreset = 'slash' | 'classic' | 'instant';
+
+export type FieldResonanceMode =
+  | 'legacy'
+  | 'auto'
+  | 'dots'
+  | 'crosshairs'
+  | 'shards'
+  | 'wind'
+  | 'danger';
+
+export type ResolvedFieldResonancePreset = Exclude<FieldResonanceMode, 'auto'>;
 
 export interface CustomBgmPlaylist {
   id: string;
@@ -955,6 +968,7 @@ export interface CombatEncounter {
   actionSeq: number;
   pendingJoiners: PendingJoiner[];
   battleBgmId?: string;
+  fieldResonance?: FieldResonanceMode;
   isBoss: boolean;
   musicContext?: {
     advMode: 'none' | 'hero' | 'enemy';

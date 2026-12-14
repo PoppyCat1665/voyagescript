@@ -1,6 +1,7 @@
 import React from 'react';
 import { Flame, Globe, Plus, Sliders, Trash2 } from 'lucide-react';
-import type { CombatIntroPreset, EffectBlock, MediaAsset, ScenarioRules, VariableDef } from '../types/scenario';
+import type { CombatIntroPreset, EffectBlock, FieldResonanceMode, MediaAsset, ScenarioRules, VariableDef } from '../types/scenario';
+import { FIELD_RESONANCE_OPTIONS } from '../engine/fieldResonance';
 import { EffectBuilder } from './EffectBuilder';
 
 interface VariablesEditorProps {
@@ -219,6 +220,22 @@ export const VariablesEditor: React.FC<VariablesEditorProps> = ({
                 <option value="slash">Diagonal Slash (Default)</option>
                 <option value="classic">Classic</option>
                 <option value="instant">Instant (No Delay)</option>
+              </select>
+            </div>
+            <div>
+              <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Field Resonance (Combat Backdrop)</label>
+              <select
+                style={{ width: '100%' }}
+                value={rules.fieldResonance ?? 'auto'}
+                onChange={(e) =>
+                  onChangeRules({ ...rules, fieldResonance: e.target.value as FieldResonanceMode })
+                }
+              >
+                {FIELD_RESONANCE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
               </select>
             </div>
           </div>

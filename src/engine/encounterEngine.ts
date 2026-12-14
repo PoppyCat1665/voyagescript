@@ -495,6 +495,7 @@ export function createEncounterFromProximity(
     actionSeq: 0,
     pendingJoiners: [],
     battleBgmId: input.placement?.battleBgmId,
+    fieldResonance: input.placement?.fieldResonance ?? input.rules?.fieldResonance ?? 'auto',
     isBoss,
     victoryResult: null,
   };

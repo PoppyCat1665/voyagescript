@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev45 (2026-12-14)
+- **Field Resonance 3D Combat Backdrop (`FieldResonanceBackdrop.tsx`, `fieldResonance.ts`, `VariablesEditor.tsx`, `MapEditor.tsx`, `PlayAdventure.tsx`)**: Added configurable **Field Resonance** combat backdrops (`Classic (Legacy)`, `Auto-Sync`, `Pulse Dots`, `Tactical Reticles`, `Prism Shards`, `Gale Streaks`, `Danger Alert (!)`) in Scenario Combat Rules (defaulting to `Auto-Sync`) and per-encounter Enemy / Spawn Zone overrides, featuring a parallax radially masked tactical floor grid + centered geometric ring and a full-screen 3D rotating cylinder sweep (`perspective: 1650px`).
+
 ### v3.7.0-dev44 (2026-12-14)
 - **In-Front Projectile Coin Card & Remove Gameplay Map Switcher (`PlayAdventure.tsx`)**: Anchored projectile/non-melee coin toss cards in front of the acting unit (`right` for heroes, `left` for enemies) and removed the manual map switcher dropdown from the PlayAdventure top-left HUD bar.
 

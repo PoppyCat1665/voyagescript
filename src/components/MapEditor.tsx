@@ -8,6 +8,7 @@ import type {
   CustomTerrainDef,
   DialogueTree,
   DoorCondition,
+  FieldResonanceMode,
   Monster,
   MonsterSkillStep,
   MonsterTargetRule,
@@ -28,6 +29,7 @@ import { BUILTIN_TERRAINS, BUILTIN_TEXTURES, resolveTextureAsset } from '../data
 import { DialogueNodeGraphModal } from './DialogueNodeGraphModal';
 import { createStarterDialogueTree } from '../engine/npcDialogueEngine';
 import { STARTER_SOUNDS } from '../engine/audioEngine';
+import { FIELD_RESONANCE_OPTIONS } from '../engine/fieldResonance';
 import {
   DECORATIONS,
   DECORATION_BY_ID,
@@ -1493,6 +1495,25 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                   )}
                 </select>
               </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.8rem' }}>
+                <Sparkles size={13} color="var(--cyan)" />
+                <select
+                  value={enemyNode.fieldResonance ?? ''}
+                  onChange={(e) =>
+                    updateEnemyNode({
+                      fieldResonance: (e.target.value || undefined) as FieldResonanceMode | undefined,
+                    })
+                  }
+                  title="Optional encounter-specific Field Resonance combat backdrop override"
+                >
+                  <option value="">Field Resonance: Scenario Default</option>
+                  {FIELD_RESONANCE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      Field Resonance: {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <strong style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>
@@ -2818,6 +2839,25 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                         {pl.label || pl.id}
                       </option>
                     ))}
+                </select>
+              </label>
+              <label style={{ fontSize: '0.8rem', color: 'var(--muted)' }} title="Optional Field Resonance combat backdrop override for encounters spawned by this zone">
+                Field Resonance:
+                <select
+                  style={{ marginLeft: 4, maxWidth: 210 }}
+                  value={zone.fieldResonance ?? ''}
+                  onChange={(e) =>
+                    updateZone({
+                      fieldResonance: (e.target.value || undefined) as FieldResonanceMode | undefined,
+                    })
+                  }
+                >
+                  <option value="">Scenario Default</option>
+                  {FIELD_RESONANCE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
                 </select>
               </label>
             </div>

@@ -1014,4 +1014,106 @@ textarea:focus {
   }
 }
 
+/* ==================== Field Resonance Combat Backdrop ==================== */
+@keyframes fr-grid-drift {
+  0% {
+    transform: translate3d(0px, 0px, 0);
+  }
+  100% {
+    transform: translate3d(56px, 56px, 0);
+  }
+}
+
+@keyframes fr-ring-spin-cw {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fr-ring-spin-ccw {
+  0% {
+    transform: rotate(360deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes fr-dot-pulse {
+  0%,
+  100% {
+    transform: scale(0.68);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scale(1.22);
+    opacity: 1;
+  }
+}
+
+@keyframes fr-cylinder-sweep {
+  0% {
+    transform: translate3d(-75vw, -50%, calc(var(--fr-z, 0px) - 240px)) rotateY(-88deg) rotateZ(var(--fr-angle, 0deg)) scale(var(--fr-scale, 1));
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.68;
+  }
+  50% {
+    transform: translate3d(50vw, -50%, calc(var(--fr-z, 0px) + 110px)) rotateY(0deg) rotateZ(var(--fr-angle, 0deg)) scale(var(--fr-scale, 1));
+    opacity: 0.9;
+  }
+  88% {
+    opacity: 0.68;
+  }
+  100% {
+    transform: translate3d(175vw, -50%, calc(var(--fr-z, 0px) - 240px)) rotateY(88deg) rotateZ(var(--fr-angle, 0deg)) scale(var(--fr-scale, 1));
+    opacity: 0;
+  }
+}
+
+.field-resonance-grid-drift {
+  animation: fr-grid-drift 18s linear infinite;
+  will-change: transform;
+}
+
+.field-resonance-ring-cw {
+  animation: fr-ring-spin-cw 48s linear infinite;
+}
+
+.field-resonance-ring-ccw {
+  animation: fr-ring-spin-ccw 64s linear infinite;
+}
+
+.field-resonance-cylinder-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+  perspective: 1650px;
+  perspective-origin: 50% 50%;
+  transform-style: preserve-3d;
+}
+
+.field-resonance-cylinder-item {
+  position: absolute;
+  left: 0;
+  pointer-events: none;
+  transform-style: preserve-3d;
+  animation-name: fr-cylinder-sweep;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+.field-resonance-dot {
+  animation: fr-dot-pulse 2.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+
 

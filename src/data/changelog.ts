@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev44';
+export const APP_VERSION = 'v3.7.0-dev45';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev45',
+    date: '2026-12-14',
+    type: 'mini',
+    title: 'Field Resonance Animated 3D Combat Backdrop System',
+    highlights: [
+      '**Schema, Migration & Codec (`scenario.ts`, `fieldResonance.ts`, `scenarioMigration.ts`, `scriptCodec.ts`):** Added `fieldResonance` (`legacy` | `auto` | `dots` | `crosshairs` | `shards` | `wind` | `danger`) on `ScenarioRules`, `MapPlacement`, and `CombatEncounter`, defaulting to `Auto-Sync (Match Encounter)` when unset so scenarios automatically match encounter advantage state while allowing explicit `Classic (Legacy)` opt-out.',
+      '**Scenario & Map Editor Selectors (`VariablesEditor.tsx`, `MapEditor.tsx`):** Added scenario-wide **Field Resonance** default in Combat Rules plus optional per-encounter overrides on Enemy placements and Monster Spawn Zones.',
+      '**Parallax 3D Rotating Cylinder Combat Backdrop (`FieldResonanceBackdrop.tsx`, `PlayAdventure.tsx`, `index.css`):** Added a purely decorative `pointer-events: none` tactical floor grid + centered geometric ring inside the zoom/pan camera layer (zero text on floor) paired with a full-screen `perspective: 1650px` 3D cylinder sweep behind the arena (`Pulse Dots`, `Tactical Reticles`, `Prism Shards`, `Gale Streaks`, and `Danger Alert (!)`).',
+    ],
+  },
   {
     version: 'v3.7.0-dev44',
     date: '2026-12-14',

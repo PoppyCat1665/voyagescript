@@ -2,11 +2,15 @@ import type {
   CombatantState,
   EffectBlock,
   Hero,
+  MapPlacement,
   Monster,
   Scenario,
+  ScenarioMap,
+  ScenarioRules,
   Skill,
   VoyageScriptSave,
 } from '../types/scenario';
+import { normalizeFieldResonance } from './fieldResonance';
 
 const SCOPE_MAP: Record<string, string> = {
   all_enemies: 'all_monsters',
@@ -130,8 +134,39 @@ export function migrateLegacyScenario(raw: unknown): Scenario {
     (obj.globalMonsterDefeat ?? legacyGlobalEnemyDefeat) as EffectBlock[] | undefined
   );
 
+  const migratePlacement = (p: MapPlacement): MapPlacement => {
+    const normalized = normalizeFieldResonance(p.fieldResonance);
+    if (p.fieldResonance === undefined && normalized === undefined) return p;
+    const { fieldResonance: _drop, ...restP } = p;
+    return normalized ? { ...restP, fieldResonance: normalized } : restP;
+  };
+
+  const migrateMap = (m: ScenarioMap | undefined): ScenarioMap | undefined => {
+    if (!m || typeof m !== 'object') return m;
+    return {
+      ...m,
+      placements: Array.isArray(m.placements) ? m.placements.map(migratePlacement) : [],
+    };
+  };
+
+  const rawRules = obj.rules as ScenarioRules | undefined;
+  let migratedRules = rawRules;
+  if (rawRules && typeof rawRules === 'object' && 'fieldResonance' in rawRules) {
+    const normalizedRule = normalizeFieldResonance(rawRules.fieldResonance);
+    const { fieldResonance: _dropRule, ...restRules } = rawRules;
+    migratedRules = normalizedRule ? { ...restRules, fieldResonance: normalizedRule } : restRules;
+  }
+
+  const migratedMap = obj.map ? migrateMap(obj.map as ScenarioMap) : undefined;
+  const migratedMaps = Array.isArray(obj.maps)
+    ? (obj.maps as ScenarioMap[]).map((m) => migrateMap(m)!)
+    : undefined;
+
   return {
     ...(rest as unknown as Scenario),
+    ...(migratedRules !== undefined ? { rules: migratedRules } : {}),
+    ...(migratedMap !== undefined ? { map: migratedMap } : {}),
+    ...(migratedMaps !== undefined ? { maps: migratedMaps } : {}),
     heroes: rawHeroes.map((h) => migrateHero(h as Record<string, unknown>)),
     monsters: rawMonsters.map((m) => migrateMonster(m as Record<string, unknown>)),
     globalTurnStart: migrateEffectBlocks(obj.globalTurnStart as EffectBlock[] | undefined),
