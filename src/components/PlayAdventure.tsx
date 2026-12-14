@@ -3954,10 +3954,13 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
 
     const spawnImpactBurst = () => {
       if (particleCfg && opts.particleRef?.mode !== 'caster') {
+        const liveTarget =
+          (resolvedTargetId ? getCombatLocalCenter(getCombatTokenEl(resolvedTargetId)) : null) ??
+          targetPoint;
         combatParticleSysRef.current?.spawnBurst(
           particleCfg,
-          targetPoint.x + pOffX,
-          targetPoint.y + pOffY,
+          liveTarget.x + pOffX,
+          liveTarget.y + pOffY,
           pRot,
           pScale
         );
@@ -4583,11 +4586,13 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       sys.update(dt);
 
       const canvas = combatParticleCanvasRef.current;
-      const arena = arenaRef.current;
-      if (canvas && arena) {
-        if (canvas.width !== arena.clientWidth || canvas.height !== arena.clientHeight) {
-          canvas.width = arena.clientWidth;
-          canvas.height = arena.clientHeight;
+      const layer = cameraLayerRef.current;
+      if (canvas && layer) {
+        const targetW = layer.clientWidth || canvas.clientWidth;
+        const targetH = layer.clientHeight || canvas.clientHeight;
+        if (targetW > 0 && targetH > 0 && (canvas.width !== targetW || canvas.height !== targetH)) {
+          canvas.width = targetW;
+          canvas.height = targetH;
         }
         const ctx = canvas.getContext('2d');
         if (ctx) {
