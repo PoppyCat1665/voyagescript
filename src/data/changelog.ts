@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev43';
+export const APP_VERSION = 'v3.7.0-dev44';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev44',
+    date: '2026-12-14',
+    type: 'fix',
+    title: 'In-Front Projectile Coin Card & Remove Gameplay Map Switcher',
+    highlights: [
+      '**Projectile Coin Toss Card Positioning (`PlayAdventure.tsx`):** Non-melee/projectile skill coin toss cards now anchor **in front** of the acting token (`right` of the hero token, `left` of the enemy token) instead of behind it, while melee walk-up cards remain behind the attacker so they never cover the target.',
+      '**Gameplay HUD Cleanup (`PlayAdventure.tsx`):** Removed the manual map switcher `<select>` dropdown from the top-left PlayAdventure HUD bar so players transition between areas strictly through scenario portals, events, and scripts.',
+    ],
+  },
   {
     version: 'v3.7.0-dev43',
     date: '2026-12-14',

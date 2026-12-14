@@ -4246,7 +4246,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     actorKind: 'hero' | 'monster',
     skillName: string,
     luckEvents: LuckEvent[],
-    pointOverride?: CameraPoint
+    pointOverride?: CameraPoint,
+    inFront = false
   ): CoinAnchor | null => {
     const atkEl = getCombatTokenEl(actorId);
     const tokenCenter = pointOverride ?? getCombatLocalCenter(atkEl);
@@ -4267,7 +4268,13 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         : 26;
 
     const gap = 20;
-    const side: CoinAnchorSide = actorKind === 'hero' ? 'left' : 'right';
+    const side: CoinAnchorSide = inFront
+      ? actorKind === 'hero'
+        ? 'right'
+        : 'left'
+      : actorKind === 'hero'
+      ? 'left'
+      : 'right';
     let x = side === 'left' ? tokenCenter.x - outerHudRadius - gap : tokenCenter.x + outerHudRadius + gap;
     let y = tokenCenter.y;
 
@@ -4414,7 +4421,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         params.actor.instanceId,
         params.actor.kind,
         params.skill.name,
-        luckEvents
+        luckEvents,
+        undefined,
+        params.attackType !== 'melee'
       );
       activeLuckId = showLuckCard(params.actor.name, params.skill.name, luckEvents, anchor);
       if (multiplayerRole === 'host' && params.encounterId) {
@@ -10394,28 +10403,9 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               }}
             >
               <Compass size={isCompactMobile ? 13 : 15} color="var(--gold)" />
-              {(!isCompactMobile || maps.length <= 1) && (
-                <strong style={{ fontSize: isCompactMobile ? '0.76rem' : '0.9rem', color: '#f8fafc' }}>
-                  {activeMap.name}
-                </strong>
-              )}
-              {maps.length > 1 && (
-                <select
-                  value={activeMap.id}
-                  onChange={(e) => switchMapArea(e.target.value)}
-                  style={{
-                    fontSize: isCompactMobile ? '0.7rem' : '0.74rem',
-                    padding: '2px 5px',
-                    maxWidth: isCompactMobile ? 145 : undefined,
-                  }}
-                >
-                  {maps.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
-              )}
+              <strong style={{ fontSize: isCompactMobile ? '0.76rem' : '0.9rem', color: '#f8fafc' }}>
+                {activeMap.name}
+              </strong>
               <input
                 ref={vspInputRef}
                 type="file"

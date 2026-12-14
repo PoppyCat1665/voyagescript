@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev44 (2026-12-14)
+- **In-Front Projectile Coin Card & Remove Gameplay Map Switcher (`PlayAdventure.tsx`)**: Anchored projectile/non-melee coin toss cards in front of the acting unit (`right` for heroes, `left` for enemies) and removed the manual map switcher dropdown from the PlayAdventure top-left HUD bar.
+
 ### v3.7.0-dev43 (2026-12-14)
 - **Combat Drag-to-Pan, Skill Auto-Zoom & 3s Enemy Cursor (`PlayAdventure.tsx`, `combatHud.ts`)**: Added Limbus-style mouse/touch drag-to-pan (`6px` threshold, zoom-proportional clamping, HUD exclusion, auto-reset), skill-side `1.2x` auto-zoom with hover-token focus, and human-like enemy cursor deliberation with decoy hovers hard-capped at `≤ 3.0s`.
 
