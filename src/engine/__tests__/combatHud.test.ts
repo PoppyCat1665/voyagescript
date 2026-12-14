@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  buildEnemyDeliberationPlan,
+  clampPlayfieldPanOffset,
+  classifySkillCameraFocus,
   COMBAT_HUD_STYLE_STORAGE_KEY,
   computeRadialDashOffset,
   DEFAULT_COMBAT_HUD_STYLE,
   describeSvgArc,
+  ENEMY_DELIBERATION_MAX_MS,
   getSavedCombatHudStyle,
   getSpDynamicColor,
   resetCombatHudStyle,
@@ -73,5 +77,53 @@ describe('combatHud style persistence & radial helpers', () => {
     const arc = describeSvgArc(50, 50, 40, 190, 255, 1);
     expect(arc.startsWith('M ')).toBe(true);
     expect(arc).toContain(' A 40.00 40.00 0 0 1 ');
+  });
+
+  it('classifies support/ally/self vs offensive/enemy skills for camera focus', () => {
+    expect(classifySkillCameraFocus({ attackType: 'support', target: 'single_hero' })).toBe('ally');
+    expect(classifySkillCameraFocus({ attackType: 'melee', target: 'self' })).toBe('ally');
+    expect(classifySkillCameraFocus({ target: 'all_heroes' })).toBe('ally');
+    expect(classifySkillCameraFocus({ attackType: 'support', blocks: [{ type: 'heal' }] })).toBe('ally');
+    expect(classifySkillCameraFocus({ attackType: 'ranged', target: 'single_monster' })).toBe('enemy');
+    expect(classifySkillCameraFocus({ attackType: 'melee', target: 'all_monsters' })).toBe('enemy');
+    expect(classifySkillCameraFocus({ blocks: [{ type: 'damage' }] })).toBe('enemy');
+  });
+
+  it('clamps playfield pan offset proportionally to zoom level', () => {
+    const atNeutral = clampPlayfieldPanOffset(500, -500, 1, 500, 300);
+    expect(atNeutral).toEqual({ x: 72, y: -44 });
+
+    const zoomed = clampPlayfieldPanOffset(500, -500, 1.4, 500, 300);
+    expect(zoomed.x).toBeGreaterThan(72);
+    expect(zoomed.y).toBeLessThan(-44);
+  });
+
+  it('builds enemy deliberation plans strictly under 3.0s with ordered steps', () => {
+    const planWithDecoys = buildEnemyDeliberationPlan({
+      chosenSkillId: 'sk_1',
+      decoySkillId: 'sk_2',
+      chosenTargetId: 'hero_1',
+      decoyTargetId: 'hero_2',
+      rng: () => 0.1, // triggers decoy hovers (< 0.7)
+    });
+    expect(planWithDecoys.decoySkillId).toBe('sk_2');
+    expect(planWithDecoys.decoyTargetId).toBe('hero_2');
+    expect(planWithDecoys.hoverDecoySkillAt!).toBeLessThan(planWithDecoys.moveChosenSkillAt);
+    expect(planWithDecoys.moveChosenSkillAt).toBeLessThan(planWithDecoys.clickSkillAt);
+    expect(planWithDecoys.clickSkillAt).toBeLessThan(planWithDecoys.hoverDecoyTargetAt!);
+    expect(planWithDecoys.hoverDecoyTargetAt!).toBeLessThan(planWithDecoys.moveChosenTargetAt);
+    expect(planWithDecoys.moveChosenTargetAt).toBeLessThan(planWithDecoys.clickTargetAt);
+    expect(planWithDecoys.clickTargetAt).toBeLessThan(planWithDecoys.executeAt);
+    expect(planWithDecoys.executeAt).toBeLessThanOrEqual(ENEMY_DELIBERATION_MAX_MS);
+
+    // Even worst-case rng near 0.99 must stay <= 3000ms
+    const fastMaxPlan = buildEnemyDeliberationPlan({
+      chosenSkillId: 'sk_1',
+      decoySkillId: 'sk_2',
+      chosenTargetId: 'hero_1',
+      decoyTargetId: 'hero_2',
+      rng: () => 0.69,
+    });
+    expect(fastMaxPlan.executeAt).toBeLessThanOrEqual(ENEMY_DELIBERATION_MAX_MS);
   });
 });

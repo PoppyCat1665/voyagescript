@@ -90,10 +90,15 @@ import {
 } from '../engine/levelUpEngine';
 import { audioEngine, pickRandomBgmId, resolveBgmSelection } from '../engine/audioEngine';
 import {
+  buildEnemyDeliberationPlan,
+  clampPlayfieldPanOffset,
+  classifySkillCameraFocus,
+  ENEMY_DELIBERATION_MAX_MS,
   getSavedCombatHudStyle,
   resetCombatHudStyle,
   setSavedCombatHudStyle,
   type CombatHudStyle,
+  type SkillCameraFocusSide,
 } from '../engine/combatHud';
 import {
   COMBAT_MOTION_BLUR_INTENSITY,
@@ -1000,6 +1005,18 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   const cameraLayerRef = useRef<HTMLDivElement>(null);
   const cameraStateRef = useRef({ x: 0, y: 0, scale: 1 });
   const cameraModeRef = useRef<CombatCameraMode>({ type: 'neutral', lambda: CAMERA_NEUTRAL_LAMBDA });
+  const panOffsetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const panTargetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const panDragRef = useRef<{
+    active: boolean;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startPanX: number;
+    startPanY: number;
+    didDrag: boolean;
+  } | null>(null);
+  const suppressArenaClickRef = useRef(false);
   const cameraRafRef = useRef<number | null>(null);
   const cameraLastTsRef = useRef<number>(0);
   const actionRef = useRef<ActiveCombatAction | null>(null);
@@ -1277,6 +1294,76 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     row.style.setProperty('--action-offset-y', `${y}px`);
   };
 
+  const resetPlayfieldPan = useCallback(() => {
+    panTargetRef.current = { x: 0, y: 0 };
+    panDragRef.current = null;
+  }, []);
+
+  const focusCombatCameraOnSide = useCallback(
+    (side: SkillCameraFocusSide, hoveredTokenId?: string | null) => {
+      if (actionRef.current || inspectedCombatantIdRef.current) return;
+      const layer = cameraLayerRef.current;
+      if (!layer) return;
+      const unitEls = Array.from(
+        layer.querySelectorAll(
+          side === 'ally'
+            ? '[data-combatant-id]'
+            : '[data-combatant-id]'
+        )
+      ) as HTMLElement[];
+      // Match living tokens on the requested side using localEncounter combatants
+      const encId = effectiveEncounterIdRef.current;
+      const encCombatants = encId ? encountersRef.current[encId]?.combatants ?? [] : [];
+      const sideIds = new Set(
+        encCombatants
+          .filter((c) => c.currentHp > 0 && (side === 'ally' ? c.kind === 'hero' : c.kind === 'monster'))
+          .map((c) => c.instanceId)
+      );
+      const matchingEls = unitEls.filter((el) => {
+        const cid = el.getAttribute('data-combatant-id');
+        return cid ? sideIds.has(cid) : false;
+      });
+      if (matchingEls.length === 0) return;
+
+      let sumX = 0;
+      let sumY = 0;
+      let count = 0;
+      for (const el of matchingEls) {
+        const pt = getCombatLocalCenter(el);
+        if (pt) {
+          sumX += pt.x;
+          sumY += pt.y;
+          count += 1;
+        }
+      }
+      if (count === 0) return;
+      let focusX = sumX / count;
+      let focusY = sumY / count;
+
+      if (hoveredTokenId && sideIds.has(hoveredTokenId)) {
+        const hoveredEl = getCombatTokenEl(hoveredTokenId);
+        const hPt = getCombatLocalCenter(hoveredEl);
+        if (hPt) {
+          focusX = focusX * 0.55 + hPt.x * 0.45;
+          focusY = focusY * 0.55 + hPt.y * 0.45;
+        }
+      }
+
+      cameraModeRef.current = {
+        type: 'follow',
+        point: { x: focusX, y: focusY },
+        scale: 1.2,
+        lambda: 7.5,
+      };
+    },
+    []
+  );
+
+  const resetCombatCameraToNeutral = useCallback(() => {
+    if (actionRef.current || inspectedCombatantIdRef.current) return;
+    cameraModeRef.current = { type: 'neutral', lambda: CAMERA_NEUTRAL_LAMBDA };
+  }, []);
+
   const clearSequenceTimers = useCallback(() => {
     for (const id of sequenceTimersRef.current) window.clearTimeout(id);
     sequenceTimersRef.current = [];
@@ -1327,6 +1414,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         ) ?? null
       : null;
   const effectiveEncounterId = localEncounterId ?? pendingJoinEncounter?.encounterId ?? null;
+  const effectiveEncounterIdRef = useRef<string | null>(null);
+  effectiveEncounterIdRef.current = effectiveEncounterId;
   const localEncounter = effectiveEncounterId ? encounters[effectiveEncounterId] ?? null : null;
   const isPendingJoinerInCombat = Boolean(pendingJoinEncounter);
   const combatants = localEncounter ? localEncounter.combatants : [];
@@ -4638,7 +4727,22 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         cam.x = clampNumber(cam.x, -maxX, maxX);
         cam.y = clampNumber(cam.y, -maxY, maxY);
 
-        layer.style.transform = `translate3d(${cam.x.toFixed(2)}px, ${cam.y.toFixed(
+        const panLambda = panDragRef.current?.didDrag ? 22 : 10;
+        const panAlpha = 1 - Math.exp(-panLambda * dt);
+        const targetPan = action || inspectedCombatantIdRef.current ? { x: 0, y: 0 } : panTargetRef.current;
+        panOffsetRef.current.x += (targetPan.x - panOffsetRef.current.x) * panAlpha;
+        panOffsetRef.current.y += (targetPan.y - panOffsetRef.current.y) * panAlpha;
+        const clampedPan = clampPlayfieldPanOffset(
+          panOffsetRef.current.x,
+          panOffsetRef.current.y,
+          cam.scale,
+          centerX,
+          centerY
+        );
+        const applyPanX = action || inspectedCombatantIdRef.current ? 0 : clampedPan.x;
+        const applyPanY = action || inspectedCombatantIdRef.current ? 0 : clampedPan.y;
+
+        layer.style.transform = `translate3d(${(cam.x + applyPanX).toFixed(2)}px, ${(cam.y + applyPanY).toFixed(
           2
         )}px, 0) scale(${cam.scale.toFixed(4)})`;
         layer.style.setProperty('--camera-scale', cam.scale.toFixed(4));
@@ -4712,6 +4816,102 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       }
     };
   }, [inCombat, victoryResult]);
+
+  // Limbus-style Drag-to-Pan window pointer tracking (6px threshold, proportional clamp)
+  useEffect(() => {
+    if (!inCombat || victoryResult) {
+      panDragRef.current = null;
+      panTargetRef.current = { x: 0, y: 0 };
+      panOffsetRef.current = { x: 0, y: 0 };
+      return;
+    }
+
+    const onPointerMove = (e: PointerEvent) => {
+      const drag = panDragRef.current;
+      if (!drag || !drag.active || e.pointerId !== drag.pointerId) return;
+      const dx = e.clientX - drag.startX;
+      const dy = e.clientY - drag.startY;
+      if (!drag.didDrag) {
+        if (Math.hypot(dx, dy) < 6) return;
+        drag.didDrag = true;
+        suppressArenaClickRef.current = true;
+        setHoveredCombatantId(null);
+      }
+      const layer = cameraLayerRef.current;
+      const halfW = (layer?.clientWidth || window.innerWidth) / 2;
+      const halfH = (layer?.clientHeight || window.innerHeight) / 2;
+      const clamped = clampPlayfieldPanOffset(
+        drag.startPanX + dx,
+        drag.startPanY + dy,
+        cameraStateRef.current.scale || 1,
+        halfW,
+        halfH
+      );
+      panTargetRef.current = clamped;
+    };
+
+    const endDrag = (e: PointerEvent) => {
+      const drag = panDragRef.current;
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      const hadDragged = drag.didDrag;
+      panDragRef.current = null;
+      if (hadDragged) {
+        window.setTimeout(() => {
+          suppressArenaClickRef.current = false;
+        }, 80);
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', endDrag);
+      window.removeEventListener('pointercancel', endDrag);
+    };
+  }, [inCombat, victoryResult]);
+
+  // Smoothly reset playfield pan when turn changes, skill selection changes, or attack begins
+  useEffect(() => {
+    resetPlayfieldPan();
+  }, [
+    inCombat,
+    activeActor?.instanceId,
+    pendingTargetAction,
+    pendingConfirmSkill,
+    actionBusy,
+    resetPlayfieldPan,
+  ]);
+
+  // Skill-Type Auto-Zoom & Hover Focus during Player Turn
+  useEffect(() => {
+    if (!inCombat || victoryResult || actionBusy || inspectedCombatantId) return;
+    if (pendingTargetAction?.kind === 'skill') {
+      const side = classifySkillCameraFocus(pendingTargetAction.skill);
+      focusCombatCameraOnSide(side, hoveredCombatantId);
+      return;
+    }
+    if (pendingConfirmSkill) {
+      const side = classifySkillCameraFocus(pendingConfirmSkill);
+      focusCombatCameraOnSide(side, hoveredCombatantId);
+      return;
+    }
+    if (!enemyAiPreview && !actionRef.current) {
+      resetCombatCameraToNeutral();
+    }
+  }, [
+    inCombat,
+    victoryResult,
+    actionBusy,
+    inspectedCombatantId,
+    pendingTargetAction,
+    pendingConfirmSkill,
+    hoveredCombatantId,
+    enemyAiPreview,
+    focusCombatCameraOnSide,
+    resetCombatCameraToNeutral,
+  ]);
 
   const spawnPopupsFromDiff = (before: CombatantState[], after: CombatantState[]) => {
     const nextPopups: Array<{ id: string; targetId: string; text: string; color: string }> = [];
@@ -4920,59 +5120,160 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const gridEl = skillGridRef.current;
     const startPos = getRelCenter(gridEl, 40, 420);
 
+    const otherSkills = activeActor.skills.filter((s) => s.id !== chosenSkill.id);
+    const decoySkill =
+      otherSkills.length > 0
+        ? otherSkills[Math.floor(Math.random() * otherSkills.length)]
+        : undefined;
+    const candidateTargets = isAllyTargeted ? aliveEnemies : aliveHeroes;
+    const otherTargets = candidateTargets.filter((c) => c.instanceId !== target.instanceId);
+    const decoyTarget =
+      otherTargets.length > 0
+        ? otherTargets[Math.floor(Math.random() * otherTargets.length)]
+        : undefined;
+
+    const getEnemySkillCameraSide = (sk: Skill): SkillCameraFocusSide => {
+      const t = sk.target ?? '';
+      if (t === 'single_hero' || t === 'random_hero' || t === 'all_heroes' || t === 'random_all') {
+        return 'ally';
+      }
+      if (t === 'self' || t === 'single_monster' || t === 'random_monster' || t === 'all_monsters') {
+        return 'enemy';
+      }
+      return classifySkillCameraFocus(sk) === 'ally' ? 'enemy' : 'ally';
+    };
+    const chosenFocusSide: SkillCameraFocusSide = isAllyTargeted
+      ? 'enemy'
+      : getEnemySkillCameraSide(chosenSkill);
+
+    const plan = buildEnemyDeliberationPlan({
+      chosenSkillId: chosenSkill.id,
+      decoySkillId: decoySkill?.id,
+      chosenTargetId: target.instanceId,
+      decoyTargetId: decoyTarget?.instanceId,
+    });
+
+    const timers: number[] = [];
+    let executed = false;
+
     setBanner(`${activeActor.name} is choosing an action...`);
     setEnemyAiPreview({
-      skillId: chosenSkill.id,
+      skillId: plan.decoySkillId ?? chosenSkill.id,
       targetId: target.instanceId,
       step: 'start',
       cursorX: startPos.x,
       cursorY: startPos.y,
     });
 
-    const tMoveSkill = setTimeout(() => {
-      const btn = skillGridRef.current?.querySelector(`[data-skill-id="${chosenSkill.id}"]`) as HTMLElement | null;
-      const pos = getRelCenter(btn, startPos.x + 80, startPos.y);
-      setEnemyAiPreview({
-        skillId: chosenSkill.id,
-        targetId: target.instanceId,
-        step: 'moving_skill',
-        cursorX: pos.x,
-        cursorY: pos.y,
-      });
-    }, 100);
-
-    const tClickSkill = setTimeout(() => {
-      setEnemyAiPreview((prev) => (prev ? { ...prev, step: 'clicking_skill' } : null));
-    }, 520);
-
-    const tMoveTarget = setTimeout(() => {
-      setBanner(
-        isAllyTargeted
-          ? `${activeActor.name} targets ${target.instanceId === activeActor.instanceId ? 'self' : target.name} with "${chosenSkill.name}"...`
-          : `${activeActor.name} targets ${target.name} with "${chosenSkill.name}"...`
+    if (plan.hoverDecoySkillAt !== undefined && decoySkill) {
+      timers.push(
+        window.setTimeout(() => {
+          if (executed) return;
+          const btn = skillGridRef.current?.querySelector(
+            `[data-skill-id="${decoySkill.id}"]`
+          ) as HTMLElement | null;
+          const pos = getRelCenter(btn, startPos.x + 60, startPos.y);
+          focusCombatCameraOnSide(getEnemySkillCameraSide(decoySkill));
+          setEnemyAiPreview({
+            skillId: decoySkill.id,
+            targetId: target.instanceId,
+            step: 'moving_skill',
+            cursorX: pos.x,
+            cursorY: pos.y,
+          });
+        }, plan.hoverDecoySkillAt)
       );
-      const tokenEl = battleContainerRef.current?.querySelector(
-        `[data-combatant-id="${target.instanceId}"]`
-      ) as HTMLElement | null;
-      const pos = getRelCenter(tokenEl, isAllyTargeted ? 720 : 220, 220);
-      setEnemyAiPreview((prev) =>
-        prev
-          ? {
-              ...prev,
-              step: 'moving_target',
-              cursorX: pos.x,
-              cursorY: pos.y,
-            }
-          : null
+    }
+
+    timers.push(
+      window.setTimeout(() => {
+        if (executed) return;
+        const btn = skillGridRef.current?.querySelector(
+          `[data-skill-id="${chosenSkill.id}"]`
+        ) as HTMLElement | null;
+        const pos = getRelCenter(btn, startPos.x + 80, startPos.y);
+        focusCombatCameraOnSide(chosenFocusSide);
+        setEnemyAiPreview({
+          skillId: chosenSkill.id,
+          targetId: target.instanceId,
+          step: 'moving_skill',
+          cursorX: pos.x,
+          cursorY: pos.y,
+        });
+      }, plan.moveChosenSkillAt)
+    );
+
+    timers.push(
+      window.setTimeout(() => {
+        if (executed) return;
+        setEnemyAiPreview((prev) => (prev ? { ...prev, step: 'clicking_skill' } : null));
+      }, plan.clickSkillAt)
+    );
+
+    if (plan.hoverDecoyTargetAt !== undefined && decoyTarget) {
+      timers.push(
+        window.setTimeout(() => {
+          if (executed) return;
+          const tokenEl = battleContainerRef.current?.querySelector(
+            `[data-combatant-id="${decoyTarget.instanceId}"]`
+          ) as HTMLElement | null;
+          const pos = getRelCenter(tokenEl, isAllyTargeted ? 720 : 220, 220);
+          focusCombatCameraOnSide(chosenFocusSide, decoyTarget.instanceId);
+          setEnemyAiPreview((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  targetId: decoyTarget.instanceId,
+                  step: 'moving_target',
+                  cursorX: pos.x,
+                  cursorY: pos.y,
+                }
+              : null
+          );
+        }, plan.hoverDecoyTargetAt)
       );
-    }, 760);
+    }
 
-    const tClickTarget = setTimeout(() => {
-      setEnemyAiPreview((prev) => (prev ? { ...prev, step: 'clicking_target' } : null));
-    }, 1200);
+    timers.push(
+      window.setTimeout(() => {
+        if (executed) return;
+        setBanner(
+          isAllyTargeted
+            ? `${activeActor.name} targets ${target.instanceId === activeActor.instanceId ? 'self' : target.name} with "${chosenSkill.name}"...`
+            : `${activeActor.name} targets ${target.name} with "${chosenSkill.name}"...`
+        );
+        const tokenEl = battleContainerRef.current?.querySelector(
+          `[data-combatant-id="${target.instanceId}"]`
+        ) as HTMLElement | null;
+        const pos = getRelCenter(tokenEl, isAllyTargeted ? 720 : 220, 220);
+        focusCombatCameraOnSide(chosenFocusSide, target.instanceId);
+        setEnemyAiPreview((prev) =>
+          prev
+            ? {
+                ...prev,
+                targetId: target.instanceId,
+                step: 'moving_target',
+                cursorX: pos.x,
+                cursorY: pos.y,
+              }
+            : null
+        );
+      }, plan.moveChosenTargetAt)
+    );
 
-    const tExecute = setTimeout(() => {
+    timers.push(
+      window.setTimeout(() => {
+        if (executed) return;
+        setEnemyAiPreview((prev) => (prev ? { ...prev, step: 'clicking_target' } : null));
+      }, plan.clickTargetAt)
+    );
+
+    const commitEnemyTurn = () => {
+      if (executed) return;
+      executed = true;
+      for (const tid of timers) window.clearTimeout(tid);
       setEnemyAiPreview(null);
+      resetPlayfieldPan();
       const spCost = chosenSkill.spCost ?? 0;
       const manaCost = chosenSkill.manaCost ?? 0;
       const encId = localEncounterId;
@@ -5025,14 +5326,15 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           runLifecycleAndAdvance(activeActor, res.updatedCombatants, res.updatedGlobalVars, encId ?? undefined);
         },
       });
-    }, 1450);
+    };
+
+    timers.push(window.setTimeout(commitEnemyTurn, plan.executeAt));
+    // Hard 3.0s ceiling so enemy deliberation never exceeds 3000ms.
+    timers.push(window.setTimeout(commitEnemyTurn, ENEMY_DELIBERATION_MAX_MS));
 
     return () => {
-      clearTimeout(tMoveSkill);
-      clearTimeout(tClickSkill);
-      clearTimeout(tMoveTarget);
-      clearTimeout(tClickTarget);
-      clearTimeout(tExecute);
+      executed = true;
+      for (const tid of timers) window.clearTimeout(tid);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inCombat, turnIndex, activeActor?.instanceId, isBusyAnimating, multiplayerRole, combatHudStage, combatTransition]);
@@ -10684,6 +10986,34 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             if (!targetEl.closest('[data-combatant-token]')) {
               setHoveredCombatantId(null);
             }
+            if (
+              inCombat &&
+              !victoryResult &&
+              !isBusyAnimating &&
+              combatHudStage === 'ready' &&
+              !inspectedCombatantId &&
+              (e.pointerType !== 'mouse' || e.button === 0) &&
+              !targetEl.closest(
+                '[data-combat-hud-overlay], .combat-skill-bar, [data-combat-inspect-panel], button, a, input, select, textarea'
+              )
+            ) {
+              panDragRef.current = {
+                active: true,
+                pointerId: e.pointerId,
+                startX: e.clientX,
+                startY: e.clientY,
+                startPanX: panTargetRef.current.x,
+                startPanY: panTargetRef.current.y,
+                didDrag: false,
+              };
+            }
+          }}
+          onClickCapture={(e) => {
+            if (suppressArenaClickRef.current) {
+              e.stopPropagation();
+              e.preventDefault();
+              suppressArenaClickRef.current = false;
+            }
           }}
           onClick={(e) => {
             const targetEl = e.target as HTMLElement;
@@ -10711,7 +11041,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           }}
         >
           {/* Top-center Battle Banner */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 10, flexShrink: 0, gap: 6, flexWrap: 'wrap' }}>
+          <div data-combat-hud-overlay="true" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 10, flexShrink: 0, gap: 6, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flexWrap: 'wrap' }}>
               <span
                 className="badge badge-crimson"
@@ -10789,6 +11119,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               minHeight: 0,
               overflow: 'visible',
               position: 'relative',
+              touchAction: 'none',
               padding: isCompactMobile ? '2px 2vw' : '0 6vw',
               paddingBottom:
                 combatHudStage !== 'hidden' &&

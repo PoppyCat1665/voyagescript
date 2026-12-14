@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev42';
+export const APP_VERSION = 'v3.7.0-dev43';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev43',
+    date: '2026-12-14',
+    type: 'mini',
+    title: 'Limbus-Style Drag-to-Pan, Skill Auto-Zoom & 3s Enemy Cursor',
+    highlights: [
+      '**Limbus-Style Drag-to-Pan (`PlayAdventure.tsx`, `combatHud.ts`):** Added mouse & touch drag-to-pan anywhere on the combat arena backdrop with a `6px` drag threshold (preserving `RadialCombatToken` clicks), HUD overlay exclusion (`data-combat-hud-overlay` / `.combat-skill-bar`), zoom-proportional clamping (`clampPlayfieldPanOffset`), spring damping, and automatic reset on skill change, turn change, or attack start.',
+      '**Skill-Type Auto-Zoom & Hover Focus:** Selecting support/ally/self skills smoothly pans & zooms (`1.2x`) onto the ally formation, while attack/offensive/debuff skills pan & zoom (`1.2x`) onto the enemy formation, subtly shifting toward whichever `RadialCombatToken` is hovered (`classifySkillCameraFocus`).',
+      '**Human-Like Enemy Virtual Mouse (≤ 3.0s):** Upgraded Enemy AI deliberation (`buildEnemyDeliberationPlan`) with optional decoy skill/target hovers, matching skill/target camera zooms, eased bezier cursor gliding, and a strict `3000ms` hard ceiling.',
+    ],
+  },
   {
     version: 'v3.7.0-dev42',
     date: '2026-12-14',

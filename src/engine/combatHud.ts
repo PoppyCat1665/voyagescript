@@ -92,3 +92,136 @@ export function describeSvgArc(
   const largeArc = delta > 180 ? 1 : 0;
   return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${radius.toFixed(2)} ${radius.toFixed(2)} 0 ${largeArc} ${sweepFlag} ${x2.toFixed(2)} ${y2.toFixed(2)}`;
 }
+
+export type SkillCameraFocusSide = 'ally' | 'enemy';
+
+/**
+ * Classifies a skill for camera auto-zooming:
+ * - 'ally': support/heal/shield/buff or ally/self-targeted skills
+ * - 'enemy': melee/ranged/damage or enemy-targeted skills
+ */
+export function classifySkillCameraFocus(skill: {
+  attackType?: string;
+  target?: string;
+  blocks?: Array<{ type?: string }>;
+}): SkillCameraFocusSide {
+  const target = skill.target ?? '';
+  if (
+    target === 'self' ||
+    target === 'single_hero' ||
+    target === 'single_ally' ||
+    target === 'all_heroes' ||
+    target === 'random_hero'
+  ) {
+    return 'ally';
+  }
+  if (
+    target === 'single_monster' ||
+    target === 'single_enemy' ||
+    target === 'all_monsters' ||
+    target === 'random_monster'
+  ) {
+    return 'enemy';
+  }
+  if (skill.attackType === 'support') return 'ally';
+  if (skill.attackType === 'melee' || skill.attackType === 'ranged') return 'enemy';
+  const blocks = skill.blocks ?? [];
+  const hasDamage = blocks.some((b) => b.type === 'damage' || b.type === 'var_damage');
+  const hasSupport = blocks.some(
+    (b) => b.type === 'heal' || b.type === 'shield' || b.type === 'buff'
+  );
+  if (hasSupport && !hasDamage) return 'ally';
+  return 'enemy';
+}
+
+export function clampPlayfieldPanOffset(
+  panX: number,
+  panY: number,
+  scale: number,
+  halfW: number,
+  halfH: number
+): { x: number; y: number } {
+  const safeScale = Math.max(1, Number.isFinite(scale) ? scale : 1);
+  const maxX = Math.max(72, (safeScale - 1) * Math.max(1, halfW) + 72);
+  const maxY = Math.max(44, (safeScale - 1) * Math.max(1, halfH) + 44);
+  return {
+    x: Math.max(-maxX, Math.min(maxX, panX)),
+    y: Math.max(-maxY, Math.min(maxY, panY)),
+  };
+}
+
+export const ENEMY_DELIBERATION_MAX_MS = 3000;
+
+export interface EnemyDeliberationPlan {
+  decoySkillId?: string;
+  decoyTargetId?: string;
+  hoverDecoySkillAt?: number;
+  moveChosenSkillAt: number;
+  clickSkillAt: number;
+  hoverDecoyTargetAt?: number;
+  moveChosenTargetAt: number;
+  clickTargetAt: number;
+  executeAt: number;
+}
+
+/**
+ * Builds a human-like enemy cursor deliberation timeline with optional decoy
+ * skill/target hovers, strictly capped below ENEMY_DELIBERATION_MAX_MS (3000ms).
+ */
+export function buildEnemyDeliberationPlan(opts: {
+  chosenSkillId: string;
+  decoySkillId?: string;
+  chosenTargetId: string;
+  decoyTargetId?: string;
+  rng?: () => number;
+}): EnemyDeliberationPlan {
+  const rng = opts.rng ?? Math.random;
+  const randRange = (min: number, max: number) => Math.round(min + rng() * (max - min));
+
+  const useDecoySkill = Boolean(opts.decoySkillId && opts.decoySkillId !== opts.chosenSkillId && rng() < 0.7);
+  const useDecoyTarget = Boolean(opts.decoyTargetId && opts.decoyTargetId !== opts.chosenTargetId && rng() < 0.7);
+
+  let t = 0;
+  let hoverDecoySkillAt: number | undefined;
+  if (useDecoySkill) {
+    t += randRange(100, 160);
+    hoverDecoySkillAt = t;
+    t += randRange(250, 380);
+  } else {
+    t += randRange(120, 200);
+  }
+
+  const moveChosenSkillAt = t;
+  t += randRange(320, 440);
+  const clickSkillAt = t;
+
+  t += randRange(180, 250);
+  let hoverDecoyTargetAt: number | undefined;
+  if (useDecoyTarget) {
+    hoverDecoyTargetAt = t;
+    t += randRange(260, 420);
+  }
+
+  const moveChosenTargetAt = t;
+  t += randRange(300, 430);
+  const clickTargetAt = t;
+  t += randRange(140, 200);
+  const executeAt = t;
+
+  // Compress proportionally if randomized sum ever approaches the 3.0s ceiling.
+  const hardTargetCap = 2850;
+  const scaleFactor = executeAt > hardTargetCap ? hardTargetCap / executeAt : 1;
+  const s = (v: number) => Math.round(v * scaleFactor);
+
+  return {
+    decoySkillId: useDecoySkill ? opts.decoySkillId : undefined,
+    decoyTargetId: useDecoyTarget ? opts.decoyTargetId : undefined,
+    ...(hoverDecoySkillAt !== undefined ? { hoverDecoySkillAt: s(hoverDecoySkillAt) } : {}),
+    moveChosenSkillAt: s(moveChosenSkillAt),
+    clickSkillAt: s(clickSkillAt),
+    ...(hoverDecoyTargetAt !== undefined ? { hoverDecoyTargetAt: s(hoverDecoyTargetAt) } : {}),
+    moveChosenTargetAt: s(moveChosenTargetAt),
+    clickTargetAt: s(clickTargetAt),
+    executeAt: Math.min(hardTargetCap, s(executeAt)),
+  };
+}
