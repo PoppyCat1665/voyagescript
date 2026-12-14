@@ -4339,6 +4339,17 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     setSkillBarHidden(true);
     params.onBeforeExecute?.();
 
+    const needsCameraReset =
+      Math.abs(cameraStateRef.current.scale - 1) > 0.02 ||
+      Math.hypot(cameraStateRef.current.x, cameraStateRef.current.y) > 4 ||
+      Math.hypot(panOffsetRef.current.x, panOffsetRef.current.y) > 4 ||
+      Math.hypot(panTargetRef.current.x, panTargetRef.current.y) > 4;
+    if (needsCameraReset) {
+      resetCombatCameraToNeutral();
+      resetPlayfieldPan();
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 220));
+    }
+
     const res = executeEffectBlocks(
       params.effectBlocks,
       params.actor.instanceId,
@@ -4826,7 +4837,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     };
   }, [inCombat, victoryResult]);
 
-  // Limbus-style Drag-to-Pan window pointer tracking (6px threshold, proportional clamp)
+  // Combat Arena Drag-to-Pan window pointer tracking (6px threshold, proportional clamp)
   useEffect(() => {
     if (!inCombat || victoryResult) {
       panDragRef.current = null;
@@ -5121,9 +5132,18 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       const cRect = container.getBoundingClientRect();
       const eRect = el.getBoundingClientRect();
       return {
-        x: eRect.left - cRect.left + eRect.width * 0.55,
-        y: eRect.top - cRect.top + eRect.height * 0.52,
+        x: eRect.left - cRect.left + eRect.width * 0.5,
+        y: eRect.top - cRect.top + eRect.height * 0.5,
       };
+    };
+
+    const getTokenCenter = (combatantId: string, fallbackX: number, fallbackY: number) => {
+      const tokenEl =
+        getCombatTokenEl(combatantId) ??
+        (battleContainerRef.current?.querySelector(
+          `[data-combatant-id="${combatantId}"]`
+        ) as HTMLElement | null);
+      return getRelCenter(tokenEl, fallbackX, fallbackY);
     };
 
     const gridEl = skillGridRef.current;
@@ -5223,11 +5243,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       timers.push(
         window.setTimeout(() => {
           if (executed) return;
-          const tokenEl = battleContainerRef.current?.querySelector(
-            `[data-combatant-id="${decoyTarget.instanceId}"]`
-          ) as HTMLElement | null;
-          const pos = getRelCenter(tokenEl, isAllyTargeted ? 720 : 220, 220);
           focusCombatCameraOnSide(chosenFocusSide, decoyTarget.instanceId);
+          const pos = getTokenCenter(decoyTarget.instanceId, isAllyTargeted ? 720 : 220, 220);
           setEnemyAiPreview((prev) =>
             prev
               ? {
@@ -5238,6 +5255,17 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   cursorY: pos.y,
                 }
               : null
+          );
+          timers.push(
+            window.setTimeout(() => {
+              if (executed) return;
+              const settled = getTokenCenter(decoyTarget.instanceId, pos.x, pos.y);
+              setEnemyAiPreview((prev) =>
+                prev && prev.targetId === decoyTarget.instanceId && prev.step === 'moving_target'
+                  ? { ...prev, cursorX: settled.x, cursorY: settled.y }
+                  : prev
+              );
+            }, 180)
           );
         }, plan.hoverDecoyTargetAt)
       );
@@ -5251,11 +5279,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             ? `${activeActor.name} targets ${target.instanceId === activeActor.instanceId ? 'self' : target.name} with "${chosenSkill.name}"...`
             : `${activeActor.name} targets ${target.name} with "${chosenSkill.name}"...`
         );
-        const tokenEl = battleContainerRef.current?.querySelector(
-          `[data-combatant-id="${target.instanceId}"]`
-        ) as HTMLElement | null;
-        const pos = getRelCenter(tokenEl, isAllyTargeted ? 720 : 220, 220);
         focusCombatCameraOnSide(chosenFocusSide, target.instanceId);
+        const pos = getTokenCenter(target.instanceId, isAllyTargeted ? 720 : 220, 220);
         setEnemyAiPreview((prev) =>
           prev
             ? {
@@ -5267,13 +5292,27 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               }
             : null
         );
+        timers.push(
+          window.setTimeout(() => {
+            if (executed) return;
+            const settled = getTokenCenter(target.instanceId, pos.x, pos.y);
+            setEnemyAiPreview((prev) =>
+              prev && prev.targetId === target.instanceId && prev.step === 'moving_target'
+                ? { ...prev, cursorX: settled.x, cursorY: settled.y }
+                : prev
+            );
+          }, 180)
+        );
       }, plan.moveChosenTargetAt)
     );
 
     timers.push(
       window.setTimeout(() => {
         if (executed) return;
-        setEnemyAiPreview((prev) => (prev ? { ...prev, step: 'clicking_target' } : null));
+        const clickPos = getTokenCenter(target.instanceId, isAllyTargeted ? 720 : 220, 220);
+        setEnemyAiPreview((prev) =>
+          prev ? { ...prev, step: 'clicking_target', cursorX: clickPos.x, cursorY: clickPos.y } : null
+        );
       }, plan.clickTargetAt)
     );
 
@@ -12316,8 +12355,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 top: enemyAiPreview.cursorY,
                 transform:
                   enemyAiPreview.step === 'clicking_skill' || enemyAiPreview.step === 'clicking_target'
-                    ? 'translate(-2px, -2px) scale(0.82)'
-                    : 'translate(-2px, -2px) scale(1)',
+                    ? 'translate(-4px, -2px) scale(0.82)'
+                    : 'translate(-4px, -2px) scale(1)',
                 transition: 'left 0.4s cubic-bezier(0.22, 1, 0.36, 1), top 0.4s cubic-bezier(0.22, 1, 0.36, 1), transform 0.12s ease',
                 pointerEvents: 'none',
                 zIndex: 60,
@@ -12327,7 +12366,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 <span
                   style={{
                     position: 'absolute',
-                    left: -10,
+                    left: -8,
                     top: -10,
                     width: 24,
                     height: 24,
