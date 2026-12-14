@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev40';
+export const APP_VERSION = 'v3.7.0-dev41';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev41',
+    date: '2026-12-14',
+    type: 'fix',
+    title: 'Smooth Melee Strike Lunge & Rebound Animation',
+    highlights: [
+      '**Eliminated Melee Strike Teleport (`PlayAdventure.tsx`):** Replaced instant 1-frame `setCombatTokenOffset` jumps on `impact()` and `rebound` with smooth 60fps RAF interpolation (`whip` lunge-in over `160ms` before impact damage triggers, followed by a smooth `rebound` glide back to melee range and `retreat` to starting position).',
+    ],
+  },
   {
     version: 'v3.7.0-dev40',
     date: '2026-12-13',

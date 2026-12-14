@@ -503,6 +503,16 @@ interface ActiveCombatAction {
   retreatDuration?: number;
   retreatFromX?: number;
   retreatFromY?: number;
+  lungeStartAt?: number;
+  lungeDuration?: number;
+  lungeFromX?: number;
+  lungeFromY?: number;
+  lungeToX?: number;
+  lungeToY?: number;
+  reboundStartAt?: number;
+  reboundDuration?: number;
+  reboundFromX?: number;
+  reboundFromY?: number;
 }
 
 interface AttackSequenceOptions {
@@ -3942,14 +3952,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       const dirX = (action.targetPoint.x - action.stopPoint.x) / dirLength;
       const dirY = (action.targetPoint.y - action.stopPoint.y) / dirLength;
 
-      if (isWalking) {
-        // Finish the lunge with the attacker's center exactly on the target's
-        // center, so melee reads as landing "inside" the enemy token.
-        const reachX = action.targetPoint.x - action.stopPoint.x;
-        const reachY = action.targetPoint.y - action.stopPoint.y;
-        setCombatTokenOffset(opts.attackerId, action.walkDx + reachX, action.walkDy + reachY);
-      }
-
       cameraModeRef.current = {
         type: 'whip',
         from: { ...cameraStateRef.current },
@@ -3967,7 +3969,10 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         if (!reboundAction) return;
         reboundAction.phase = 'rebound';
         if (isWalking) {
-          setCombatTokenOffset(opts.attackerId, reboundAction.walkDx, reboundAction.walkDy);
+          reboundAction.reboundStartAt = performance.now();
+          reboundAction.reboundDuration = REBOUND_HIT_MS;
+          reboundAction.reboundFromX = reboundAction.lungeToX ?? reboundAction.walkDx;
+          reboundAction.reboundFromY = reboundAction.lungeToY ?? reboundAction.walkDy;
         }
         cameraModeRef.current = {
           type: 'centered',
@@ -4068,6 +4073,18 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           );
         });
         scheduleSequence(impact, PROJECTILE_MS + 20);
+      } else if (isWalking) {
+        const reachX = action.targetPoint.x - action.stopPoint.x;
+        const reachY = action.targetPoint.y - action.stopPoint.y;
+        const lungeMs = 160;
+        action.phase = 'whip';
+        action.lungeStartAt = performance.now();
+        action.lungeDuration = lungeMs;
+        action.lungeFromX = action.walkDx;
+        action.lungeFromY = action.walkDy;
+        action.lungeToX = action.walkDx + reachX;
+        action.lungeToY = action.walkDy + reachY;
+        scheduleSequence(impact, lungeMs);
       } else {
         scheduleSequence(impact, STRIKE_WINDUP_MS);
       }
@@ -4555,6 +4572,30 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               ),
               lambda: 16,
             };
+          } else if (
+            action.phase === 'whip' &&
+            action.lungeDuration &&
+            action.lungeStartAt !== undefined
+          ) {
+            const u = clampNumber((now - action.lungeStartAt) / action.lungeDuration, 0, 1);
+            const eased = 1 - Math.pow(1 - u, 3);
+            setCombatTokenOffset(
+              action.attackerId,
+              lerpNumber(action.lungeFromX ?? action.walkDx, action.lungeToX ?? action.walkDx, eased),
+              lerpNumber(action.lungeFromY ?? action.walkDy, action.lungeToY ?? action.walkDy, eased)
+            );
+          } else if (
+            action.phase === 'rebound' &&
+            action.reboundDuration &&
+            action.reboundStartAt !== undefined
+          ) {
+            const u = clampNumber((now - action.reboundStartAt) / action.reboundDuration, 0, 1);
+            const eased = easeInOutCubic(u);
+            setCombatTokenOffset(
+              action.attackerId,
+              lerpNumber(action.reboundFromX ?? action.walkDx, action.walkDx, eased),
+              lerpNumber(action.reboundFromY ?? action.walkDy, action.walkDy, eased)
+            );
           } else if (action.phase === 'retreat') {
             const retreatStart = action.retreatStartAt ?? now;
             const retreatDuration = action.retreatDuration ?? RETREAT_MS;

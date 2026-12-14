@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev41 (2026-12-14)
+- **Smooth Melee Lunge & Rebound (`PlayAdventure.tsx`)**: Replaced instant 1-frame token jumps during melee strike and rebound with smooth 60fps RAF interpolation so the attacker lunges into the target, deals damage on contact, and smoothly rebounds/retreats.
+
 ### v3.7.0-dev40 (2026-12-13)
 - **Darker Copper Tails Coin (`PlayAdventure.tsx`)**: Combat coins remain copper when untossed/flipping, turn gold on **Heads**, and turn darker copper on **Tails** (replacing silver).
 
