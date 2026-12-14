@@ -4163,11 +4163,13 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     const tokenCenter = pointOverride ?? getCombatLocalCenter(atkEl);
     if (!tokenCenter) return null;
 
+    const camEl = cameraLayerRef.current;
+    const safeScale = cameraStateRef.current.scale || 1;
     const svgEl = atkEl?.closest('[data-combatant-token="true"]')?.querySelector('.radial-hud-svg') as HTMLElement | null;
     const outerHudRadius =
       combatHudStyle === 'radial'
         ? svgEl
-          ? svgEl.getBoundingClientRect().width / 2
+          ? svgEl.getBoundingClientRect().width / (2 * safeScale)
           : isCompactMobile
           ? 48
           : 70
@@ -4180,7 +4182,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     let x = side === 'left' ? tokenCenter.x - outerHudRadius - gap : tokenCenter.x + outerHudRadius + gap;
     let y = tokenCenter.y;
 
-    const camEl = cameraLayerRef.current;
     const vpEl = viewportRef.current;
     if (camEl) {
       const camRect = camEl.getBoundingClientRect();
@@ -4192,21 +4193,25 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         280,
         Math.max(116, Math.max(skillName.length * 8 + 30, coinCount * 56 + 24))
       );
-      const estH = 90;
+      const estH = 82;
       const pad = 8;
+      const minLocalX = (vpRect.left + pad - camRect.left) / safeScale;
+      const maxLocalX = (vpRect.right - pad - camRect.left) / safeScale;
+      const minLocalY = (vpRect.top + pad - camRect.top) / safeScale;
+      const maxLocalY = (vpRect.bottom - pad - camRect.top) / safeScale;
 
       if (side === 'left') {
-        const minX = vpRect.left + pad - camRect.left + estW;
-        const maxX = vpRect.right - pad - camRect.left;
+        const minX = minLocalX + estW;
+        const maxX = maxLocalX;
         x = minX <= maxX ? clampNumber(x, minX, maxX) : minX;
       } else {
-        const minX = vpRect.left + pad - camRect.left;
-        const maxX = vpRect.right - pad - camRect.left - estW;
+        const minX = minLocalX;
+        const maxX = maxLocalX - estW;
         x = minX <= maxX ? clampNumber(x, minX, maxX) : maxX;
       }
 
-      const minY = vpRect.top + pad - camRect.top + estH / 2;
-      const maxY = vpRect.bottom - pad - camRect.top - estH / 2;
+      const minY = minLocalY + estH / 2;
+      const maxY = maxLocalY - estH / 2;
       if (minY <= maxY) {
         y = clampNumber(y, minY, maxY);
       }
@@ -4525,20 +4530,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
               action.walkDx * eased,
               action.walkDy * eased
             );
-            if (action.luckWalkFollow && luckCardRef.current) {
-              const lx = lerpNumber(
-                action.luckWalkFollow.startAnchor.x,
-                action.luckWalkFollow.endAnchor.x,
-                eased
-              );
-              const ly = lerpNumber(
-                action.luckWalkFollow.startAnchor.y,
-                action.luckWalkFollow.endAnchor.y,
-                eased
-              );
-              luckCardRef.current.style.left = `${lx}px`;
-              luckCardRef.current.style.top = `${ly}px`;
-            }
             mode = {
               type: 'follow',
               point: {
@@ -4651,6 +4642,64 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           2
         )}px, 0) scale(${cam.scale.toFixed(4)})`;
         layer.style.setProperty('--camera-scale', cam.scale.toFixed(4));
+
+        if (
+          action &&
+          action.luckId &&
+          luckCardRef.current &&
+          (action.phase === 'walk' || action.phase === 'stance')
+        ) {
+          const cardEl = luckCardRef.current;
+          const atkEl = getCombatTokenEl(action.attackerId);
+          const liveCenter = getCombatLocalCenter(atkEl);
+          if (liveCenter) {
+            const safeScale = cam.scale || 1;
+            const svgEl = atkEl
+              ?.closest('[data-combatant-token="true"]')
+              ?.querySelector('.radial-hud-svg') as HTMLElement | null;
+            const outerHudRadius = svgEl
+              ? svgEl.getBoundingClientRect().width / (2 * safeScale)
+              : atkEl
+              ? atkEl.offsetWidth / 2
+              : 26;
+            const gap = 20;
+            const side = cardEl.dataset.side === 'right' ? 'right' : 'left';
+            let lx =
+              side === 'left'
+                ? liveCenter.x - outerHudRadius - gap
+                : liveCenter.x + outerHudRadius + gap;
+            let ly = liveCenter.y;
+
+            const camRect = layer.getBoundingClientRect();
+            const vpEl = viewportRef.current;
+            const vpRect = vpEl
+              ? vpEl.getBoundingClientRect()
+              : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+            const cardW = cardEl.offsetWidth || 150;
+            const cardHalfH = (cardEl.offsetHeight || 82) / 2;
+            const pad = 8;
+            const minLocalX = (vpRect.left + pad - camRect.left) / safeScale;
+            const maxLocalX = (vpRect.right - pad - camRect.left) / safeScale;
+            const minLocalY = (vpRect.top + pad - camRect.top) / safeScale;
+            const maxLocalY = (vpRect.bottom - pad - camRect.top) / safeScale;
+
+            if (side === 'left') {
+              const minX = minLocalX + cardW;
+              lx = minX <= maxLocalX ? clampNumber(lx, minX, maxLocalX) : minX;
+            } else {
+              const maxX = maxLocalX - cardW;
+              lx = minLocalX <= maxX ? clampNumber(lx, minLocalX, maxX) : maxX;
+            }
+            const minY = minLocalY + cardHalfH;
+            const maxY = maxLocalY - cardHalfH;
+            if (minY <= maxY) {
+              ly = clampNumber(ly, minY, maxY);
+            }
+
+            cardEl.style.left = `${lx}px`;
+            cardEl.style.top = `${ly}px`;
+          }
+        }
       }
       cameraRafRef.current = requestAnimationFrame(tick);
     };
@@ -11271,6 +11320,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 <div
                   key={luckAnim.id}
                   ref={luckCardRef}
+                  data-side={luckAnim.anchor?.side ?? 'left'}
                   className={`luck-card${luckAnim.closing ? ' closing' : ''}`}
                   style={{
                     position: 'absolute',

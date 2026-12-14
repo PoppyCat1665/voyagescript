@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev41';
+export const APP_VERSION = 'v3.7.0-dev42';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev42',
+    date: '2026-12-14',
+    type: 'fix',
+    title: 'Fix Mid-Left / Mid-Right Coin Card Alignment',
+    highlights: [
+      '**Live Scale-Aware Card Alignment (`PlayAdventure.tsx`):** Fixed the skill/coin card drifting toward top-left when the bottom skill bar collapsed or the combat camera zoomed in by dividing `svgEl` radius and viewport clamping by `cam.scale` and tracking the acting token’s live painted center in the 60fps RAF loop.',
+    ],
+  },
   {
     version: 'v3.7.0-dev41',
     date: '2026-12-14',

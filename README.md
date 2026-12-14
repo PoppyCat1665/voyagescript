@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev42 (2026-12-14)
+- **Mid-Left / Mid-Right Coin Card Alignment (`PlayAdventure.tsx`)**: Fixed scale-aware viewport clamping and live painted-token tracking in the 60fps combat loop so the skill/coin card stays vertically centered (`mid-left` for heroes, `mid-right` for monsters) even as the bottom skill bar collapses and the camera zooms in.
+
 ### v3.7.0-dev41 (2026-12-14)
 - **Smooth Melee Lunge & Rebound (`PlayAdventure.tsx`)**: Replaced instant 1-frame token jumps during melee strike and rebound with smooth 60fps RAF interpolation so the attacker lunges into the target, deals damage on contact, and smoothly rebounds/retreats.
 
