@@ -3,6 +3,7 @@ import {
   SCENARIO_CHUNK_SIZE,
   applyLobbyIntent,
   buildInviteUrl,
+  buildTrysteroRoomConfig,
   createInitialLobbyState,
   createP2PRoomSession,
   createScenarioChunkReassembler,
@@ -552,5 +553,13 @@ describe('createP2PRoomSession with mock transport', () => {
 
     await peerSession.leave();
     await hostSession.leave();
+  });
+
+  it('builds Trystero room config with STUN and TURN/TURNS fallback servers', () => {
+    const cfg = buildTrysteroRoomConfig('voyagescript-p2p-v1');
+    expect(cfg.appId).toBe('voyagescript-p2p-v1');
+    expect((cfg.rtcConfig.iceServers ?? []).length).toBeGreaterThanOrEqual(2);
+    expect(cfg.turnConfig.some((s) => String(s.urls).startsWith('turn:'))).toBe(true);
+    expect(cfg.turnConfig.some((s) => String(s.urls).startsWith('turns:'))).toBe(true);
   });
 });

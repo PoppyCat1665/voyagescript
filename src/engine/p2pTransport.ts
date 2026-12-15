@@ -277,8 +277,60 @@ export function createScenarioChunkReassembler(): ScenarioChunkReassembler {
   };
 }
 
+export interface TurnIceServerConfig {
+  urls: string | string[];
+  username: string;
+  credential: string;
+}
+
+export const DEFAULT_STUN_SERVERS: RTCIceServer[] = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:openrelay.metered.ca:80' },
+];
+
+export const DEFAULT_TURN_SERVERS: TurnIceServerConfig[] = [
+  {
+    urls: 'turn:openrelay.metered.ca:80',
+    username: 'openrelayproject',
+    credential: 'openrelayproject',
+  },
+  {
+    urls: 'turn:openrelay.metered.ca:443',
+    username: 'openrelayproject',
+    credential: 'openrelayproject',
+  },
+  {
+    urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+    username: 'openrelayproject',
+    credential: 'openrelayproject',
+  },
+  {
+    urls: 'turns:openrelay.metered.ca:443?transport=tcp',
+    username: 'openrelayproject',
+    credential: 'openrelayproject',
+  },
+];
+
+export function buildTrysteroRoomConfig(
+  appId: string,
+  extraTurnServers: TurnIceServerConfig[] = [],
+): {
+  appId: string;
+  rtcConfig: RTCConfiguration;
+  turnConfig: TurnIceServerConfig[];
+} {
+  return {
+    appId,
+    rtcConfig: {
+      iceServers: DEFAULT_STUN_SERVERS,
+    },
+    turnConfig: [...extraTurnServers, ...DEFAULT_TURN_SERVERS],
+  };
+}
+
 export const createTrysteroTransportAdapter: P2PTransportFactory = (options) => {
-  const room = joinRoom({ appId: options.appId }, options.roomCode);
+  const room = joinRoom(buildTrysteroRoomConfig(options.appId), options.roomCode);
   const intentAction = room.makeAction<JsonValue>('intent');
   const broadcastAction = room.makeAction<JsonValue>('bcast');
 

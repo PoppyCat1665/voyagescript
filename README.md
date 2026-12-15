@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev47 (2026-12-15)
+- **WebRTC Co-op TURN Relay Fallback (`p2pTransport.ts`)**: Added default STUN + Open Relay TURN/TURNS (`turnConfig` + `rtcConfig.iceServers`) to Trystero room joins so co-op multiplayer connects across strict NATs and mobile/iPad devices after SDP exchange.
+
 ### v3.7.0-dev46 (2026-12-15)
 - **Natural Enemy Cursor Timing & Singleplayer Full-Party Escape (`combatHud.ts`, `PlayAdventure.tsx`)**: Enemy virtual cursor now mixes immediate picks (~55%) with occasional hesitation (~45%), and succeeding an Escape flip in singleplayer escapes all heroes and ends the encounter immediately (while co-op preserves per-player escape).
 

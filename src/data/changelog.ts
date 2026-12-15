@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev46';
+export const APP_VERSION = 'v3.7.0-dev47';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev47',
+    date: '2026-12-15',
+    type: 'fix',
+    title: 'WebRTC Co-op TURN Relay Fallback Fix',
+    highlights: [
+      '**Co-op P2P TURN Relay Fallback (`p2pTransport.ts`):** Configured `rtcConfig.iceServers` (STUN) and `turnConfig` (Open Relay TURN/TURNS on ports 80 & 443 over UDP/TCP/TLS) in `buildTrysteroRoomConfig` so WebRTC co-op rooms connect reliably across strict NATs, mobile/iPad browsers, and separate networks instead of failing after SDP exchange.',
+    ],
+  },
   {
     version: 'v3.7.0-dev46',
     date: '2026-12-15',
