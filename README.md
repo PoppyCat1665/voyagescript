@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev46 (2026-12-15)
+- **Natural Enemy Cursor Timing & Singleplayer Full-Party Escape (`combatHud.ts`, `PlayAdventure.tsx`)**: Enemy virtual cursor now mixes immediate picks (~55%) with occasional hesitation (~45%), and succeeding an Escape flip in singleplayer escapes all heroes and ends the encounter immediately (while co-op preserves per-player escape).
+
 ### v3.7.0-dev45 (2026-12-14)
 - **Field Resonance 3D Combat Backdrop (`FieldResonanceBackdrop.tsx`, `fieldResonance.ts`, `VariablesEditor.tsx`, `MapEditor.tsx`, `PlayAdventure.tsx`)**: Added configurable **Field Resonance** combat backdrops (`Classic (Legacy)`, `Auto-Sync`, `Pulse Dots`, `Tactical Reticles`, `Prism Shards`, `Gale Streaks`, `Danger Alert (!)`) in Scenario Combat Rules (defaulting to `Auto-Sync`) and per-encounter Enemy / Spawn Zone overrides, featuring a parallax radially masked tactical floor grid + centered geometric ring and a full-screen 3D rotating cylinder sweep (`perspective: 1650px`).
 

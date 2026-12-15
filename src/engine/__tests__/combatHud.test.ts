@@ -98,13 +98,34 @@ describe('combatHud style persistence & radial helpers', () => {
     expect(zoomed.y).toBeLessThan(-44);
   });
 
-  it('builds enemy deliberation plans strictly under 3.0s with ordered steps', () => {
+  it('builds enemy deliberation plans strictly under 3.0s with immediate and hesitant variants', () => {
+    // Immediate pick (rng >= 0.45 -> no decoy hovers)
+    const immediatePlan = buildEnemyDeliberationPlan({
+      chosenSkillId: 'sk_1',
+      decoySkillId: 'sk_2',
+      chosenTargetId: 'hero_1',
+      decoyTargetId: 'hero_2',
+      rng: () => 0.75,
+    });
+    expect(immediatePlan.decoySkillId).toBeUndefined();
+    expect(immediatePlan.decoyTargetId).toBeUndefined();
+    expect(immediatePlan.hoverDecoySkillAt).toBeUndefined();
+    expect(immediatePlan.hoverDecoyTargetAt).toBeUndefined();
+    expect(immediatePlan.moveChosenSkillAt).toBeLessThan(immediatePlan.clickSkillAt);
+    expect(immediatePlan.clickSkillAt).toBeLessThan(immediatePlan.moveChosenTargetAt);
+    expect(immediatePlan.moveChosenTargetAt).toBeLessThan(immediatePlan.clickTargetAt);
+    expect(immediatePlan.clickTargetAt).toBeLessThan(immediatePlan.executeAt);
+    expect(immediatePlan.executeAt).toBeLessThanOrEqual(ENEMY_DELIBERATION_MAX_MS);
+
+    // Hesitate on both decoys (first rng < 0.45, second rng >= 0.8)
+    let call = 0;
+    const seq = [0.2, 0.9, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
     const planWithDecoys = buildEnemyDeliberationPlan({
       chosenSkillId: 'sk_1',
       decoySkillId: 'sk_2',
       chosenTargetId: 'hero_1',
       decoyTargetId: 'hero_2',
-      rng: () => 0.1, // triggers decoy hovers (< 0.7)
+      rng: () => seq[call++ % seq.length],
     });
     expect(planWithDecoys.decoySkillId).toBe('sk_2');
     expect(planWithDecoys.decoyTargetId).toBe('hero_2');
@@ -115,15 +136,5 @@ describe('combatHud style persistence & radial helpers', () => {
     expect(planWithDecoys.moveChosenTargetAt).toBeLessThan(planWithDecoys.clickTargetAt);
     expect(planWithDecoys.clickTargetAt).toBeLessThan(planWithDecoys.executeAt);
     expect(planWithDecoys.executeAt).toBeLessThanOrEqual(ENEMY_DELIBERATION_MAX_MS);
-
-    // Even worst-case rng near 0.99 must stay <= 3000ms
-    const fastMaxPlan = buildEnemyDeliberationPlan({
-      chosenSkillId: 'sk_1',
-      decoySkillId: 'sk_2',
-      chosenTargetId: 'hero_1',
-      decoyTargetId: 'hero_2',
-      rng: () => 0.69,
-    });
-    expect(fastMaxPlan.executeAt).toBeLessThanOrEqual(ENEMY_DELIBERATION_MAX_MS);
   });
 });

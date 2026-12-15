@@ -8878,7 +8878,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           (c) => c.kind === 'hero' && c.instanceId !== escapingHeroId
         );
         const remainingLivingHeroes = remainingHeroes.filter((c) => c.currentHp > 0);
-        const encEnded = remainingLivingHeroes.length === 0;
+        const encEnded = multiplayerRole === 'singleplayer' || remainingLivingHeroes.length === 0;
 
         const combatantHeroMap = new Map<string, CombatantState>();
         for (const c of latestEnc.combatants) {
@@ -8922,7 +8922,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             actionSeq: latestEnc.actionSeq + 1,
           };
         } else {
-          // Last hero escaped: end encounter
+          // Last hero escaped (or singleplayer full-party escape): end encounter
           if (escapedPlacementId && !encIsBoss && !nextDefeated.includes(escapedPlacementId)) {
             nextDefeated = [...nextDefeated, escapedPlacementId];
             defeatedPlacementIdsRef.current = nextDefeated;
@@ -8938,7 +8938,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
         setHeroWorlds(nextHeroWorlds);
         heroesRef.current = nextHeroes;
         setHeroes(nextHeroes);
-        if (escapingHeroId === localHeroId || remainingLivingHeroes.length === 0) {
+        if (escapingHeroId === localHeroId || encEnded) {
           setPendingTargetAction(null);
           setPendingConfirmSkill(null);
           setEscapeBonusQueue(null);
@@ -8950,7 +8950,7 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           title: `${escapingActor.name} Escaped Battle (${chancePct}% Heads -> HEADS)`,
           details: [
             `Allies: ${encLivingHeroes.length}/${totalHeroes} (${Math.round(allyLivingPct)}%) vs Enemies: ${encLivingEnemies.length}/${totalEnemies} (${Math.round(enemyLivingPct)}%), Lv gap ${(avgHeroLv - avgEnemyLv).toFixed(1)}`,
-            remainingLivingHeroes.length > 0
+            !encEnded && remainingLivingHeroes.length > 0
               ? `${remainingLivingHeroes.length} ally hero(es) remain in combat.`
               : 'Party retreated safely to explore the map.',
           ],

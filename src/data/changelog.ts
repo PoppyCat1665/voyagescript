@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev45';
+export const APP_VERSION = 'v3.7.0-dev46';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev46',
+    date: '2026-12-15',
+    type: 'fix',
+    title: 'Natural Enemy Cursor Timing & Singleplayer Full-Party Escape',
+    highlights: [
+      '**Natural Enemy Cursor Deliberation (`combatHud.ts`):** Enemy virtual cursor now naturally mixes decisive immediate picks (~55%) with occasional hesitation on a decoy skill or target (~45%) instead of almost always hovering another option first.',
+      '**Singleplayer Full-Party Escape (`PlayAdventure.tsx`):** Succeeding an Escape coin flip in singleplayer now escapes all party heroes and exits the encounter cleanly at once, while co-op multiplayer keeps per-player escape.',
+    ],
+  },
   {
     version: 'v3.7.0-dev45',
     date: '2026-12-14',

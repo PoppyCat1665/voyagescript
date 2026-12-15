@@ -178,8 +178,26 @@ export function buildEnemyDeliberationPlan(opts: {
   const rng = opts.rng ?? Math.random;
   const randRange = (min: number, max: number) => Math.round(min + rng() * (max - min));
 
-  const useDecoySkill = Boolean(opts.decoySkillId && opts.decoySkillId !== opts.chosenSkillId && rng() < 0.7);
-  const useDecoyTarget = Boolean(opts.decoyTargetId && opts.decoyTargetId !== opts.chosenTargetId && rng() < 0.7);
+  const canDecoySkill = Boolean(opts.decoySkillId && opts.decoySkillId !== opts.chosenSkillId);
+  const canDecoyTarget = Boolean(opts.decoyTargetId && opts.decoyTargetId !== opts.chosenTargetId);
+  let useDecoySkill = false;
+  let useDecoyTarget = false;
+  if ((canDecoySkill || canDecoyTarget) && rng() < 0.45) {
+    if (canDecoySkill && canDecoyTarget) {
+      const which = rng();
+      if (which < 0.4) {
+        useDecoySkill = true;
+      } else if (which < 0.8) {
+        useDecoyTarget = true;
+      } else {
+        useDecoySkill = true;
+        useDecoyTarget = true;
+      }
+    } else {
+      useDecoySkill = canDecoySkill;
+      useDecoyTarget = canDecoyTarget;
+    }
+  }
 
   let t = 0;
   let hoverDecoySkillAt: number | undefined;
