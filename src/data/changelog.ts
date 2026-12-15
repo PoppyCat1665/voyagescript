@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev47';
+export const APP_VERSION = 'v3.7.0-dev48';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev48',
+    date: '2026-12-15',
+    type: 'fix',
+    title: 'Reliable Co-op Lobby Handshake, Scenario Chunk Pacing & HMAC TURN',
+    highlights: [
+      '**Co-op Peer Handshake & Scenario Retry (`PlayerWindow.tsx`):** Host now sends `ScenarioPayload` on `JoinLobbyIntent` (in addition to `onPeerJoin`), Peer automatically retries `JoinLobbyIntent` every `2.5s` until both `LobbySnapshot` and `ScenarioPayload` arrive, and the Connecting screen shows live Lobby/Scenario arrival status.',
+      '**Dynamic HMAC TURN & Chunk Pacing (`p2pTransport.ts`):** Replaced static Open Relay TURN credentials with fresh 24-hour HMAC-SHA1 credentials on `staticauth.openrelay.metered.ca` and paced chunked scenario transfers to prevent WebRTC DataChannel buffer drops on mobile/iPad.',
+    ],
+  },
   {
     version: 'v3.7.0-dev47',
     date: '2026-12-15',

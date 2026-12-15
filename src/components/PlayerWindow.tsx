@@ -279,7 +279,9 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
           setLobbyState(res.state);
           void session.sendBroadcast({ type: 'LobbySnapshot', lobby: res.state });
 
-          if (intent.type === 'RequestReconnectSyncIntent' && res.state.phase === 'playing') {
+          if (intent.type === 'JoinLobbyIntent') {
+            void session.sendScenario(scenario, peerId);
+          } else if (intent.type === 'RequestReconnectSyncIntent' && res.state.phase === 'playing') {
             void session.sendScenario(scenario, peerId);
             peerIntentListenerRef.current?.(intent, peerId);
           }
@@ -400,8 +402,36 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
       });
     }
 
+    const peerSyncRetryId =
+      multiplayerRole === 'peer'
+        ? window.setInterval(() => {
+            if (cancelled) return;
+            if (lobbyStateRef.current && activeScenarioRef.current) {
+              if (peerSyncRetryId !== null) window.clearInterval(peerSyncRetryId);
+              return;
+            }
+            const currentName = displayNameRef.current || 'Player';
+            if (lobbyStateRef.current?.phase === 'playing') {
+              void session.sendIntent({
+                type: 'RequestReconnectSyncIntent',
+                controllerId: localControllerId,
+                displayName: currentName,
+              });
+            } else {
+              void session.sendIntent({
+                type: 'JoinLobbyIntent',
+                controllerId: localControllerId,
+                displayName: currentName,
+              });
+            }
+          }, 2500)
+        : null;
+
     return () => {
       cancelled = true;
+      if (peerSyncRetryId !== null) {
+        window.clearInterval(peerSyncRetryId);
+      }
       if (reconnectRetryTimerRef.current !== null) {
         window.clearTimeout(reconnectRetryTimerRef.current);
         reconnectRetryTimerRef.current = null;
@@ -682,6 +712,14 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
           <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--muted)' }}>
             Waiting for the Host&apos;s lobby state and scenario payload to arrive over P2P WebRTC.
           </p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <span className={`badge ${lobbyState ? 'badge-emerald' : ''}`}>
+              Lobby State: {lobbyState ? 'Received' : 'Waiting...'}
+            </span>
+            <span className={`badge ${activeScenario ? 'badge-emerald' : ''}`}>
+              Scenario Data: {activeScenario ? 'Received' : 'Waiting...'}
+            </span>
+          </div>
           {lobbyError && (
             <div style={{ fontSize: '0.82rem', color: '#fca5a5' }}>{lobbyError}</div>
           )}

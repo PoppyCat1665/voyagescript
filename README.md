@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev48 (2026-12-15)
+- **Reliable Co-op Lobby Handshake, Scenario Chunk Pacing & HMAC TURN (`PlayerWindow.tsx`, `p2pTransport.ts`)**: Host now re-sends `ScenarioPayload` on `JoinLobbyIntent`, Peer retries `JoinLobbyIntent` every `2.5s` until both lobby state and scenario arrive (with live status badges), chunked scenario transfers are paced for mobile WebRTC stability, and TURN uses fresh 24h HMAC-SHA1 credentials on `staticauth.openrelay.metered.ca`.
+
 ### v3.7.0-dev47 (2026-12-15)
 - **WebRTC Co-op TURN Relay Fallback (`p2pTransport.ts`)**: Added default STUN + Open Relay TURN/TURNS (`turnConfig` + `rtcConfig.iceServers`) to Trystero room joins so co-op multiplayer connects across strict NATs and mobile/iPad devices after SDP exchange.
 
