@@ -23,6 +23,7 @@ import { buildInviteUrl, finalizeLobbyStart } from '../engine/p2pTransport';
 import { summarizeOutcomeRange } from '../engine/scriptCodec';
 import type { LobbyState } from '../types/multiplayer';
 import type { Hero, Scenario } from '../types/scenario';
+import { TurnConnectionSettings } from './TurnConnectionSettings';
 
 export interface MultiplayerLobbyProps {
   scenario: Scenario;
@@ -38,6 +39,7 @@ export interface MultiplayerLobbyProps {
   onLeaveLobby?: () => void;
   onLoadSaveFile?: (file: File) => void;
   onClearSave?: () => void;
+  onTurnSettingsChanged?: () => void;
   inviteUrl?: string;
   errorMessage?: string | null;
 }
@@ -53,6 +55,7 @@ export function MultiplayerLobby({
   onLeaveLobby,
   onLoadSaveFile,
   onClearSave,
+  onTurnSettingsChanged,
   inviteUrl,
   errorMessage,
 }: MultiplayerLobbyProps) {
@@ -243,6 +246,13 @@ export function MultiplayerLobby({
           )}
         </div>
       )}
+
+      <TurnConnectionSettings
+        onSettingsApplied={onTurnSettingsChanged}
+        hasConnectionError={Boolean(
+          errorMessage && /turn|connect to peer|sdp|ice/i.test(errorMessage),
+        )}
+      />
 
       {errorMessage && (
         <div

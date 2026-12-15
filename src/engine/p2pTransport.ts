@@ -12,6 +12,8 @@ export const TRYSTERO_APP_ID = 'voyagescript-p2p-v1';
 export const SCENARIO_CHUNK_SIZE = 16384;
 export const CONTROLLER_ID_STORAGE_KEY = 'voyagescript_controller_id';
 export const PLAYER_NAME_STORAGE_KEY = 'voyagescript_player_name';
+export const TURN_SETTINGS_STORAGE_KEY = 'voyagescript_turn_settings_v1';
+export const DEFAULT_METERED_DOMAIN = 'openrelay.metered.live';
 
 export type ScenarioChunkPacket = Extract<HostBroadcast, { type: 'ScenarioChunk' }>;
 
@@ -65,6 +67,7 @@ export interface P2PRoomSession {
 export interface StorageLike {
   getItem: (key: string) => string | null;
   setItem: (key: string, value: string) => void;
+  removeItem?: (key: string) => void;
 }
 
 function createIdSuffix(): string {
@@ -283,213 +286,581 @@ export interface TurnIceServerConfig {
   credential: string;
 }
 
+export interface SavedTurnSettings {
+  meteredApiKey: string;
+  meteredDomain?: string;
+}
+
+export interface ResolvedIceServers {
+  stunServers: RTCIceServer[];
+  turnServers: TurnIceServerConfig[];
+  relayHostSummary?: string;
+}
+
+export type ParsedMeteredTurnInput =
+  | { kind: 'none' }
+  | { kind: 'error'; message: string }
+  | { kind: 'static'; resolved: ResolvedIceServers }
+  | { kind: 'api'; endpointUrl: string; apiKey: string; domain: string };
+
 export const DEFAULT_STUN_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
-  { urls: 'stun:staticauth.openrelay.metered.ca:80' },
+  { urls: 'stun:stun.relay.metered.ca:80' },
 ];
 
-const OPEN_RELAY_STATIC_AUTH_SECRET = 'openrelayprojectsecret';
+const TURN_CACHE_TTL_MS = 20 * 60 * 1000;
+const turnCredentialsCache = new Map<string, { expiresAt: number; resolved: ResolvedIceServers }>();
 
-function sha1Bytes(data: Uint8Array): Uint8Array {
-  const ml = data.length * 8;
-  const withOneLen = data.length + 1;
-  const padLen = (64 - ((withOneLen + 8) % 64)) % 64;
-  const totalLen = withOneLen + padLen + 8;
-  const buf = new Uint8Array(totalLen);
-  buf.set(data, 0);
-  buf[data.length] = 0x80;
-  const dv = new DataView(buf.buffer);
-  dv.setUint32(totalLen - 8, Math.floor(ml / 0x100000000), false);
-  dv.setUint32(totalLen - 4, ml >>> 0, false);
+export function clearTurnCredentialsCache(): void {
+  turnCredentialsCache.clear();
+}
 
-  let h0 = 0x67452301;
-  let h1 = 0xefcdab89;
-  let h2 = 0x98badcfe;
-  let h3 = 0x10325476;
-  let h4 = 0xc3d2e1f0;
-  const w = new Uint32Array(80);
-  const rotl = (v: number, n: number) => ((v << n) | (v >>> (32 - n))) >>> 0;
+function resolveDefaultLocalStorage(storage?: StorageLike | null): StorageLike | null {
+  if (storage !== undefined) return storage;
+  return typeof localStorage !== 'undefined' ? localStorage : null;
+}
 
-  for (let offset = 0; offset < totalLen; offset += 64) {
-    for (let i = 0; i < 16; i += 1) {
-      w[i] = dv.getUint32(offset + i * 4, false);
-    }
-    for (let i = 16; i < 80; i += 1) {
-      w[i] = rotl(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
-    }
-    let a = h0;
-    let b = h1;
-    let c = h2;
-    let d = h3;
-    let e = h4;
-    for (let i = 0; i < 80; i += 1) {
-      let f = 0;
-      let k = 0;
-      if (i < 20) {
-        f = (b & c) | (~b & d);
-        k = 0x5a827999;
-      } else if (i < 40) {
-        f = b ^ c ^ d;
-        k = 0x6ed9eba1;
-      } else if (i < 60) {
-        f = (b & c) | (b & d) | (c & d);
-        k = 0x8f1bbcdc;
+export function getSavedTurnSettings(storage?: StorageLike | null): SavedTurnSettings {
+  const target = resolveDefaultLocalStorage(storage);
+  if (!target) return { meteredApiKey: '' };
+  try {
+    const raw = target.getItem(TURN_SETTINGS_STORAGE_KEY);
+    if (!raw || !raw.trim()) return { meteredApiKey: '' };
+    const parsed = JSON.parse(raw) as Partial<SavedTurnSettings>;
+    return {
+      meteredApiKey: typeof parsed.meteredApiKey === 'string' ? parsed.meteredApiKey.trim() : '',
+      meteredDomain:
+        typeof parsed.meteredDomain === 'string' && parsed.meteredDomain.trim().length > 0
+          ? parsed.meteredDomain.trim()
+          : undefined,
+    };
+  } catch {
+    return { meteredApiKey: '' };
+  }
+}
+
+export function saveTurnSettings(
+  settings: SavedTurnSettings,
+  storage?: StorageLike | null,
+  keepCache = false,
+): void {
+  const target = resolveDefaultLocalStorage(storage);
+  if (!keepCache) {
+    clearTurnCredentialsCache();
+  }
+  if (!target) return;
+  const cleanKey = settings.meteredApiKey.trim();
+  const cleanDomain = settings.meteredDomain?.trim();
+  try {
+    if (!cleanKey) {
+      if (target.removeItem) {
+        target.removeItem(TURN_SETTINGS_STORAGE_KEY);
       } else {
-        f = b ^ c ^ d;
-        k = 0xca62c1d6;
+        target.setItem(TURN_SETTINGS_STORAGE_KEY, '');
       }
-      const temp = (rotl(a, 5) + f + e + k + w[i]) >>> 0;
-      e = d;
-      d = c;
-      c = rotl(b, 30);
-      b = a;
-      a = temp;
+      return;
     }
-    h0 = (h0 + a) >>> 0;
-    h1 = (h1 + b) >>> 0;
-    h2 = (h2 + c) >>> 0;
-    h3 = (h3 + d) >>> 0;
-    h4 = (h4 + e) >>> 0;
+    target.setItem(
+      TURN_SETTINGS_STORAGE_KEY,
+      JSON.stringify({
+        meteredApiKey: cleanKey,
+        ...(cleanDomain ? { meteredDomain: cleanDomain } : {}),
+      }),
+    );
+  } catch {
+    // Ignore storage write errors in restricted environments.
   }
-
-  const out = new Uint8Array(20);
-  const outDv = new DataView(out.buffer);
-  outDv.setUint32(0, h0, false);
-  outDv.setUint32(4, h1, false);
-  outDv.setUint32(8, h2, false);
-  outDv.setUint32(12, h3, false);
-  outDv.setUint32(16, h4, false);
-  return out;
 }
 
-function hmacSha1Base64(secret: string, message: string): string {
-  const enc = new TextEncoder();
-  let keyBytes: Uint8Array = enc.encode(secret);
-  if (keyBytes.length > 64) keyBytes = sha1Bytes(keyBytes);
-  const oPad = new Uint8Array(64);
-  const iPad = new Uint8Array(64);
-  for (let i = 0; i < 64; i += 1) {
-    const k = i < keyBytes.length ? keyBytes[i] : 0;
-    oPad[i] = k ^ 0x5c;
-    iPad[i] = k ^ 0x36;
-  }
-  const msgBytes = enc.encode(message);
-  const inner = new Uint8Array(64 + msgBytes.length);
-  inner.set(iPad, 0);
-  inner.set(msgBytes, 64);
-  const innerHash = sha1Bytes(inner);
-
-  const outer = new Uint8Array(64 + 20);
-  outer.set(oPad, 0);
-  outer.set(innerHash, 64);
-  const digest = sha1Bytes(outer);
-
-  let bin = '';
-  for (let i = 0; i < digest.length; i += 1) {
-    bin += String.fromCharCode(digest[i]);
-  }
-  return btoa(bin);
+export function clearSavedTurnSettings(storage?: StorageLike | null): void {
+  saveTurnSettings({ meteredApiKey: '' }, storage);
 }
 
-export function buildOpenRelayTurnServers(nowSec = Math.floor(Date.now() / 1000)): TurnIceServerConfig[] {
-  const expiry = nowSec + 86400;
-  const username = `${expiry}:voyagescript`;
-  const credential = hmacSha1Base64(OPEN_RELAY_STATIC_AUTH_SECRET, username);
-  return [
-    {
-      urls: 'turn:staticauth.openrelay.metered.ca:80',
-      username,
-      credential,
-    },
-    {
-      urls: 'turn:staticauth.openrelay.metered.ca:443',
-      username,
-      credential,
-    },
-    {
-      urls: 'turn:staticauth.openrelay.metered.ca:443?transport=tcp',
-      username,
-      credential,
-    },
-    {
-      urls: 'turns:staticauth.openrelay.metered.ca:443?transport=tcp',
-      username,
-      credential,
-    },
-  ];
+export function hasSavedTurnSettings(storage?: StorageLike | null): boolean {
+  return getSavedTurnSettings(storage).meteredApiKey.length > 0;
 }
 
-export const DEFAULT_TURN_SERVERS: TurnIceServerConfig[] = buildOpenRelayTurnServers();
+export function normalizeMeteredDomain(rawDomain?: string): string {
+  const trimmed = (rawDomain ?? '').trim();
+  if (!trimmed) return DEFAULT_METERED_DOMAIN;
+  let cleaned = trimmed.replace(/^https?:\/\//i, '').split('/')[0].split('?')[0].trim().toLowerCase();
+  if (!cleaned) return DEFAULT_METERED_DOMAIN;
+  if (!cleaned.includes('.')) {
+    cleaned = `${cleaned}.metered.live`;
+  }
+  return cleaned;
+}
+
+function extractRelayHost(urlStr: string): string | null {
+  const match = /^turns?:([^:?/]+)/i.exec(urlStr.trim());
+  return match ? match[1].toLowerCase() : null;
+}
+
+export function normalizeIceServerEntries(entries: unknown[]): ResolvedIceServers {
+  const stunServers: RTCIceServer[] = [];
+  const turnServers: TurnIceServerConfig[] = [];
+  const seenTurnUrls = new Set<string>();
+  const meteredTurnHosts = new Map<string, { username: string; credential: string }>();
+
+  for (const item of entries) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const rawUrls = rec.urls ?? rec.url;
+    const urlList = Array.isArray(rawUrls)
+      ? rawUrls.filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+      : typeof rawUrls === 'string' && rawUrls.trim().length > 0
+        ? [rawUrls.trim()]
+        : [];
+    if (urlList.length === 0) continue;
+
+    const username = typeof rec.username === 'string' ? rec.username : '';
+    const credential = typeof rec.credential === 'string' ? rec.credential : '';
+
+    for (const u of urlList) {
+      if (/^stuns?:/i.test(u)) {
+        stunServers.push({ urls: u });
+      } else if (/^turns?:/i.test(u) && username && credential) {
+        if (!seenTurnUrls.has(u)) {
+          seenTurnUrls.add(u);
+          turnServers.push({ urls: u, username, credential });
+        }
+        const host = extractRelayHost(u);
+        if (host && host.endsWith('.metered.ca') && !meteredTurnHosts.has(host)) {
+          meteredTurnHosts.set(host, { username, credential });
+        }
+      }
+    }
+  }
+
+  // Ensure TURNS over TLS 443 is included for Metered relays to traverse strict firewalls/mobile NATs.
+  for (const [host, creds] of meteredTurnHosts.entries()) {
+    const turnsUrl = `turns:${host}:443?transport=tcp`;
+    if (!seenTurnUrls.has(turnsUrl)) {
+      seenTurnUrls.add(turnsUrl);
+      turnServers.push({
+        urls: turnsUrl,
+        username: creds.username,
+        credential: creds.credential,
+      });
+    }
+  }
+
+  const uniqueHosts = Array.from(
+    new Set(
+      turnServers
+        .map((s) => extractRelayHost(Array.isArray(s.urls) ? s.urls[0] ?? '' : s.urls))
+        .filter((h): h is string => Boolean(h)),
+    ),
+  );
+
+  return {
+    stunServers,
+    turnServers,
+    relayHostSummary: uniqueHosts.length > 0 ? uniqueHosts.join(', ') : undefined,
+  };
+}
+
+function tryParseIceServersSnippet(raw: string): ResolvedIceServers | null {
+  if (!/\bturns?:/i.test(raw)) return null;
+
+  const startBracket = raw.indexOf('[');
+  const endBracket = raw.lastIndexOf(']');
+  const candidateSlice =
+    startBracket !== -1 && endBracket > startBracket
+      ? raw.slice(startBracket, endBracket + 1)
+      : `[${raw}]`;
+
+  const tryJson = (jsonCandidate: string): unknown[] | null => {
+    try {
+      const parsed: unknown = JSON.parse(jsonCandidate);
+      if (Array.isArray(parsed)) return parsed;
+      if (parsed && typeof parsed === 'object' && Array.isArray((parsed as { iceServers?: unknown }).iceServers)) {
+        return (parsed as { iceServers: unknown[] }).iceServers;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  };
+
+  let arr = tryJson(raw) ?? tryJson(candidateSlice);
+  if (!arr) {
+    // Support JS object literal snippets copied from Metered's "Show ICE Servers Array" button.
+    const normalizedJs = candidateSlice
+      .replace(/'([^'\\]*(?:\\.[^'\\]*)*)'/g, '"$1"')
+      .replace(/([{,]\s*)(urls|url|username|credential)(\s*:)/g, '$1"$2"$3')
+      .replace(/,\s*([}\]])/g, '$1');
+    arr = tryJson(normalizedJs);
+  }
+  if (!arr) return null;
+
+  const resolved = normalizeIceServerEntries(arr);
+  return resolved.turnServers.length > 0 ? resolved : null;
+}
+
+export function parseMeteredTurnInput(rawInput: string, rawDomain?: string): ParsedMeteredTurnInput {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return { kind: 'none' };
+
+  const staticIce = tryParseIceServersSnippet(trimmed);
+  if (staticIce) {
+    return { kind: 'static', resolved: staticIce };
+  }
+
+  const urlMatch = /https?:\/\/[^\s"'`<>)]+/i.exec(trimmed);
+  if (urlMatch) {
+    try {
+      const parsedUrl = new URL(urlMatch[0]);
+      if (parsedUrl.searchParams.has('secretKey') && !parsedUrl.searchParams.has('apiKey')) {
+        return {
+          kind: 'error',
+          message:
+            'That URL uses an account Secret Key. In Metered → TURN → Credentials, click "Get credential" → "Show API Key" instead.',
+        };
+      }
+      const urlApiKey = parsedUrl.searchParams.get('apiKey')?.trim() ?? '';
+      if (!urlApiKey) {
+        return {
+          kind: 'error',
+          message: 'Metered credentials URL is missing the ?apiKey=... parameter.',
+        };
+      }
+      const domain = parsedUrl.host || normalizeMeteredDomain(rawDomain);
+      const region = parsedUrl.searchParams.get('region')?.trim();
+      const endpoint = new URL(`https://${domain}/api/v1/turn/credentials`);
+      endpoint.searchParams.set('apiKey', urlApiKey);
+      if (region) endpoint.searchParams.set('region', region);
+      return {
+        kind: 'api',
+        endpointUrl: endpoint.toString(),
+        apiKey: urlApiKey,
+        domain,
+      };
+    } catch {
+      return {
+        kind: 'error',
+        message: 'Could not parse the pasted Metered TURN URL.',
+      };
+    }
+  }
+
+  if (/\s/.test(trimmed)) {
+    return {
+      kind: 'error',
+      message: 'Invalid Metered API key format (unexpected spaces). Paste your TURN Credential API Key, URL, or ICE Servers JSON.',
+    };
+  }
+
+  const domain = normalizeMeteredDomain(rawDomain);
+  const endpoint = new URL(`https://${domain}/api/v1/turn/credentials`);
+  endpoint.searchParams.set('apiKey', trimmed);
+  return {
+    kind: 'api',
+    endpointUrl: endpoint.toString(),
+    apiKey: trimmed,
+    domain,
+  };
+}
+
+export interface FetchTurnServersOptions {
+  fetchImpl?: typeof fetch;
+  bypassCache?: boolean;
+  timeoutMs?: number;
+}
+
+export async function resolveTurnServersFromInput(
+  rawInput: string,
+  rawDomain?: string,
+  options: FetchTurnServersOptions = {},
+): Promise<ResolvedIceServers> {
+  const parsed = parseMeteredTurnInput(rawInput, rawDomain);
+  if (parsed.kind === 'none') {
+    return { stunServers: [], turnServers: [] };
+  }
+  if (parsed.kind === 'error') {
+    throw new Error(parsed.message);
+  }
+  if (parsed.kind === 'static') {
+    return parsed.resolved;
+  }
+
+  const now = Date.now();
+  if (!options.bypassCache) {
+    const cached = turnCredentialsCache.get(parsed.endpointUrl);
+    if (cached && cached.expiresAt > now) {
+      return cached.resolved;
+    }
+  }
+
+  const fetchFn = options.fetchImpl ?? (typeof fetch !== 'undefined' ? fetch : undefined);
+  if (!fetchFn) {
+    throw new Error('Fetch API is unavailable in this environment to retrieve Metered TURN credentials.');
+  }
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutMs = options.timeoutMs ?? 6000;
+  const timer =
+    controller && timeoutMs > 0
+      ? setTimeout(() => {
+          controller.abort();
+        }, timeoutMs)
+      : null;
+
+  let response: Response;
+  try {
+    response = await fetchFn(parsed.endpointUrl, controller ? { signal: controller.signal } : undefined);
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === 'AbortError';
+    throw new Error(
+      isAbort
+        ? 'Timed out contacting Metered TURN API. Check your internet connection or Metered domain.'
+        : `Failed to contact Metered TURN API: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
+
+  let bodyJson: unknown = null;
+  try {
+    bodyJson = await response.json();
+  } catch {
+    bodyJson = null;
+  }
+
+  if (!response.ok) {
+    const apiErrMsg =
+      bodyJson && typeof bodyJson === 'object' && typeof (bodyJson as { error?: unknown }).error === 'string'
+        ? (bodyJson as { error: string }).error
+        : `HTTP ${response.status}`;
+    throw new Error(
+      response.status === 401
+        ? `Metered TURN API rejected key (${apiErrMsg}). Make sure you copied "Show API Key" under TURN → Credentials (newly created keys can take ~1–2 min to activate).`
+        : `Metered TURN API error: ${apiErrMsg}`,
+    );
+  }
+
+  if (!Array.isArray(bodyJson)) {
+    throw new Error('Metered TURN API returned an unexpected payload (expected an ICE servers array).');
+  }
+
+  const resolved = normalizeIceServerEntries(bodyJson);
+  if (resolved.turnServers.length === 0) {
+    throw new Error('Metered TURN API returned no usable TURN relay servers for this key.');
+  }
+
+  turnCredentialsCache.set(parsed.endpointUrl, {
+    expiresAt: now + TURN_CACHE_TTL_MS,
+    resolved,
+  });
+
+  return resolved;
+}
+
+export async function resolveSavedTurnServers(
+  storage?: StorageLike | null,
+  options: FetchTurnServersOptions = {},
+): Promise<ResolvedIceServers> {
+  const saved = getSavedTurnSettings(storage);
+  if (!saved.meteredApiKey) {
+    return { stunServers: [], turnServers: [] };
+  }
+  return resolveTurnServersFromInput(saved.meteredApiKey, saved.meteredDomain, options);
+}
 
 export function buildTrysteroRoomConfig(
   appId: string,
-  extraTurnServers: TurnIceServerConfig[] = [],
+  turnServers: TurnIceServerConfig[] = [],
+  extraStunServers: RTCIceServer[] = [],
 ): {
   appId: string;
   rtcConfig: RTCConfiguration;
   turnConfig: TurnIceServerConfig[];
 } {
+  const seenStun = new Set<string>();
+  const mergedStun: RTCIceServer[] = [];
+  for (const entry of [...DEFAULT_STUN_SERVERS, ...extraStunServers]) {
+    const key = Array.isArray(entry.urls) ? entry.urls.join(',') : String(entry.urls);
+    if (!seenStun.has(key)) {
+      seenStun.add(key);
+      mergedStun.push(entry);
+    }
+  }
+
   return {
     appId,
     rtcConfig: {
-      iceServers: DEFAULT_STUN_SERVERS,
+      iceServers: mergedStun,
     },
-    turnConfig: [...extraTurnServers, ...buildOpenRelayTurnServers()],
+    turnConfig: [...turnServers],
   };
 }
 
 export const createTrysteroTransportAdapter: P2PTransportFactory = (options) => {
-  const room = joinRoom(buildTrysteroRoomConfig(options.appId), options.roomCode);
-  const intentAction = room.makeAction<JsonValue>('intent');
-  const broadcastAction = room.makeAction<JsonValue>('bcast');
+  let disposed = false;
+  const intentHandlers = new Set<(intent: PeerIntent, peerId: string) => void>();
+  const broadcastHandlers = new Set<(broadcast: HostBroadcast, peerId: string) => void>();
+  const peerJoinHandlers = new Set<(peerId: string) => void>();
+  const peerLeaveHandlers = new Set<(peerId: string) => void>();
+  const errorHandlers = new Set<(error: Error) => void>();
+  const pendingErrors: Error[] = [];
+
+  const emitError = (err: Error) => {
+    if (disposed) return;
+    if (errorHandlers.size === 0) {
+      pendingErrors.push(err);
+      return;
+    }
+    for (const h of errorHandlers) {
+      h(err);
+    }
+  };
+
+  const roomPromise = (async () => {
+    let resolvedIce: ResolvedIceServers = { stunServers: [], turnServers: [] };
+    try {
+      resolvedIce = await resolveSavedTurnServers();
+    } catch (err) {
+      emitError(err instanceof Error ? err : new Error(String(err)));
+    }
+
+    if (disposed) return null;
+
+    const room = joinRoom(
+      buildTrysteroRoomConfig(options.appId, resolvedIce.turnServers, resolvedIce.stunServers),
+      options.roomCode,
+    );
+
+    if (disposed) {
+      await room.leave();
+      return null;
+    }
+
+    const intentAction = room.makeAction<JsonValue>('intent');
+    const broadcastAction = room.makeAction<JsonValue>('bcast');
+    const unsubs: Array<() => void> = [];
+
+    unsubs.push(
+      intentAction.onMessage((data, ctx) => {
+        if (disposed) return;
+        for (const h of intentHandlers) {
+          h(data as unknown as PeerIntent, ctx.peerId);
+        }
+      }),
+    );
+
+    unsubs.push(
+      broadcastAction.onMessage((data, ctx) => {
+        if (disposed) return;
+        for (const h of broadcastHandlers) {
+          h(data as unknown as HostBroadcast, ctx.peerId);
+        }
+      }),
+    );
+
+    unsubs.push(
+      room.onPeerJoin((ctx) => {
+        if (disposed) return;
+        for (const h of peerJoinHandlers) {
+          h(ctx.peerId);
+        }
+      }),
+    );
+
+    unsubs.push(
+      room.onPeerLeave((ctx) => {
+        if (disposed) return;
+        for (const h of peerLeaveHandlers) {
+          h(ctx.peerId);
+        }
+      }),
+    );
+
+    unsubs.push(
+      room.onError((roomError) => {
+        emitError(new Error(roomError.message));
+      }),
+    );
+
+    return { room, intentAction, broadcastAction, unsubs };
+  })();
 
   return {
     async sendIntent(intent, targetPeerId) {
-      await room.ready;
-      await intentAction.send(
+      const active = await roomPromise;
+      if (!active || disposed) return;
+      await active.room.ready;
+      if (disposed) return;
+      await active.intentAction.send(
         intent as unknown as JsonValue,
         targetPeerId ? { target: targetPeerId } : undefined,
       );
     },
     async sendBroadcast(broadcast, targetPeerId) {
-      await room.ready;
-      await broadcastAction.send(
+      const active = await roomPromise;
+      if (!active || disposed) return;
+      await active.room.ready;
+      if (disposed) return;
+      await active.broadcastAction.send(
         broadcast as unknown as JsonValue,
         targetPeerId ? { target: targetPeerId } : undefined,
       );
     },
     onIntent(handler) {
-      return intentAction.onMessage((data, ctx) => {
-        handler(data as unknown as PeerIntent, ctx.peerId);
-      });
+      intentHandlers.add(handler);
+      return () => {
+        intentHandlers.delete(handler);
+      };
     },
     onBroadcast(handler) {
-      return broadcastAction.onMessage((data, ctx) => {
-        handler(data as unknown as HostBroadcast, ctx.peerId);
-      });
+      broadcastHandlers.add(handler);
+      return () => {
+        broadcastHandlers.delete(handler);
+      };
     },
     onPeerJoin(handler) {
-      return room.onPeerJoin((ctx) => {
-        handler(ctx.peerId);
-      });
+      peerJoinHandlers.add(handler);
+      return () => {
+        peerJoinHandlers.delete(handler);
+      };
     },
     onPeerLeave(handler) {
-      return room.onPeerLeave((ctx) => {
-        handler(ctx.peerId);
-      });
+      peerLeaveHandlers.add(handler);
+      return () => {
+        peerLeaveHandlers.delete(handler);
+      };
     },
     onError(handler) {
-      return room.onError((roomError) => {
-        handler(new Error(roomError.message));
-      });
+      errorHandlers.add(handler);
+      if (pendingErrors.length > 0) {
+        const queued = pendingErrors.splice(0, pendingErrors.length);
+        for (const err of queued) {
+          handler(err);
+        }
+      }
+      return () => {
+        errorHandlers.delete(handler);
+      };
     },
     async getSelfPeerId() {
-      const self = await room.getSelf();
+      const active = await roomPromise;
+      if (!active || disposed) return '';
+      const self = await active.room.getSelf();
       return self.peerId;
     },
     async leave() {
-      await room.leave();
+      disposed = true;
+      intentHandlers.clear();
+      broadcastHandlers.clear();
+      peerJoinHandlers.clear();
+      peerLeaveHandlers.clear();
+      errorHandlers.clear();
+      const active = await roomPromise;
+      if (!active) return;
+      for (const unsub of active.unsubs) {
+        unsub();
+      }
+      await active.room.leave();
     },
   };
 };

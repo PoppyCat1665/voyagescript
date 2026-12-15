@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev49 (2026-12-15)
+- **Co-op Lobby TURN Connection Settings (`TurnConnectionSettings.tsx`, `MultiplayerLobby.tsx`, `PlayerWindow.tsx`, `p2pTransport.ts`)**: Replaced unreachable `staticauth.openrelay.metered.ca` endpoints with healthy STUN defaults and an in-lobby / join-screen **Connection Settings** panel where Host and Peer can paste, test, and persist a free Metered.ca TURN Credential API key (50 GB/mo free) with instant live room reconnect.
+
 ### v3.7.0-dev48 (2026-12-15)
 - **Reliable Co-op Lobby Handshake, Scenario Chunk Pacing & HMAC TURN (`PlayerWindow.tsx`, `p2pTransport.ts`)**: Host now re-sends `ScenarioPayload` on `JoinLobbyIntent`, Peer retries `JoinLobbyIntent` every `2.5s` until both lobby state and scenario arrive (with live status badges), chunked scenario transfers are paced for mobile WebRTC stability, and TURN uses fresh 24h HMAC-SHA1 credentials on `staticauth.openrelay.metered.ca`.
 

@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev48';
+export const APP_VERSION = 'v3.7.0-dev49';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev49',
+    date: '2026-12-15',
+    type: 'mini',
+    title: 'Co-op Lobby TURN Connection Settings (Metered.ca API Key)',
+    highlights: [
+      '**Connection Settings Panel (`TurnConnectionSettings.tsx`, `MultiplayerLobby.tsx`, `PlayerWindow.tsx`, `App.tsx`):** Added an in-lobby and join-screen **Connection Settings** panel where Host and Peer can paste and test a free Metered.ca TURN Credential API key (or credentials URL / ICE array), persisted locally in the browser and auto-reconnecting the active room without losing host hero claims or loaded `.vsp` savepoints.',
+      '**Healthy STUN Defaults & Live Metered TURN Fetch (`p2pTransport.ts`):** Removed unreachable `staticauth.openrelay.metered.ca` endpoints (which stalled ICE gathering) in favor of healthy STUN defaults (`stun.l.google.com`, `stun.relay.metered.ca`) plus cached runtime TURN/TURNS (`global.relay.metered.ca:80/443` UDP/TCP/TLS) credential resolution when a Metered key is configured.',
+    ],
+  },
   {
     version: 'v3.7.0-dev48',
     date: '2026-12-15',

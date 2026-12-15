@@ -4,6 +4,8 @@ import {
   applyLobbyIntent,
   buildInviteUrl,
   buildTrysteroRoomConfig,
+  clearSavedTurnSettings,
+  clearTurnCredentialsCache,
   createInitialLobbyState,
   createP2PRoomSession,
   createScenarioChunkReassembler,
@@ -11,9 +13,15 @@ import {
   generateRoomCode,
   getOrCreateControllerId,
   getSavedPlayerName,
+  getSavedTurnSettings,
+  hasSavedTurnSettings,
   markLobbyPeerDisconnected,
+  parseMeteredTurnInput,
   parseRoomCodeFromUrl,
+  resolveSavedTurnServers,
+  resolveTurnServersFromInput,
   savePlayerName,
+  saveTurnSettings,
   splitScenarioIntoChunks,
   type P2PTransportAdapter,
   type P2PTransportFactory,
@@ -555,11 +563,164 @@ describe('createP2PRoomSession with mock transport', () => {
     await hostSession.leave();
   });
 
-  it('builds Trystero room config with STUN and TURN/TURNS fallback servers', () => {
-    const cfg = buildTrysteroRoomConfig('voyagescript-p2p-v1');
-    expect(cfg.appId).toBe('voyagescript-p2p-v1');
-    expect((cfg.rtcConfig.iceServers ?? []).length).toBeGreaterThanOrEqual(2);
-    expect(cfg.turnConfig.some((s) => String(s.urls).startsWith('turn:'))).toBe(true);
-    expect(cfg.turnConfig.some((s) => String(s.urls).startsWith('turns:'))).toBe(true);
+  it('builds Trystero room config with healthy STUN defaults and optional TURN/TURNS relays', () => {
+    const stunOnlyCfg = buildTrysteroRoomConfig('voyagescript-p2p-v1');
+    expect(stunOnlyCfg.appId).toBe('voyagescript-p2p-v1');
+    expect((stunOnlyCfg.rtcConfig.iceServers ?? []).length).toBeGreaterThanOrEqual(3);
+    expect(stunOnlyCfg.turnConfig).toEqual([]);
+
+    const withTurnCfg = buildTrysteroRoomConfig('voyagescript-p2p-v1', [
+      {
+        urls: 'turn:global.relay.metered.ca:80',
+        username: 'u1',
+        credential: 'p1',
+      },
+      {
+        urls: 'turns:global.relay.metered.ca:443?transport=tcp',
+        username: 'u1',
+        credential: 'p1',
+      },
+    ]);
+    expect(withTurnCfg.turnConfig.some((s) => String(s.urls).startsWith('turn:'))).toBe(true);
+    expect(withTurnCfg.turnConfig.some((s) => String(s.urls).startsWith('turns:'))).toBe(true);
+  });
+
+  it('persists and clears saved Metered TURN settings in storage', () => {
+    const store = new Map<string, string>();
+    const mockStorage: StorageLike = {
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => {
+        store.set(k, v);
+      },
+      removeItem: (k) => {
+        store.delete(k);
+      },
+    };
+
+    expect(hasSavedTurnSettings(mockStorage)).toBe(false);
+    saveTurnSettings({ meteredApiKey: '  abc123key  ', meteredDomain: 'myapp' }, mockStorage);
+    expect(hasSavedTurnSettings(mockStorage)).toBe(true);
+    expect(getSavedTurnSettings(mockStorage)).toEqual({
+      meteredApiKey: 'abc123key',
+      meteredDomain: 'myapp',
+    });
+
+    clearSavedTurnSettings(mockStorage);
+    expect(hasSavedTurnSettings(mockStorage)).toBe(false);
+    expect(getSavedTurnSettings(mockStorage)).toEqual({ meteredApiKey: '' });
+  });
+
+  it('parses Metered TURN API keys, full URLs, and pasted ICE server snippets', () => {
+    const plain = parseMeteredTurnInput('key_987654');
+    expect(plain).toEqual({
+      kind: 'api',
+      endpointUrl: 'https://openrelay.metered.live/api/v1/turn/credentials?apiKey=key_987654',
+      apiKey: 'key_987654',
+      domain: 'openrelay.metered.live',
+    });
+
+    const withShortDomain = parseMeteredTurnInput('key_987654', 'poppyapp');
+    expect(withShortDomain).toEqual({
+      kind: 'api',
+      endpointUrl: 'https://poppyapp.metered.live/api/v1/turn/credentials?apiKey=key_987654',
+      apiKey: 'key_987654',
+      domain: 'poppyapp.metered.live',
+    });
+
+    const fullUrl = parseMeteredTurnInput(
+      'fetch("https://squad.metered.live/api/v1/turn/credentials?apiKey=my_turn_key&region=asia")',
+    );
+    expect(fullUrl).toEqual({
+      kind: 'api',
+      endpointUrl:
+        'https://squad.metered.live/api/v1/turn/credentials?apiKey=my_turn_key&region=asia',
+      apiKey: 'my_turn_key',
+      domain: 'squad.metered.live',
+    });
+
+    const secretKeyErr = parseMeteredTurnInput(
+      'https://squad.metered.live/api/v1/turn/credential?secretKey=sec_123',
+    );
+    expect(secretKeyErr.kind).toBe('error');
+
+    const jsSnippet = parseMeteredTurnInput(`
+      iceServers: [
+        { urls: "stun:stun.relay.metered.ca:80" },
+        {
+          urls: "turn:global.relay.metered.ca:80",
+          username: "user_abc",
+          credential: "cred_xyz",
+        },
+      ]
+    `);
+    expect(jsSnippet.kind).toBe('static');
+    if (jsSnippet.kind === 'static') {
+      expect(jsSnippet.resolved.stunServers).toHaveLength(1);
+      expect(
+        jsSnippet.resolved.turnServers.some((s) => s.urls === 'turn:global.relay.metered.ca:80'),
+      ).toBe(true);
+      expect(
+        jsSnippet.resolved.turnServers.some(
+          (s) => s.urls === 'turns:global.relay.metered.ca:443?transport=tcp',
+        ),
+      ).toBe(true);
+      expect(jsSnippet.resolved.relayHostSummary).toBe('global.relay.metered.ca');
+    }
+  });
+
+  it('fetches and caches Metered TURN credentials and surfaces 401 errors clearly', async () => {
+    clearTurnCredentialsCache();
+    let fetchCount = 0;
+    const mockFetch: typeof fetch = async () => {
+      fetchCount += 1;
+      return new Response(
+        JSON.stringify([
+          { urls: 'stun:stun.relay.metered.ca:80' },
+          {
+            urls: 'turn:global.relay.metered.ca:80',
+            username: 'metered_user',
+            credential: 'metered_pass',
+          },
+          {
+            urls: 'turn:global.relay.metered.ca:443?transport=tcp',
+            username: 'metered_user',
+            credential: 'metered_pass',
+          },
+        ]),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    const store = new Map<string, string>();
+    const mockStorage: StorageLike = {
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => {
+        store.set(k, v);
+      },
+    };
+    saveTurnSettings({ meteredApiKey: 'valid_key_1' }, mockStorage);
+
+    const first = await resolveSavedTurnServers(mockStorage, { fetchImpl: mockFetch });
+    expect(fetchCount).toBe(1);
+    expect(first.turnServers).toHaveLength(3); // includes auto-added turns:443?transport=tcp
+    expect(first.relayHostSummary).toBe('global.relay.metered.ca');
+
+    // Second lookup hits cache without re-fetching
+    const second = await resolveSavedTurnServers(mockStorage, { fetchImpl: mockFetch });
+    expect(fetchCount).toBe(1);
+    expect(second.turnServers).toHaveLength(3);
+
+    const unauthorizedFetch: typeof fetch = async () =>
+      new Response(JSON.stringify({ error: 'Invalid API Key' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      });
+
+    await expect(
+      resolveTurnServersFromInput('bad_key', undefined, {
+        fetchImpl: unauthorizedFetch,
+        bypassCache: true,
+      }),
+    ).rejects.toThrow(/Invalid API Key/);
   });
 });

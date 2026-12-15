@@ -21,6 +21,7 @@ import {
 } from '../engine/p2pTransport';
 import { MultiplayerLobby } from './MultiplayerLobby';
 import { PlayAdventure } from './PlayAdventure';
+import { TurnConnectionSettings } from './TurnConnectionSettings';
 import { importSaveVsp } from '../engine/scenarioIO';
 import { validateSaveForScenario } from '../engine/worldChecksum';
 
@@ -94,6 +95,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
   const [claimedHeroes, setClaimedHeroes] = useState<Array<Hero & { controllerId: string }>>([]);
   const [lobbyError, setLobbyError] = useState<string | null>(null);
   const [lobbySave, setLobbySave] = useState<VoyageScriptSave | null>(() => initialSave ?? null);
+  const [turnSettingsRevision, setTurnSettingsRevision] = useState(0);
 
   const lobbyStateRef = useRef<LobbyState | null>(lobbyState);
   lobbyStateRef.current = lobbyState;
@@ -190,18 +192,36 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
     setLobbyError(null);
 
     if (multiplayerRole === 'host') {
-      const initialLobby = createInitialLobbyState({
-        roomCode,
-        hostPeerId: 'host',
-        hostControllerId: localControllerId,
-        hostDisplayName: displayName || 'Host',
-        scenario,
-      });
-      lobbyStateRef.current = initialLobby;
-      setLobbyState(initialLobby);
+      const normalizedRoom = roomCode.trim().toUpperCase();
+      const prevLobby = lobbyStateRef.current;
+      if (
+        prevLobby &&
+        prevLobby.roomCode === normalizedRoom &&
+        prevLobby.scenarioId === scenario.meta.id &&
+        prevLobby.phase === 'lobby'
+      ) {
+        const refreshedLobby: LobbyState = {
+          ...prevLobby,
+          players: prevLobby.players.map((p) =>
+            p.controllerId === localControllerId ? { ...p, connected: true } : { ...p, connected: false },
+          ),
+        };
+        lobbyStateRef.current = refreshedLobby;
+        setLobbyState(refreshedLobby);
+      } else {
+        const initialLobby = createInitialLobbyState({
+          roomCode,
+          hostPeerId: 'host',
+          hostControllerId: localControllerId,
+          hostDisplayName: displayNameRef.current || 'Host',
+          scenario,
+        });
+        lobbyStateRef.current = initialLobby;
+        setLobbyState(initialLobby);
+        setClaimedHeroes([]);
+      }
       activeScenarioRef.current = scenario;
       setActiveScenario(scenario);
-      setClaimedHeroes([]);
     } else {
       lobbyStateRef.current = null;
       setLobbyState(null);
@@ -440,7 +460,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
       setP2pSession(null);
       void session.leave();
     };
-  }, [multiplayerRole, roomCode, localControllerId, scenario, transportFactory]);
+  }, [multiplayerRole, roomCode, localControllerId, scenario, transportFactory, turnSettingsRevision]);
 
   const handleClaimHero = (characterId: string | null) => {
     const session = sessionRef.current;
@@ -673,6 +693,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
               onLeaveLobby={onExitToStudio}
               onLoadSaveFile={multiplayerRole === 'host' ? handleLoadSaveInLobby : undefined}
               onClearSave={multiplayerRole === 'host' ? handleClearSaveInLobby : undefined}
+              onTurnSettingsChanged={() => setTurnSettingsRevision((r) => r + 1)}
               errorMessage={lobbyError}
             />
           </div>
@@ -685,6 +706,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
         style={{
           width: '100%',
           height: '100%',
+          overflowY: 'auto',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -695,7 +717,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
         <div
           className="card"
           style={{
-            maxWidth: 420,
+            maxWidth: 480,
             width: '100%',
             display: 'flex',
             flexDirection: 'column',
@@ -723,6 +745,13 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
           {lobbyError && (
             <div style={{ fontSize: '0.82rem', color: '#fca5a5' }}>{lobbyError}</div>
           )}
+          <TurnConnectionSettings
+            compact
+            onSettingsApplied={() => setTurnSettingsRevision((r) => r + 1)}
+            hasConnectionError={Boolean(
+              lobbyError && /turn|connect to peer|sdp|ice/i.test(lobbyError),
+            )}
+          />
           <button type="button" className="btn btn-sm btn-danger" onClick={onExitToStudio}>
             <LogOut size={14} /> Leave Room
           </button>

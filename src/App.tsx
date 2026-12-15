@@ -24,6 +24,7 @@ import {
 import type { AwardedItem, Scenario, ScenarioRules, SessionLogEntry, VoyageScriptSave } from './types/scenario';
 import type { MultiplayerRole } from './types/multiplayer';
 import { generateRoomCode, getSavedPlayerName, parseRoomCodeFromUrl, savePlayerName } from './engine/p2pTransport';
+import { TurnConnectionSettings } from './components/TurnConnectionSettings';
 import { STARTER_SCENARIO } from './data/starterScenario';
 import { SHOWCASE_CAMPAIGN } from './data/showcaseCampaign';
 import { AETHELGARD_CAMPAIGN } from './data/aethelgardCampaign';
@@ -671,6 +672,7 @@ export function App() {
         style={{
           width: '100vw',
           height: '100vh',
+          overflowY: 'auto',
           background: '#0b0e14',
           display: 'flex',
           alignItems: 'center',
@@ -682,7 +684,7 @@ export function App() {
         <form
           className="card"
           style={{
-            maxWidth: 400,
+            maxWidth: 460,
             width: '100%',
             display: 'flex',
             flexDirection: 'column',
@@ -714,6 +716,7 @@ export function App() {
               maxLength={24}
             />
           </label>
+          <TurnConnectionSettings compact saveButtonLabel="Save TURN Key" />
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
             <button type="button" className="btn btn-sm" onClick={handleExitPlayerMode}>
               Back to Menu
@@ -1416,6 +1419,7 @@ export function App() {
                   style={{ width: '100%', marginTop: 4 }}
                 />
               </label>
+              <TurnConnectionSettings compact saveButtonLabel="Save TURN Key" />
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
                 <button type="button" className="btn btn-sm" onClick={() => setJoinModalOpen(false)}>
                   Cancel
