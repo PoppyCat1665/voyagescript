@@ -3,9 +3,12 @@ import {
   SCENARIO_CHUNK_SIZE,
   applyLobbyIntent,
   buildInviteUrl,
+  buildRelayWebSocketUrl,
   buildTrysteroRoomConfig,
+  clearSavedRelayUrl,
   clearSavedTurnSettings,
   clearTurnCredentialsCache,
+  createCloudflareRelayTransportAdapterFactory,
   createInitialLobbyState,
   createP2PRoomSession,
   createScenarioChunkReassembler,
@@ -13,16 +16,20 @@ import {
   generateRoomCode,
   getOrCreateControllerId,
   getSavedPlayerName,
+  getSavedRelayUrl,
   getSavedTurnSettings,
   hasSavedTurnSettings,
   markLobbyPeerDisconnected,
+  normalizeRelayHttpUrl,
   parseMeteredTurnInput,
   parseRoomCodeFromUrl,
   resolveSavedTurnServers,
   resolveTurnServersFromInput,
   savePlayerName,
+  saveRelayUrl,
   saveTurnSettings,
   splitScenarioIntoChunks,
+  testCloudflareRelay,
   type P2PTransportAdapter,
   type P2PTransportFactory,
   type StorageLike,
@@ -722,5 +729,153 @@ describe('createP2PRoomSession with mock transport', () => {
         bypassCache: true,
       }),
     ).rejects.toThrow(/Invalid API Key/);
+  });
+
+  it('normalizes, saves, and health-checks Cloudflare WebSocket relay URLs', async () => {
+    expect(normalizeRelayHttpUrl('voyagescript-relay.poppy.workers.dev/')).toBe(
+      'https://voyagescript-relay.poppy.workers.dev',
+    );
+    expect(normalizeRelayHttpUrl('wss://voyagescript-relay.poppy.workers.dev/health')).toBe(
+      'https://voyagescript-relay.poppy.workers.dev',
+    );
+    expect(
+      buildRelayWebSocketUrl('https://voyagescript-relay.poppy.workers.dev', 'ab12cd', 'ctrl_1', 'peer'),
+    ).toBe('wss://voyagescript-relay.poppy.workers.dev/room/AB12CD?peerId=ctrl_1&role=peer');
+
+    const store = new Map<string, string>();
+    const mockStorage: StorageLike = {
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => {
+        store.set(k, v);
+      },
+      removeItem: (k) => {
+        store.delete(k);
+      },
+    };
+
+    expect(getSavedRelayUrl(mockStorage)).toBe('');
+    saveRelayUrl('voyagescript-relay.poppy.workers.dev/', mockStorage);
+    expect(getSavedRelayUrl(mockStorage)).toBe('https://voyagescript-relay.poppy.workers.dev');
+    clearSavedRelayUrl(mockStorage);
+    expect(getSavedRelayUrl(mockStorage)).toBe('');
+
+    const okFetch: typeof fetch = async (input) => {
+      expect(String(input)).toBe('https://voyagescript-relay.poppy.workers.dev/health');
+      return new Response(JSON.stringify({ ok: true, service: 'voyagescript-relay' }), { status: 200 });
+    };
+    const health = await testCloudflareRelay('voyagescript-relay.poppy.workers.dev', { fetchImpl: okFetch });
+    expect(health).toEqual({
+      normalizedUrl: 'https://voyagescript-relay.poppy.workers.dev',
+      service: 'voyagescript-relay',
+    });
+  });
+
+  it('routes intents and broadcasts over Cloudflare WebSocket relay adapter', async () => {
+    const sockets = new Map<string, MockWebSocket>();
+    class MockWebSocket {
+      static CONNECTING = 0;
+      static OPEN = 1;
+      static CLOSING = 2;
+      static CLOSED = 3;
+      readyState = MockWebSocket.OPEN;
+      url: string;
+      peerId: string;
+      private listeners = new Map<string, Array<(ev: { data?: string }) => void>>();
+
+      constructor(url: string) {
+        this.url = url;
+        this.peerId = new URL(url).searchParams.get('peerId') ?? '';
+        sockets.set(this.peerId, this);
+        queueMicrotask(() => {
+          this.dispatch('open', {});
+          const others = Array.from(sockets.keys()).filter((id) => id !== this.peerId);
+          this.dispatch('message', {
+            data: JSON.stringify({ type: 'welcome', peerId: this.peerId, peers: others }),
+          });
+          for (const [id, sock] of sockets.entries()) {
+            if (id !== this.peerId) {
+              sock.dispatch('message', { data: JSON.stringify({ type: 'peer-join', peerId: this.peerId }) });
+            }
+          }
+        });
+      }
+
+      addEventListener(type: string, fn: (ev: { data?: string }) => void) {
+        const list = this.listeners.get(type) ?? [];
+        list.push(fn);
+        this.listeners.set(type, list);
+      }
+
+      dispatch(type: string, ev: { data?: string }) {
+        for (const fn of this.listeners.get(type) ?? []) {
+          fn(ev);
+        }
+      }
+
+      send(raw: string) {
+        if (raw === 'ping') return;
+        const parsed = JSON.parse(raw) as { kind: 'intent' | 'bcast'; payload: unknown; targetPeerId?: string };
+        const frame = JSON.stringify({
+          type: 'msg',
+          kind: parsed.kind,
+          payload: parsed.payload,
+          fromPeerId: this.peerId,
+        });
+        for (const [id, sock] of sockets.entries()) {
+          if (id === this.peerId) continue;
+          if (parsed.targetPeerId && id !== parsed.targetPeerId) continue;
+          sock.dispatch('message', { data: frame });
+        }
+      }
+
+      close() {
+        this.readyState = MockWebSocket.CLOSED;
+        sockets.delete(this.peerId);
+      }
+    }
+
+    const factory = createCloudflareRelayTransportAdapterFactory({
+      relayUrl: 'https://voyagescript-relay.poppy.workers.dev',
+      WebSocketImpl: MockWebSocket as unknown as typeof WebSocket,
+    });
+
+    const hostReceivedIntents: Array<{ intent: PeerIntent; peerId: string }> = [];
+    const peerReceivedBroadcasts: HostBroadcast[] = [];
+
+    const hostSession = createP2PRoomSession({
+      role: 'host',
+      roomCode: 'CF99',
+      controllerId: 'ctrl_host',
+      displayName: 'Host',
+      transportFactory: factory,
+      onIntent: (intent, peerId) => hostReceivedIntents.push({ intent, peerId }),
+    });
+
+    const peerSession = createP2PRoomSession({
+      role: 'peer',
+      roomCode: 'CF99',
+      controllerId: 'ctrl_peer',
+      displayName: 'Poppy',
+      transportFactory: factory,
+      onBroadcast: (b) => peerReceivedBroadcasts.push(b),
+    });
+
+    await peerSession.sendIntent({
+      type: 'JoinLobbyIntent',
+      controllerId: 'ctrl_peer',
+      displayName: 'Poppy',
+    });
+
+    expect(hostReceivedIntents).toHaveLength(1);
+    expect(hostReceivedIntents[0].peerId).toBe('ctrl_peer');
+
+    await hostSession.sendBroadcast(
+      { type: 'IntentRejected', targetControllerId: 'ctrl_peer', reason: 'Test' },
+      'ctrl_peer',
+    );
+    expect(peerReceivedBroadcasts).toHaveLength(1);
+
+    await peerSession.leave();
+    await hostSession.leave();
   });
 });

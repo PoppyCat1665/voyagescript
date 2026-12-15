@@ -28,6 +28,8 @@ jobs:
 
       - name: Build main
         working-directory: site-main
+        env:
+          VITE_CF_RELAY_URL: ${{ vars.VITE_CF_RELAY_URL }}
         run: |
           npm ci
           npm run build
@@ -40,6 +42,8 @@ jobs:
 
       - name: Build vdev-1
         working-directory: site-vdev1
+        env:
+          VITE_CF_RELAY_URL: ${{ vars.VITE_CF_RELAY_URL }}
         run: |
           npm ci
           npm run build

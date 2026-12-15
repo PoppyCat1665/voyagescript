@@ -13,6 +13,7 @@ export const SCENARIO_CHUNK_SIZE = 16384;
 export const CONTROLLER_ID_STORAGE_KEY = 'voyagescript_controller_id';
 export const PLAYER_NAME_STORAGE_KEY = 'voyagescript_player_name';
 export const TURN_SETTINGS_STORAGE_KEY = 'voyagescript_turn_settings_v1';
+export const CF_RELAY_STORAGE_KEY = 'voyagescript_cf_relay_url_v1';
 export const DEFAULT_METERED_DOMAIN = 'openrelay.metered.live';
 
 export type ScenarioChunkPacket = Extract<HostBroadcast, { type: 'ScenarioChunk' }>;
@@ -865,8 +866,424 @@ export const createTrysteroTransportAdapter: P2PTransportFactory = (options) => 
   };
 };
 
+export function getConfiguredDefaultRelayUrl(): string {
+  try {
+    const raw = (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_CF_RELAY_URL;
+    return typeof raw === 'string' ? raw.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+export function normalizeRelayHttpUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  let withScheme = trimmed;
+  if (/^wss:\/\//i.test(withScheme)) {
+    withScheme = `https://${withScheme.slice(6)}`;
+  } else if (/^ws:\/\//i.test(withScheme)) {
+    withScheme = `http://${withScheme.slice(5)}`;
+  } else if (!/^https?:\/\//i.test(withScheme)) {
+    withScheme = `https://${withScheme}`;
+  }
+  const parsed = new URL(withScheme);
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error('Relay URL must use https://, wss://, http://, or ws://.');
+  }
+  const cleanPath = parsed.pathname.replace(/\/+$/, '').replace(/\/(health|room\/[^/]+)$/i, '');
+  return `${parsed.origin}${cleanPath === '/' ? '' : cleanPath}`;
+}
+
+export function buildRelayWebSocketUrl(
+  baseUrl: string,
+  roomCode: string,
+  peerId: string,
+  role: MultiplayerRole,
+): string {
+  const httpBase = normalizeRelayHttpUrl(baseUrl);
+  if (!httpBase) {
+    throw new Error('Cloudflare Relay URL is empty.');
+  }
+  const wsUrl = new URL(httpBase);
+  wsUrl.protocol = wsUrl.protocol === 'http:' ? 'ws:' : 'wss:';
+  const basePath = wsUrl.pathname.replace(/\/+$/, '');
+  wsUrl.pathname = `${basePath}/room/${encodeURIComponent(roomCode.trim().toUpperCase())}`;
+  wsUrl.searchParams.set('peerId', peerId);
+  wsUrl.searchParams.set('role', role === 'host' ? 'host' : 'peer');
+  return wsUrl.toString();
+}
+
+export function getSavedRelayUrl(storage?: StorageLike | null): string {
+  const target = resolveDefaultLocalStorage(storage);
+  if (!target) return '';
+  try {
+    return target.getItem(CF_RELAY_STORAGE_KEY)?.trim() ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveRelayUrl(rawUrl: string, storage?: StorageLike | null): string {
+  const target = resolveDefaultLocalStorage(storage);
+  const normalized = rawUrl.trim() ? normalizeRelayHttpUrl(rawUrl) : '';
+  if (!target) return normalized;
+  try {
+    if (!normalized) {
+      if (target.removeItem) {
+        target.removeItem(CF_RELAY_STORAGE_KEY);
+      } else {
+        target.setItem(CF_RELAY_STORAGE_KEY, '');
+      }
+    } else {
+      target.setItem(CF_RELAY_STORAGE_KEY, normalized);
+    }
+  } catch {
+    // Ignore storage write errors in restricted environments.
+  }
+  return normalized;
+}
+
+export function clearSavedRelayUrl(storage?: StorageLike | null): void {
+  saveRelayUrl('', storage);
+}
+
+export function getActiveRelayUrl(storage?: StorageLike | null): string {
+  const saved = getSavedRelayUrl(storage);
+  if (saved) return saved;
+  const envDefault = getConfiguredDefaultRelayUrl();
+  if (!envDefault) return '';
+  try {
+    return normalizeRelayHttpUrl(envDefault);
+  } catch {
+    return '';
+  }
+}
+
+export async function testCloudflareRelay(
+  rawUrl: string,
+  options: { fetchImpl?: typeof fetch; timeoutMs?: number } = {},
+): Promise<{ normalizedUrl: string; service: string }> {
+  const normalizedUrl = normalizeRelayHttpUrl(rawUrl);
+  if (!normalizedUrl) {
+    throw new Error('Enter your Cloudflare Worker URL first (e.g. https://voyagescript-relay.yourname.workers.dev).');
+  }
+
+  const fetchFn = options.fetchImpl ?? (typeof fetch !== 'undefined' ? fetch : undefined);
+  if (!fetchFn) {
+    throw new Error('Fetch API is unavailable to test the Cloudflare relay.');
+  }
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutMs = options.timeoutMs ?? 6000;
+  const timer =
+    controller && timeoutMs > 0
+      ? setTimeout(() => {
+          controller.abort();
+        }, timeoutMs)
+      : null;
+
+  let response: Response;
+  try {
+    response = await fetchFn(`${normalizedUrl}/health`, controller ? { signal: controller.signal } : undefined);
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === 'AbortError';
+    throw new Error(
+      isAbort
+        ? 'Timed out reaching the Cloudflare Worker URL. Verify it is deployed and accessible.'
+        : `Failed to reach Cloudflare Worker: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
+
+  if (!response.ok) {
+    throw new Error(`Cloudflare Worker /health returned HTTP ${response.status}.`);
+  }
+
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!payload || typeof payload !== 'object' || (payload as { ok?: unknown }).ok !== true) {
+    throw new Error('Unexpected response from /health — make sure this URL points to voyagescript-relay.');
+  }
+
+  const service =
+    typeof (payload as { service?: unknown }).service === 'string'
+      ? (payload as { service: string }).service
+      : 'voyagescript-relay';
+  return { normalizedUrl, service };
+}
+
+export interface CloudflareRelayTransportOptions {
+  relayUrl?: string;
+  WebSocketImpl?: typeof WebSocket;
+}
+
+export function createCloudflareRelayTransportAdapterFactory(
+  extra: CloudflareRelayTransportOptions = {},
+): P2PTransportFactory {
+  return (options) => {
+    const relayBase = extra.relayUrl ?? getActiveRelayUrl();
+    const WsCtor = extra.WebSocketImpl ?? (typeof WebSocket !== 'undefined' ? WebSocket : undefined);
+    const localPeerId = options.role === 'host' ? `host_${options.controllerId}` : options.controllerId;
+
+    let disposed = false;
+    let socket: WebSocket | null = null;
+    let pingTimer: ReturnType<typeof setInterval> | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let reconnectAttempt = 0;
+
+    let readyResolve: (() => void) | null = null;
+    let readyPromise = new Promise<void>((resolve) => {
+      readyResolve = resolve;
+    });
+
+    const intentHandlers = new Set<(intent: PeerIntent, peerId: string) => void>();
+    const broadcastHandlers = new Set<(broadcast: HostBroadcast, peerId: string) => void>();
+    const peerJoinHandlers = new Set<(peerId: string) => void>();
+    const peerLeaveHandlers = new Set<(peerId: string) => void>();
+    const errorHandlers = new Set<(error: Error) => void>();
+    const pendingErrors: Error[] = [];
+
+    const emitError = (err: Error) => {
+      if (disposed) return;
+      if (errorHandlers.size === 0) {
+        pendingErrors.push(err);
+        return;
+      }
+      for (const h of errorHandlers) {
+        h(err);
+      }
+    };
+
+    const resetReadyWaiter = () => {
+      readyPromise = new Promise<void>((resolve) => {
+        readyResolve = resolve;
+      });
+    };
+
+    const clearTimers = () => {
+      if (pingTimer !== null) {
+        clearInterval(pingTimer);
+        pingTimer = null;
+      }
+      if (reconnectTimer !== null) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+    };
+
+    const connect = () => {
+      if (disposed) return;
+      if (!WsCtor) {
+        emitError(new Error('WebSocket is unavailable in this environment.'));
+        return;
+      }
+
+      let wsUrl: string;
+      try {
+        wsUrl = buildRelayWebSocketUrl(relayBase, options.roomCode, localPeerId, options.role);
+      } catch (err) {
+        emitError(err instanceof Error ? err : new Error(String(err)));
+        return;
+      }
+
+      const ws = new WsCtor(wsUrl);
+      socket = ws;
+
+      ws.addEventListener('open', () => {
+        if (disposed || socket !== ws) return;
+        reconnectAttempt = 0;
+        if (pingTimer !== null) clearInterval(pingTimer);
+        pingTimer = setInterval(() => {
+          if (!disposed && socket === ws && ws.readyState === WsCtor.OPEN) {
+            try {
+              ws.send('ping');
+            } catch {
+              // ignore
+            }
+          }
+        }, 25000);
+      });
+
+      ws.addEventListener('message', (event) => {
+        if (disposed || socket !== ws) return;
+        if (typeof event.data !== 'string' || event.data === 'pong') return;
+
+        let msg: Record<string, unknown>;
+        try {
+          msg = JSON.parse(event.data) as Record<string, unknown>;
+        } catch {
+          return;
+        }
+
+        if (msg.type === 'welcome') {
+          readyResolve?.();
+          readyResolve = null;
+          if (Array.isArray(msg.peers)) {
+            for (const existingPeer of msg.peers) {
+              if (typeof existingPeer === 'string' && existingPeer !== localPeerId) {
+                for (const h of peerJoinHandlers) {
+                  h(existingPeer);
+                }
+              }
+            }
+          }
+          return;
+        }
+
+        if (msg.type === 'peer-join' && typeof msg.peerId === 'string') {
+          for (const h of peerJoinHandlers) {
+            h(msg.peerId);
+          }
+          return;
+        }
+
+        if (msg.type === 'peer-leave' && typeof msg.peerId === 'string') {
+          for (const h of peerLeaveHandlers) {
+            h(msg.peerId);
+          }
+          return;
+        }
+
+        if (msg.type === 'msg' && typeof msg.fromPeerId === 'string') {
+          if (msg.kind === 'intent') {
+            for (const h of intentHandlers) {
+              h(msg.payload as PeerIntent, msg.fromPeerId);
+            }
+          } else if (msg.kind === 'bcast') {
+            for (const h of broadcastHandlers) {
+              h(msg.payload as HostBroadcast, msg.fromPeerId);
+            }
+          }
+        }
+      });
+
+      ws.addEventListener('error', () => {
+        if (disposed || socket !== ws) return;
+        emitError(new Error('Cloudflare WebSocket relay connection error.'));
+      });
+
+      ws.addEventListener('close', () => {
+        if (disposed || socket !== ws) return;
+        if (pingTimer !== null) {
+          clearInterval(pingTimer);
+          pingTimer = null;
+        }
+        resetReadyWaiter();
+        const delayMs = Math.min(8000, 800 * Math.pow(1.6, reconnectAttempt));
+        reconnectAttempt += 1;
+        reconnectTimer = setTimeout(() => {
+          connect();
+        }, delayMs);
+      });
+    };
+
+    connect();
+
+    return {
+      async sendIntent(intent, targetPeerId) {
+        if (disposed) return;
+        await readyPromise;
+        if (disposed || !socket || !WsCtor || socket.readyState !== WsCtor.OPEN) return;
+        socket.send(
+          JSON.stringify({
+            kind: 'intent',
+            payload: intent,
+            ...(targetPeerId ? { targetPeerId } : {}),
+          }),
+        );
+      },
+      async sendBroadcast(broadcast, targetPeerId) {
+        if (disposed) return;
+        await readyPromise;
+        if (disposed || !socket || !WsCtor || socket.readyState !== WsCtor.OPEN) return;
+        socket.send(
+          JSON.stringify({
+            kind: 'bcast',
+            payload: broadcast,
+            ...(targetPeerId ? { targetPeerId } : {}),
+          }),
+        );
+      },
+      onIntent(handler) {
+        intentHandlers.add(handler);
+        return () => {
+          intentHandlers.delete(handler);
+        };
+      },
+      onBroadcast(handler) {
+        broadcastHandlers.add(handler);
+        return () => {
+          broadcastHandlers.delete(handler);
+        };
+      },
+      onPeerJoin(handler) {
+        peerJoinHandlers.add(handler);
+        return () => {
+          peerJoinHandlers.delete(handler);
+        };
+      },
+      onPeerLeave(handler) {
+        peerLeaveHandlers.add(handler);
+        return () => {
+          peerLeaveHandlers.delete(handler);
+        };
+      },
+      onError(handler) {
+        errorHandlers.add(handler);
+        if (pendingErrors.length > 0) {
+          const queued = pendingErrors.splice(0, pendingErrors.length);
+          for (const err of queued) {
+            handler(err);
+          }
+        }
+        return () => {
+          errorHandlers.delete(handler);
+        };
+      },
+      async getSelfPeerId() {
+        return localPeerId;
+      },
+      async leave() {
+        disposed = true;
+        clearTimers();
+        readyResolve?.();
+        readyResolve = null;
+        intentHandlers.clear();
+        broadcastHandlers.clear();
+        peerJoinHandlers.clear();
+        peerLeaveHandlers.clear();
+        errorHandlers.clear();
+        if (socket) {
+          try {
+            socket.close(1000, 'Client left room');
+          } catch {
+            // ignore
+          }
+          socket = null;
+        }
+      },
+    };
+  };
+}
+
+export const createCloudflareRelayTransportAdapter: P2PTransportFactory =
+  createCloudflareRelayTransportAdapterFactory();
+
+export const createAutoP2PTransportAdapter: P2PTransportFactory = (options) => {
+  if (getActiveRelayUrl()) {
+    return createCloudflareRelayTransportAdapter(options);
+  }
+  return createTrysteroTransportAdapter(options);
+};
+
 export function createP2PRoomSession(options: P2PRoomSessionOptions): P2PRoomSession {
-  const factory = options.transportFactory ?? createTrysteroTransportAdapter;
+  const factory = options.transportFactory ?? createAutoP2PTransportAdapter;
   const adapter = factory({
     appId: TRYSTERO_APP_ID,
     roomCode: options.roomCode,

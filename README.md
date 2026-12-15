@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev50 (2026-12-15)
+- **Cloudflare Workers + Durable Objects WebSocket Relay (`cloudflare-relay/`, `p2pTransport.ts`, `TurnConnectionSettings.tsx`, `.github/workflows/deploy.yml`)**: Added a free-tier Cloudflare Workers + SQLite Durable Objects `wss://` room relay with WebSocket Hibernation, automatic reconnect, `/health` test, and `VITE_CF_RELAY_URL` build integration so co-op connects across strict NAT/CGNAT with no player API keys.
+
 ### v3.7.0-dev49 (2026-12-15)
 - **Co-op Lobby TURN Connection Settings (`TurnConnectionSettings.tsx`, `MultiplayerLobby.tsx`, `PlayerWindow.tsx`, `p2pTransport.ts`)**: Replaced unreachable `staticauth.openrelay.metered.ca` endpoints with healthy STUN defaults and an in-lobby / join-screen **Connection Settings** panel where Host and Peer can paste, test, and persist a free Metered.ca TURN Credential API key (50 GB/mo free) with instant live room reconnect.
 

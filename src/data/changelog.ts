@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev49';
+export const APP_VERSION = 'v3.7.0-dev50';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev50',
+    date: '2026-12-15',
+    type: 'mini',
+    title: 'Cloudflare Workers + Durable Objects WebSocket Relay (Zero-API-Key Co-op)',
+    highlights: [
+      '**Cloudflare WebSocket Relay (`cloudflare-relay/worker.ts`, `wrangler.toml`):** Added a free-tier Cloudflare Workers + SQLite Durable Objects WebSocket room relay using the WebSocket Hibernation API (`wss://` on port 443), bypassing mobile CGNAT, iPadOS mDNS privacy limits, and strict NATs with zero player API keys.',
+      '**Auto-Select Relay Transport & GitHub Pages Variable (`p2pTransport.ts`, `TurnConnectionSettings.tsx`, `.github/workflows/deploy.yml`):** Added `createCloudflareRelayTransportAdapter` with automatic reconnect and `/health` verification, wired `VITE_CF_RELAY_URL` into GitHub Actions builds, and updated **Connection Settings** to configure/test either a Cloudflare Relay URL or Metered TURN fallback.',
+    ],
+  },
   {
     version: 'v3.7.0-dev49',
     date: '2026-12-15',
