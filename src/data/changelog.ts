@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev50';
+export const APP_VERSION = 'v3.7.0-dev51';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev51',
+    date: '2026-12-16',
+    type: 'fix',
+    title: 'Consistent Party Menu Modal Sizing Across All Tabs',
+    highlights: [
+      '**Consistent Party Menu Size (`PartyMenuModal.tsx`):** Locked the Party Menu modal to a steady responsive size (`min(900px, 100%)` × `min(540px, calc(100dvh - 20px))`) with matching 2-column grid sizing and centered empty states so switching between **Items** (*Consumables*, *Skill Scrolls*, *Key & Treasure*) and **Equip** no longer resizes or shifts the window.',
+    ],
+  },
   {
     version: 'v3.7.0-dev50',
     date: '2026-12-15',

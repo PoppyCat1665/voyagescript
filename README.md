@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev51 (2026-12-16)
+- **Consistent Party Menu Modal Sizing (`PartyMenuModal.tsx`)**: Fixed the Party Menu modal height (`min(540px, calc(100dvh - 20px))`) and unified the 2-column grid sizing across **Items** (*Consumables*, *Skill Scrolls*, *Key & Treasure*) and **Equip** so switching tabs never causes the modal to jump or shrink.
+
 ### v3.7.0-dev50 (2026-12-15)
 - **Cloudflare Workers + Durable Objects WebSocket Relay (`cloudflare-relay/`, `p2pTransport.ts`, `TurnConnectionSettings.tsx`, `.github/workflows/deploy.yml`)**: Added a free-tier Cloudflare Workers + SQLite Durable Objects `wss://` room relay with WebSocket Hibernation, automatic reconnect, `/health` test, and `VITE_CF_RELAY_URL` build integration so co-op connects across strict NAT/CGNAT with no player API keys.
 
