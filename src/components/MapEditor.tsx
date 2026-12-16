@@ -1515,6 +1515,127 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                 </select>
               </label>
             </div>
+            {(enemyNode.roamMode ?? (isAmbushable ? 'wander_chase' : 'stationary')) === 'wander_chase' && (
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: 8,
+                  alignItems: 'center',
+                  marginBottom: 10,
+                  padding: '6px 8px',
+                  borderRadius: 6,
+                  background: 'rgba(15, 23, 42, 0.5)',
+                  border: '1px solid rgba(148, 163, 184, 0.2)',
+                  fontSize: '0.76rem',
+                  color: 'var(--muted)',
+                }}
+              >
+                <strong style={{ color: '#e2e8f0' }}>AI Overrides (blank = Scenario Default):</strong>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  Grace (s)
+                  <input
+                    type="number"
+                    min={0}
+                    max={10}
+                    step={0.1}
+                    placeholder="1.0"
+                    style={{ width: 58 }}
+                    value={enemyNode.chaseGraceSeconds ?? ''}
+                    onChange={(e) =>
+                      updateEnemyNode({
+                        chaseGraceSeconds: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                  />
+                </label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  Roam Min
+                  <input
+                    type="number"
+                    min={0.25}
+                    max={15}
+                    step={0.25}
+                    placeholder="1.0"
+                    style={{ width: 58 }}
+                    value={enemyNode.roamMinRadius ?? ''}
+                    onChange={(e) =>
+                      updateEnemyNode({
+                        roamMinRadius: e.target.value === '' ? undefined : Math.max(0.25, Number(e.target.value) || 1),
+                      })
+                    }
+                  />
+                </label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  Roam Max
+                  <input
+                    type="number"
+                    min={0.25}
+                    max={20}
+                    step={0.25}
+                    placeholder="3.0"
+                    style={{ width: 58 }}
+                    value={enemyNode.roamMaxRadius ?? ''}
+                    onChange={(e) =>
+                      updateEnemyNode({
+                        roamMaxRadius: e.target.value === '' ? undefined : Math.max(0.25, Number(e.target.value) || 3),
+                      })
+                    }
+                  />
+                </label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  Wait Min (s)
+                  <input
+                    type="number"
+                    min={0}
+                    max={15}
+                    step={0.1}
+                    placeholder="0.8"
+                    style={{ width: 58 }}
+                    value={enemyNode.roamWaitMinSeconds ?? ''}
+                    onChange={(e) =>
+                      updateEnemyNode({
+                        roamWaitMinSeconds: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                  />
+                </label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  Wait Max (s)
+                  <input
+                    type="number"
+                    min={0}
+                    max={20}
+                    step={0.1}
+                    placeholder="2.0"
+                    style={{ width: 58 }}
+                    value={enemyNode.roamWaitMaxSeconds ?? ''}
+                    onChange={(e) =>
+                      updateEnemyNode({
+                        roamWaitMaxSeconds: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                  />
+                </label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  Retries
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    step={1}
+                    placeholder="5"
+                    style={{ width: 52 }}
+                    value={enemyNode.roamMaxRetries ?? ''}
+                    onChange={(e) =>
+                      updateEnemyNode({
+                        roamMaxRetries: e.target.value === '' ? undefined : Math.max(1, Math.floor(Number(e.target.value) || 5)),
+                      })
+                    }
+                  />
+                </label>
+              </div>
+            )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <strong style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>
                 Enemies in this Encounter ({currentIds.length}) &amp; Skill Sequences
@@ -2859,6 +2980,125 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                     </option>
                   ))}
                 </select>
+              </label>
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: 8,
+                alignItems: 'center',
+                marginBottom: 8,
+                padding: '6px 8px',
+                borderRadius: 6,
+                background: 'rgba(15, 23, 42, 0.5)',
+                border: '1px solid rgba(148, 163, 184, 0.2)',
+                fontSize: '0.76rem',
+                color: 'var(--muted)',
+              }}
+            >
+              <strong style={{ color: '#e2e8f0' }}>Spawned AI Overrides (blank = Scenario Default):</strong>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                Grace (s)
+                <input
+                  type="number"
+                  min={0}
+                  max={10}
+                  step={0.1}
+                  placeholder="1.0"
+                  style={{ width: 58 }}
+                  value={zone.chaseGraceSeconds ?? ''}
+                  onChange={(e) =>
+                    updateZone({
+                      chaseGraceSeconds: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                />
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                Roam Min
+                <input
+                  type="number"
+                  min={0.25}
+                  max={15}
+                  step={0.25}
+                  placeholder="1.0"
+                  style={{ width: 58 }}
+                  value={zone.roamMinRadius ?? ''}
+                  onChange={(e) =>
+                    updateZone({
+                      roamMinRadius: e.target.value === '' ? undefined : Math.max(0.25, Number(e.target.value) || 1),
+                    })
+                  }
+                />
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                Roam Max
+                <input
+                  type="number"
+                  min={0.25}
+                  max={20}
+                  step={0.25}
+                  placeholder="3.0"
+                  style={{ width: 58 }}
+                  value={zone.roamMaxRadius ?? ''}
+                  onChange={(e) =>
+                    updateZone({
+                      roamMaxRadius: e.target.value === '' ? undefined : Math.max(0.25, Number(e.target.value) || 3),
+                    })
+                  }
+                />
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                Wait Min (s)
+                <input
+                  type="number"
+                  min={0}
+                  max={15}
+                  step={0.1}
+                  placeholder="0.8"
+                  style={{ width: 58 }}
+                  value={zone.roamWaitMinSeconds ?? ''}
+                  onChange={(e) =>
+                    updateZone({
+                      roamWaitMinSeconds: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                />
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                Wait Max (s)
+                <input
+                  type="number"
+                  min={0}
+                  max={20}
+                  step={0.1}
+                  placeholder="2.0"
+                  style={{ width: 58 }}
+                  value={zone.roamWaitMaxSeconds ?? ''}
+                  onChange={(e) =>
+                    updateZone({
+                      roamWaitMaxSeconds: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                />
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                Retries
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  step={1}
+                  placeholder="5"
+                  style={{ width: 52 }}
+                  value={zone.roamMaxRetries ?? ''}
+                  onChange={(e) =>
+                    updateZone({
+                      roamMaxRetries: e.target.value === '' ? undefined : Math.max(1, Math.floor(Number(e.target.value) || 5)),
+                    })
+                  }
+                />
               </label>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

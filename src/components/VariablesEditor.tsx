@@ -209,6 +209,114 @@ export const VariablesEditor: React.FC<VariablesEditorProps> = ({
               />
             </div>
             <div>
+              <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>LoS Chase Grace (sec)</label>
+              <input
+                type="number"
+                min={0}
+                max={10}
+                step={0.1}
+                style={{ width: '100%' }}
+                value={rules.enemyChaseGraceSeconds ?? 1}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  onChangeRules({
+                    ...rules,
+                    enemyChaseGraceSeconds: Number.isFinite(val) ? Math.max(0, val) : 1,
+                  });
+                }}
+              />
+            </div>
+            <div>
+              <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Roam Min Radius (tiles)</label>
+              <input
+                type="number"
+                min={0.5}
+                max={15}
+                step={0.25}
+                style={{ width: '100%' }}
+                value={rules.enemyRoamMinRadius ?? 1}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  onChangeRules({
+                    ...rules,
+                    enemyRoamMinRadius: Number.isFinite(val) ? Math.max(0.25, val) : 1,
+                  });
+                }}
+              />
+            </div>
+            <div>
+              <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Roam Max Radius (tiles)</label>
+              <input
+                type="number"
+                min={0.5}
+                max={20}
+                step={0.25}
+                style={{ width: '100%' }}
+                value={rules.enemyRoamMaxRadius ?? 3}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  onChangeRules({
+                    ...rules,
+                    enemyRoamMaxRadius: Number.isFinite(val) ? Math.max(0.25, val) : 3,
+                  });
+                }}
+              />
+            </div>
+            <div>
+              <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Roam Wait Min (sec)</label>
+              <input
+                type="number"
+                min={0}
+                max={15}
+                step={0.1}
+                style={{ width: '100%' }}
+                value={rules.enemyRoamWaitMinSeconds ?? 0.8}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  onChangeRules({
+                    ...rules,
+                    enemyRoamWaitMinSeconds: Number.isFinite(val) ? Math.max(0, val) : 0.8,
+                  });
+                }}
+              />
+            </div>
+            <div>
+              <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Roam Wait Max (sec)</label>
+              <input
+                type="number"
+                min={0}
+                max={20}
+                step={0.1}
+                style={{ width: '100%' }}
+                value={rules.enemyRoamWaitMaxSeconds ?? 2}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  onChangeRules({
+                    ...rules,
+                    enemyRoamWaitMaxSeconds: Number.isFinite(val) ? Math.max(0, val) : 2,
+                  });
+                }}
+              />
+            </div>
+            <div>
+              <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Roam Path Retries</label>
+              <input
+                type="number"
+                min={1}
+                max={20}
+                step={1}
+                style={{ width: '100%' }}
+                value={rules.enemyRoamMaxRetries ?? 5}
+                onChange={(e) => {
+                  const val = Math.floor(Number(e.target.value));
+                  onChangeRules({
+                    ...rules,
+                    enemyRoamMaxRetries: Number.isFinite(val) && val >= 1 ? val : 5,
+                  });
+                }}
+              />
+            </div>
+            <div>
               <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Combat Intro Transition</label>
               <select
                 style={{ width: '100%' }}

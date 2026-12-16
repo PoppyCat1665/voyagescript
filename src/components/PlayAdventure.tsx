@@ -2741,6 +2741,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           roamMode: roam,
           chasing: false,
           facing: dirs[Math.floor(Math.random() * dirs.length)],
+          chaseGraceSeconds: p.chaseGraceSeconds,
+          roamMinRadius: p.roamMinRadius,
+          roamMaxRadius: p.roamMaxRadius,
+          roamWaitMinSeconds: p.roamWaitMinSeconds,
+          roamWaitMaxSeconds: p.roamWaitMaxSeconds,
+          roamMaxRetries: p.roamMaxRetries,
         });
       } else if (p.kind === 'spawn_zone') {
         if (
@@ -2796,6 +2802,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             roamMode: 'wander_chase',
             chasing: false,
             facing: dirs[Math.floor(Math.random() * dirs.length)],
+            chaseGraceSeconds: p.chaseGraceSeconds,
+            roamMinRadius: p.roamMinRadius,
+            roamMaxRadius: p.roamMaxRadius,
+            roamWaitMinSeconds: p.roamWaitMinSeconds,
+            roamWaitMaxSeconds: p.roamWaitMaxSeconds,
+            roamMaxRetries: p.roamMaxRetries,
           });
         }
       }
@@ -7500,6 +7512,12 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             dtSeconds: dt,
             sightRange,
             useSightCone: useCone,
+            chaseGraceSeconds: scenario.rules?.enemyChaseGraceSeconds,
+            roamMinRadius: scenario.rules?.enemyRoamMinRadius,
+            roamMaxRadius: scenario.rules?.enemyRoamMaxRadius,
+            roamWaitMinSeconds: scenario.rules?.enemyRoamWaitMinSeconds,
+            roamWaitMaxSeconds: scenario.rules?.enemyRoamWaitMaxSeconds,
+            roamMaxRetries: scenario.rules?.enemyRoamMaxRetries,
             tileContactRadius: DEFAULT_TILE_CONTACT_RADIUS,
             canStandAt: (tx, ty) => canStandAt(tx, ty, targetMap, 0.3),
             hasLineOfSight: (x0, y0, x1, y1) => hasLineOfSight(x0, y0, x1, y1, targetMap),

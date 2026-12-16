@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev51';
+export const APP_VERSION = 'v3.7.0-dev52';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev52',
+    date: '2026-12-16',
+    type: 'mini',
+    title: 'Enemy AI Chase Grace & Straight-Line Random Roaming',
+    highlights: [
+      '**1s Line-of-Sight Chase Grace (`encounterEngine.ts`, `PlayAdventure.tsx`):** Enemies now continue chasing toward the hero’s last-seen position for `1.0s` (customizable) after line of sight breaks, re-locking if sight is regained or stopping once the timer expires.',
+      '**2-Step Straight-Line Random Roaming (`encounterEngine.ts`):** Roaming enemies pick a random point within `[Roam Min, Roam Max]` tiles, verify the entire straight-line path is walkable via `canWalkStraightLine`, walk there if clear, or retry up to `Roam Max Retries` times before pausing until the next movement.',
+      '**Editor Controls (`VariablesEditor.tsx`, `MapEditor.tsx`):** Added scenario-wide defaults for LoS Chase Grace, Roam Min/Max Radius, Roam Wait Min/Max, and Roam Path Retries in Scenario Rules, plus optional per-enemy and per-spawn-zone overrides.',
+    ],
+  },
   {
     version: 'v3.7.0-dev51',
     date: '2026-12-16',

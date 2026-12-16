@@ -238,6 +238,12 @@ export interface AiLiveEnemyInstance {
   roamMode: 'stationary' | 'wander_chase';
   chasing: boolean;
   facing: 'N' | 'S' | 'E' | 'W';
+  chaseGraceSeconds?: number;
+  roamMinRadius?: number;
+  roamMaxRadius?: number;
+  roamWaitMinSeconds?: number;
+  roamWaitMaxSeconds?: number;
+  roamMaxRetries?: number;
   preCombatHpDelta?: number;
   preCombatStatuses?: Array<{
     statusName: string;

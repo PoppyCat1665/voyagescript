@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev52 (2026-12-16)
+- **Enemy AI Chase Grace & Straight-Line Roaming (`encounterEngine.ts`, `VariablesEditor.tsx`, `MapEditor.tsx`, `PlayAdventure.tsx`)**: Enemies now chase toward a hero's last-seen position for a customizable `1.0s` grace window after line of sight breaks, roam by picking random points and verifying straight-line walkability (retrying or waiting if blocked), and expose scenario-wide + per-enemy/spawn-zone tuning in the editor.
+
 ### v3.7.0-dev51 (2026-12-16)
 - **Consistent Party Menu Modal Sizing (`PartyMenuModal.tsx`)**: Fixed the Party Menu modal height (`min(540px, calc(100dvh - 20px))`) and unified the 2-column grid sizing across **Items** (*Consumables*, *Skill Scrolls*, *Key & Treasure*) and **Equip** so switching tabs never causes the modal to jump or shrink.
 
