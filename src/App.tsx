@@ -74,6 +74,23 @@ const LEGACY_ACTIVE_KEY = 'dnd_scenario_studio_active_v1';
 
 type ActiveTab = 'play' | 'map' | 'npcs' | 'media' | 'particles' | 'variables' | 'encounter' | 'creator' | 'chests' | 'world';
 
+function isNativeAppShell(): boolean {
+  if (typeof window === 'undefined') return false;
+  const w = window as unknown as {
+    __TAURI_INTERNALS__?: unknown;
+    __TAURI__?: unknown;
+    Capacitor?: { isNativePlatform?: () => boolean };
+  };
+  return Boolean(
+    w.__TAURI_INTERNALS__ ||
+      w.__TAURI__ ||
+      w.Capacitor?.isNativePlatform?.() ||
+      window.location.protocol === 'tauri:' ||
+      window.location.protocol === 'capacitor:' ||
+      window.location.hostname === 'tauri.localhost'
+  );
+}
+
 function createBlankScenario(): Scenario {
   const id = `scn_${Date.now().toString(36)}`;
   return {
@@ -587,6 +604,11 @@ export function App() {
     url.searchParams.set('scenario', target.meta.id);
     url.searchParams.delete('room');
     url.searchParams.delete('role');
+    if (isNativeAppShell()) {
+      window.history.replaceState({}, '', url.toString());
+      setIsPlayerMode(true);
+      return;
+    }
     const win = window.open(url.toString(), '_blank');
     if (!win) {
       setIsPlayerMode(true);
