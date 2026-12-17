@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev55 (2026-12-17)
+- **Menu Title Descender Fix (`index.css`)**: Increased `.main-menu-title` line-height and bottom padding so descenders (`y`, `g`, `p`) are no longer clipped.
+
 ### v3.7.0-dev54 (2026-12-17)
 - **45° Moving Grid Backdrop, Editor Hub Split & Menu Polish (`AnimatedBackdrop.tsx`, `EditorHub.tsx`, `MainMenu.tsx`, `FileManager.tsx`, `App.tsx`)**: Added a 45° tilted moving grid with floating particles, scan beam, and glowing orbs across all non-gameplay screens; split **Editor** into a 3-card hub (**Create Blank**, **From Template**, **Clone & Manage**); and removed the duplicate Changelog button on the Main Menu.
 

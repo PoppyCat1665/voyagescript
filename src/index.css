@@ -1385,10 +1385,11 @@ textarea:focus {
 
 .main-menu-title {
   margin: 0;
+  padding: 0.04em 0.04em 0.14em;
   font-size: clamp(2.5rem, 8vw, 4.4rem);
   font-weight: 800;
   letter-spacing: -0.03em;
-  line-height: 1.05;
+  line-height: 1.22;
   background: linear-gradient(135deg, #fef08a 0%, var(--gold) 48%, #f59e0b 100%);
   -webkit-background-clip: text;
   background-clip: text;

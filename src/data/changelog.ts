@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev54';
+export const APP_VERSION = 'v3.7.0-dev55';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev55',
+    date: '2026-12-17',
+    type: 'fix',
+    title: 'Fix VoyageScript Title Descender Clipping',
+    highlights: [
+      '**Menu Title Descender Fix (`index.css`):** Increased `.main-menu-title` `line-height` (`1.22`) and bottom padding so descenders (`y`, `g`, `p`) are never clipped.',
+    ],
+  },
   {
     version: 'v3.7.0-dev54',
     date: '2026-12-17',
