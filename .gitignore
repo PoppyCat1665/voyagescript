@@ -12,6 +12,17 @@ dist
 dist-ssr
 *.local
 
+# Native & Packaging Build Outputs
+android/app/build/
+android/.gradle/
+android/build/
+ios/App/build/
+src-tauri/target/
+*.apk
+*.ipa
+*.exe
+*.deb
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
