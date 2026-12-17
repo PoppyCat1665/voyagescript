@@ -65,7 +65,7 @@ npm test         # Run Vitest suite
 
 ### Git Branch, Docs & Push Workflow
 - **Bug Fix on `main`:** Fix, bump `fix` version, verify build & tests, and **push to `main` right away** (and sync `vdev-1` if needed).
-- **New / Experimental Features:** Develop, test, and **push on `vdev-1` (dev)** without merging to `main` until ready.
+- **New / Experimental Features:** Develop, test, and **push on `vdev-1` (dev)** without merging to `main` until ready. After merging a release cycle into `main` (e.g. `v3.7.0`), start the next `vdev-1` cycle on the next minor version at `-dev1` (e.g. `v3.8.0-dev1`) instead of continuing the old `-devN` counter.
 - **Update Project Download Button on `main` on Every Dev Release:** Whenever pushing a new dev release on `vdev-1`, also update the Project ZIP download button version on `main` (`latestDevZipVersion` in `src/components/FileManager.tsx`) to match the new `vdev-1` dev version and push `main` (`.github/workflows/deploy.yml` publishes `vdev-1`'s ZIP to both `_site/downloads/` and `_site/vdev-1/downloads/`).
 - **Scenario Updates (e.g. TCS Solo/Co-op, Veridian):** Bump scenario version + changelog, verify build & tests, and **push to both `vdev-1` and `main`**.
 - **Docs Sync:** Whenever adding a new feature or Scripting API (effect blocks, lifecycle hooks, or syntax), document it in `src/data/apiDocs.ts` (shown in the in-app **Docs** modal) and `README.md` if user-facing.
@@ -75,7 +75,7 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
-### v3.7.0-dev57 (2026-12-17)
+### v3.8.0-dev1 (2026-12-17)
 - **Standalone Field Resonance System, Field Editor & `.vsf` Format (`fieldCodec.ts`, `fieldRenderer.ts`, `FieldCanvas.tsx`, `FieldEditor.tsx`, `FieldResonancePicker.tsx`, `EditorHub.tsx`, `PlayAdventure.tsx`)**: Added versioned `.vsf` envelope codec, HTML5 `<canvas>` renderer (3D Rotating Cylinder, 2D/radial particles, video/frame dot-matrix silhouettes, tactical grid/rings, keyframes, and triggers), standalone **Field Editor** in the Editor Start Menu, `.vss` `fieldPresets.json` persistence, `'legacy'` default for all encounters, and cleaned up unrelated `.agents/`/`.kilo/` scratch files.
 
 ### v3.7.0-dev56 (2026-12-17)

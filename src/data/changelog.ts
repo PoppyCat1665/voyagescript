@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev57';
+export const APP_VERSION = 'v3.8.0-dev1';
 
 export interface ChangelogEntry {
   version: string;
@@ -11,7 +11,7 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    version: 'v3.7.0-dev57',
+    version: 'v3.8.0-dev1',
     date: '2026-12-17',
     type: 'mini',
     title: 'Standalone Field Resonance System, Field Editor & .vsf Format',
