@@ -1,6 +1,7 @@
 import React from 'react';
 import { BookOpen, FolderOpen, History, Play, Settings, ShieldCheck, Sparkles } from 'lucide-react';
 import { APP_VERSION } from '../data/changelog';
+import { AnimatedBackdrop } from './AnimatedBackdrop';
 
 interface MainMenuProps {
   onPlay: () => void;
@@ -21,9 +22,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 }) => {
   return (
     <div className="main-menu-shell">
-      <div className="main-menu-bg-orb main-menu-bg-orb-gold" aria-hidden="true" />
-      <div className="main-menu-bg-orb main-menu-bg-orb-purple" aria-hidden="true" />
-      <div className="main-menu-bg-grid" aria-hidden="true" />
+      <AnimatedBackdrop />
 
       <main className="main-menu-content">
         <div className="main-menu-header menu-enter-1">
@@ -35,7 +34,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               type="button"
               className="badge main-menu-version-btn"
               onClick={onOpenChangelog}
-              title="View Update Log"
+              title="View Changelog & Update Log"
             >
               <History size={11} color="var(--gold)" /> {APP_VERSION}
             </button>
@@ -90,16 +89,13 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               <FolderOpen size={22} color="var(--purple)" />
             </span>
             <span className="main-menu-btn-label">Editor</span>
-            <span className="main-menu-btn-desc">Scenario File Manager</span>
+            <span className="main-menu-btn-desc">Create, Template &amp; Manage</span>
           </button>
         </div>
 
         <div className="main-menu-footer menu-enter-5">
           <button type="button" className="btn btn-sm" onClick={onOpenDocs}>
             <BookOpen size={14} color="var(--cyan)" /> Guide &amp; API Docs
-          </button>
-          <button type="button" className="btn btn-sm" onClick={onOpenChangelog}>
-            <History size={14} color="var(--gold)" /> Changelog ({APP_VERSION})
           </button>
         </div>
       </main>

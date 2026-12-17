@@ -1,7 +1,7 @@
 {
   "name": "voyagescript",
   "private": true,
-  "version": "3.7.0-dev53",
+  "version": "3.7.0-dev54",
   "type": "module",
   "scripts": {
     "dev": "vite",

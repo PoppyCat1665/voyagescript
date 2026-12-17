@@ -47,6 +47,8 @@ import {
 } from './engine/authorPublish';
 import { FileManager } from './components/FileManager';
 import { MainMenu } from './components/MainMenu';
+import { EditorHub } from './components/EditorHub';
+import { AnimatedBackdrop } from './components/AnimatedBackdrop';
 
 const SettingsModal = lazy(() => import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })));
 const AuthorModal = lazy(() => import('./components/AuthorModal').then((m) => ({ default: m.AuthorModal })));
@@ -237,7 +239,7 @@ export function App() {
     return params.get('role') !== 'host' && !params.get('name')?.trim();
   });
 
-  const [view, setView] = useState<'menu' | 'play' | 'editor' | 'studio'>('menu');
+  const [view, setView] = useState<'menu' | 'play' | 'editor_hub' | 'editor' | 'studio'>('menu');
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [advancedMode, setAdvancedMode] = useState<boolean>(true);
   const [changelogOpen, setChangelogOpen] = useState<boolean>(false);
@@ -783,7 +785,7 @@ export function App() {
         <MainMenu
           onPlay={() => setView('play')}
           onOpenSettings={() => setSettingsOpen(true)}
-          onOpenEditor={() => setView('editor')}
+          onOpenEditor={() => setView('editor_hub')}
           onOpenChangelog={() => setChangelogOpen(true)}
           onOpenDocs={() => setDocsOpen(true)}
           isAuthorMode={authorUnlocked}
@@ -809,133 +811,154 @@ export function App() {
     );
   }
 
+  if (view === 'editor_hub') {
+    const officialIds = new Set(OFFICIAL_SCENARIOS.map((s) => s.meta.id));
+    const customCount = library.filter((s) => !officialIds.has(s.meta.id)).length;
+    return (
+      <EditorHub
+        customCount={customCount}
+        officialCount={OFFICIAL_SCENARIOS.length}
+        onBackToMenu={() => setView('menu')}
+        onCreateBlank={handleCreateBlank}
+        onCreateFromTemplate={handleCreateFromStarter}
+        onOpenFileManager={() => setView('editor')}
+        onImportZip={handleImportZipFile}
+      />
+    );
+  }
+
   if (view === 'play' || view === 'editor') {
     const isPlaySelect = view === 'play';
     return (
-      <div className="view-fade-enter" style={{ minHeight: '100vh', background: 'var(--bg)' }}>
-        {isPlaySelect && (
-          <div
-            style={{
-              maxWidth: 1080,
-              margin: '0 auto',
-              padding: '10px 12px 0',
-              display: 'flex',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 8,
-              boxSizing: 'border-box',
-            }}
-          >
-            <span className="badge badge-purple">
-              <Wifi size={12} /> P2P Co-op
-            </span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: '1 1 260px', justifyContent: 'flex-end' }}>
-              <input
-                type="text"
-                className="input"
-                placeholder="Room Code (e.g. ABC123)"
-                value={joinRoomInput}
-                onChange={(e) => setJoinRoomInput(e.target.value.toUpperCase())}
-                style={{ flex: '1 1 130px', minWidth: 110, maxWidth: 170, padding: '5px 10px', fontSize: '0.82rem' }}
-              />
-              <input
-                type="text"
-                className="input"
-                placeholder="Your Name"
-                value={joinNameInput}
-                onChange={(e) => {
-                  setJoinNameInput(e.target.value);
-                  savePlayerName(e.target.value);
-                }}
-                style={{ flex: '1 1 100px', minWidth: 90, maxWidth: 130, padding: '5px 10px', fontSize: '0.82rem' }}
-              />
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => handleJoinRoom(joinRoomInput, joinNameInput)}
-                disabled={!joinRoomInput.trim()}
-              >
-                Join Room
-              </button>
+      <div className="vs-page-with-backdrop view-fade-enter">
+        <AnimatedBackdrop />
+        <div className="vs-page-content">
+          {isPlaySelect && (
+            <div
+              style={{
+                maxWidth: 1080,
+                margin: '0 auto',
+                padding: '10px 12px 0',
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                boxSizing: 'border-box',
+              }}
+            >
+              <span className="badge badge-purple">
+                <Wifi size={12} /> P2P Co-op
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: '1 1 260px', justifyContent: 'flex-end' }}>
+                <input
+                  type="text"
+                  className="input"
+                  placeholder="Room Code (e.g. ABC123)"
+                  value={joinRoomInput}
+                  onChange={(e) => setJoinRoomInput(e.target.value.toUpperCase())}
+                  style={{ flex: '1 1 130px', minWidth: 110, maxWidth: 170, padding: '5px 10px', fontSize: '0.82rem' }}
+                />
+                <input
+                  type="text"
+                  className="input"
+                  placeholder="Your Name"
+                  value={joinNameInput}
+                  onChange={(e) => {
+                    setJoinNameInput(e.target.value);
+                    savePlayerName(e.target.value);
+                  }}
+                  style={{ flex: '1 1 100px', minWidth: 90, maxWidth: 130, padding: '5px 10px', fontSize: '0.82rem' }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => handleJoinRoom(joinRoomInput, joinNameInput)}
+                  disabled={!joinRoomInput.trim()}
+                >
+                  Join Room
+                </button>
+              </div>
             </div>
-          </div>
-        )}
-        <FileManager
-          mode={isPlaySelect ? 'play' : 'editor'}
-          scenarios={library}
-          officialScenarios={OFFICIAL_SCENARIOS}
-          activeScenarioId={scenario.meta.id}
-          cachedSaveIds={cachedSaveIds}
-          isAuthorMode={authorUnlocked}
-          localOfficialOverrideIds={new Set(Object.keys(localOfficialOverrides))}
-          onBackToMenu={() => setView('menu')}
-          onEditOfficial={(scn) => {
-            setActiveId(scn.meta.id);
-            setView('studio');
-          }}
-          onPublishOfficial={requestPublishOfficial}
-          onRevertOfficial={handleRevertOfficial}
-          onOpenAuthorSettings={() => setAuthorModalOpen(true)}
-          onSelectStudio={(scn) => {
-            setActiveId(scn.meta.id);
-            setView('studio');
-          }}
-          onStartPlay={(scn) => {
-            setPendingSave(null);
-            handleStartScenario(scn);
-          }}
-          onLoadCachedSave={async (scn) => {
-            try {
-              const save = await idbLoadPlaySave(scn.meta.id);
-              if (!save) {
-                setPendingSave(null);
-                handleStartScenario(scn);
-                return;
-              }
-              setPendingSave(save);
-              handleStartScenario(scn);
-            } catch {
+          )}
+          <FileManager
+            mode={isPlaySelect ? 'play' : 'editor'}
+            scenarios={library}
+            officialScenarios={OFFICIAL_SCENARIOS}
+            activeScenarioId={scenario.meta.id}
+            cachedSaveIds={cachedSaveIds}
+            isAuthorMode={authorUnlocked}
+            localOfficialOverrideIds={new Set(Object.keys(localOfficialOverrides))}
+            onBackToMenu={() => setView(isPlaySelect ? 'menu' : 'editor_hub')}
+            backLabel={isPlaySelect ? 'Menu' : 'Editor'}
+            onEditOfficial={(scn) => {
+              setActiveId(scn.meta.id);
+              setView('studio');
+            }}
+            onPublishOfficial={requestPublishOfficial}
+            onRevertOfficial={handleRevertOfficial}
+            onOpenAuthorSettings={() => setAuthorModalOpen(true)}
+            onSelectStudio={(scn) => {
+              setActiveId(scn.meta.id);
+              setView('studio');
+            }}
+            onStartPlay={(scn) => {
               setPendingSave(null);
               handleStartScenario(scn);
-            }
-          }}
-          onHostMultiplayer={(scn) => handleHostMultiplayer(scn)}
-          onCloneOfficial={(official) => {
-            const id = `scn_${Date.now().toString(36)}`;
-            const clone: Scenario = {
-              ...JSON.parse(JSON.stringify(official)),
-              meta: {
-                ...official.meta,
-                id,
-                name: `${official.meta.name} (Copy)`,
-              },
-            };
-            setLibrary((prev) => [clone, ...prev]);
-            setActiveId(id);
-            setView('studio');
-          }}
-          onCreateBlank={handleCreateBlank}
-          onCreateFromStarter={handleCreateFromStarter}
-          onImportZip={handleImportZipFile}
-          onImportFolder={handleImportFolderFiles}
-          onExportZip={(scn) => exportScenarioVss(scn)}
-          onImportVsp={handleImportVspFile}
-          onDelete={handleDeleteScenario}
-          onOpenChangelog={() => setChangelogOpen(true)}
-          onOpenDocs={() => setDocsOpen(true)}
-        />
-        <Suspense fallback={null}>
-          {changelogOpen && <ChangelogModal onClose={() => setChangelogOpen(false)} />}
-          {docsOpen && <ScriptingDocsModal onClose={() => setDocsOpen(false)} />}
-        </Suspense>
+            }}
+            onLoadCachedSave={async (scn) => {
+              try {
+                const save = await idbLoadPlaySave(scn.meta.id);
+                if (!save) {
+                  setPendingSave(null);
+                  handleStartScenario(scn);
+                  return;
+                }
+                setPendingSave(save);
+                handleStartScenario(scn);
+              } catch {
+                setPendingSave(null);
+                handleStartScenario(scn);
+              }
+            }}
+            onHostMultiplayer={(scn) => handleHostMultiplayer(scn)}
+            onCloneOfficial={(official) => {
+              const id = `scn_${Date.now().toString(36)}`;
+              const clone: Scenario = {
+                ...JSON.parse(JSON.stringify(official)),
+                meta: {
+                  ...official.meta,
+                  id,
+                  name: `${official.meta.name} (Copy)`,
+                },
+              };
+              setLibrary((prev) => [clone, ...prev]);
+              setActiveId(id);
+              setView('studio');
+            }}
+            onCreateBlank={handleCreateBlank}
+            onCreateFromStarter={handleCreateFromStarter}
+            onImportZip={handleImportZipFile}
+            onImportFolder={handleImportFolderFiles}
+            onExportZip={(scn) => exportScenarioVss(scn)}
+            onImportVsp={handleImportVspFile}
+            onDelete={handleDeleteScenario}
+            onOpenChangelog={() => setChangelogOpen(true)}
+            onOpenDocs={() => setDocsOpen(true)}
+          />
+          <Suspense fallback={null}>
+            {changelogOpen && <ChangelogModal onClose={() => setChangelogOpen(false)} />}
+            {docsOpen && <ScriptingDocsModal onClose={() => setDocsOpen(false)} />}
+          </Suspense>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="app-shell view-fade-enter">
-      <header className="topbar">
+    <div className="app-shell view-fade-enter" style={{ position: 'relative' }}>
+      <AnimatedBackdrop />
+      <header className="topbar" style={{ position: 'relative', zIndex: 2 }}>
         <div className="topbar-title-group" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
           <button type="button" className="btn btn-sm" onClick={() => setView('editor')} title="Back to Scenario File Manager">
             <ArrowLeft size={14} /> <span className="topbar-desktop-only">Scenarios</span>

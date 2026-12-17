@@ -30,6 +30,7 @@ interface FileManagerProps {
   isAuthorMode?: boolean;
   localOfficialOverrideIds?: Set<string>;
   onBackToMenu?: () => void;
+  backLabel?: string;
   onSelectStudio: (scenario: Scenario) => void;
   onStartPlay: (scenario: Scenario) => void;
   onLoadCachedSave?: (scenario: Scenario) => void;
@@ -59,6 +60,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
   isAuthorMode = false,
   localOfficialOverrideIds,
   onBackToMenu,
+  backLabel = 'Menu',
   onSelectStudio,
   onStartPlay,
   onLoadCachedSave,
@@ -104,8 +106,8 @@ export const FileManager: React.FC<FileManagerProps> = ({
         <div style={{ minWidth: 0, flex: '1 1 240px' }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 8 }}>
             {onBackToMenu && (
-              <button type="button" className="btn btn-sm" onClick={onBackToMenu} title="Back to Main Menu">
-                <ArrowLeft size={13} /> Menu
+              <button type="button" className="btn btn-sm" onClick={onBackToMenu} title={`Back to ${backLabel}`}>
+                <ArrowLeft size={13} /> {backLabel}
               </button>
             )}
             <span className="badge badge-gold">VoyageScript</span>

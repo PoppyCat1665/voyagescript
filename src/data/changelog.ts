@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev53';
+export const APP_VERSION = 'v3.7.0-dev54';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev54',
+    date: '2026-12-17',
+    type: 'mini',
+    title: '45° Moving Grid Backdrop, Editor Hub Split & Menu Polish',
+    highlights: [
+      '**Shared Animated Backdrop (`AnimatedBackdrop.tsx`, `index.css`):** Replaced the static menu grid with a 45° tilted, continuously drifting grid, glowing orbs, diagonal scan beam, and floating particles across Main Menu, Play Select, Editor Hub, File Manager, and Studio.',
+      '**Editor Hub Split (`EditorHub.tsx`, `App.tsx`, `FileManager.tsx`):** Clicking **Editor** now opens a Start-Menu-style 3-card hub (**Create Blank** | **From Template** | **Clone & Manage**), with **← Editor** navigation into the Scenario File Manager.',
+      '**Main Menu Cleanup (`MainMenu.tsx`):** Removed the duplicate bottom Changelog button so only the clickable version badge appears at the top.',
+    ],
+  },
   {
     version: 'v3.7.0-dev53',
     date: '2026-12-17',
