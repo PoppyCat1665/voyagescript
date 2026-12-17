@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev53 (2026-12-17)
+- **Animated Main Menu, Play Select & Settings Modal (`MainMenu.tsx`, `SettingsModal.tsx`, `FileManager.tsx`, `App.tsx`)**: Added an animated **VoyageScript** Menu Screen with **Settings** (left), **Play** (middle), and **Editor** (right). **Play** opens a clean Adventure Select view with Co-op Join/Host & `.vsp` resume, **Editor** opens the Scenario File Manager with **Edit in Studio** promoted and a **← Menu** button, and **Settings** centralizes Audio volumes/mute, Player Name, and Co-op Relay settings.
+
 ### v3.7.0-dev52 (2026-12-16)
 - **Enemy AI Chase Grace & Straight-Line Roaming (`encounterEngine.ts`, `VariablesEditor.tsx`, `MapEditor.tsx`, `PlayAdventure.tsx`)**: Enemies now chase toward a hero's last-seen position for a customizable `1.0s` grace window after line of sight breaks, roam by picking random points and verifying straight-line walkability (retrying or waiting if blocked), and expose scenario-wide + per-enemy/spawn-zone tuning in the editor.
 

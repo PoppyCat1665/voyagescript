@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
+  ArrowLeft,
   BookOpen,
   CloudUpload,
   CopyPlus,
@@ -21,12 +22,14 @@ import type { Scenario } from '../types/scenario';
 import { APP_VERSION } from '../data/changelog';
 
 interface FileManagerProps {
+  mode?: 'play' | 'editor';
   scenarios: Scenario[];
   officialScenarios?: Scenario[];
   activeScenarioId: string;
   cachedSaveIds?: Set<string>;
   isAuthorMode?: boolean;
   localOfficialOverrideIds?: Set<string>;
+  onBackToMenu?: () => void;
   onSelectStudio: (scenario: Scenario) => void;
   onStartPlay: (scenario: Scenario) => void;
   onLoadCachedSave?: (scenario: Scenario) => void;
@@ -48,12 +51,14 @@ interface FileManagerProps {
 }
 
 export const FileManager: React.FC<FileManagerProps> = ({
+  mode = 'editor',
   scenarios,
   officialScenarios = [],
   activeScenarioId,
   cachedSaveIds,
   isAuthorMode = false,
   localOfficialOverrideIds,
+  onBackToMenu,
   onSelectStudio,
   onStartPlay,
   onLoadCachedSave,
@@ -73,6 +78,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
   onOpenChangelog,
   onOpenDocs,
 }) => {
+  const isPlayMode = mode === 'play';
   const zipRef = useRef<HTMLInputElement>(null);
   const folderRef = useRef<HTMLInputElement>(null);
   const vspRef = useRef<HTMLInputElement>(null);
@@ -97,15 +103,22 @@ export const FileManager: React.FC<FileManagerProps> = ({
       >
         <div style={{ minWidth: 0, flex: '1 1 240px' }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+            {onBackToMenu && (
+              <button type="button" className="btn btn-sm" onClick={onBackToMenu} title="Back to Main Menu">
+                <ArrowLeft size={13} /> Menu
+              </button>
+            )}
             <span className="badge badge-gold">VoyageScript</span>
-            <span className="badge badge-purple">Scenario File Manager</span>
+            <span className={`badge ${isPlayMode ? 'badge-emerald' : 'badge-purple'}`}>
+              {isPlayMode ? 'Adventure Select' : 'Scenario File Manager'}
+            </span>
             <button type="button" className="btn btn-sm" onClick={onOpenChangelog} title="View Update Log">
               <History size={13} color="var(--gold)" /> {APP_VERSION}
             </button>
             <button type="button" className="btn btn-sm" onClick={onOpenDocs} title="Scripting Documentation">
               <BookOpen size={13} color="var(--cyan)" /> Docs
             </button>
-            {(() => {
+            {!isPlayMode && (() => {
               const latestDevZipVersion = APP_VERSION.includes('-dev') ? APP_VERSION : 'v3.7.0-dev33';
               const isLocalDevServer =
                 typeof window !== 'undefined' &&
@@ -129,9 +142,13 @@ export const FileManager: React.FC<FileManagerProps> = ({
               );
             })()}
           </div>
-          <h1 style={{ margin: '0 0 6px 0', fontSize: 'clamp(1.2rem, 4vw, 1.55rem)' }}>Your VoyageScript Scenarios</h1>
+          <h1 style={{ margin: '0 0 6px 0', fontSize: 'clamp(1.2rem, 4vw, 1.55rem)' }}>
+            {isPlayMode ? 'Choose Your Adventure' : 'Your VoyageScript Scenarios'}
+          </h1>
           <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
-            Create a blank scenario template, import a <code>.vss</code> / <code>.json</code> scenario or folder, edit in Studio, or resume a <code>.vsp</code> save.
+            {isPlayMode
+              ? 'Start an Official or Custom scenario, host a P2P co-op room, or resume from a .vsp save.'
+              : <>Create a blank scenario template, import a <code>.vss</code> / <code>.json</code> scenario or folder, edit in Studio, or resume a <code>.vsp</code> save.</>}
           </div>
         </div>
 
@@ -182,21 +199,25 @@ export const FileManager: React.FC<FileManagerProps> = ({
             />
           )}
 
-          <button type="button" className="btn btn-primary" style={{ justifyContent: 'center' }} onClick={onCreateBlank}>
-            <FilePlus2 size={15} /> New Blank
-          </button>
-          <button type="button" className="btn" style={{ justifyContent: 'center' }} onClick={onCreateFromStarter}>
-            <CopyPlus size={15} /> From Starter
-          </button>
-          <button type="button" className="btn" style={{ justifyContent: 'center' }} onClick={() => folderRef.current?.click()}>
-            <FolderOpen size={15} /> Import Folder
-          </button>
-          <button type="button" className="btn" style={{ justifyContent: 'center' }} onClick={() => zipRef.current?.click()}>
-            <Upload size={15} /> Import .vss/.json
-          </button>
+          {!isPlayMode && (
+            <>
+              <button type="button" className="btn btn-primary" style={{ justifyContent: 'center' }} onClick={onCreateBlank}>
+                <FilePlus2 size={15} /> New Blank
+              </button>
+              <button type="button" className="btn" style={{ justifyContent: 'center' }} onClick={onCreateFromStarter}>
+                <CopyPlus size={15} /> From Starter
+              </button>
+              <button type="button" className="btn" style={{ justifyContent: 'center' }} onClick={() => folderRef.current?.click()}>
+                <FolderOpen size={15} /> Import Folder
+              </button>
+              <button type="button" className="btn" style={{ justifyContent: 'center' }} onClick={() => zipRef.current?.click()}>
+                <Upload size={15} /> Import .vss/.json
+              </button>
+            </>
+          )}
           {onImportVsp && (
-            <button type="button" className="btn" style={{ justifyContent: 'center' }} onClick={() => vspRef.current?.click()} title="Resume from a .vsp VoyageScript Save file">
-              <Upload size={15} color="var(--emerald)" /> Load Save (.vsp)
+            <button type="button" className={`btn ${isPlayMode ? 'btn-primary' : ''}`} style={{ justifyContent: 'center' }} onClick={() => vspRef.current?.click()} title="Resume from a .vsp VoyageScript Save file">
+              <Upload size={15} color={isPlayMode ? undefined : 'var(--emerald)'} /> Load Save (.vsp)
             </button>
           )}
         </div>
@@ -274,75 +295,105 @@ export const FileManager: React.FC<FileManagerProps> = ({
                   </div>
 
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
-                    <button type="button" className="btn btn-primary btn-sm" onClick={() => onStartPlay(scn)}>
-                      <Play size={13} /> Start
-                    </button>
-                    {cachedSaveIds?.has(scn.meta.id) && onLoadCachedSave && (
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => onLoadCachedSave(scn)}
-                        title="Continue from browser-cached savepoint"
-                        style={{ borderColor: 'var(--emerald)', color: '#6ee7b7' }}
-                      >
-                        <History size={13} /> Load Save
-                      </button>
+                    {isPlayMode ? (
+                      <>
+                        <button type="button" className="btn btn-primary btn-sm" onClick={() => onStartPlay(scn)}>
+                          <Play size={13} /> Start
+                        </button>
+                        {cachedSaveIds?.has(scn.meta.id) && onLoadCachedSave && (
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => onLoadCachedSave(scn)}
+                            title="Continue from browser-cached savepoint"
+                            style={{ borderColor: 'var(--emerald)', color: '#6ee7b7' }}
+                          >
+                            <History size={13} /> Load Save
+                          </button>
+                        )}
+                        {onHostMultiplayer && (
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => onHostMultiplayer(scn)}
+                            title={`Host "${scn.meta.name}" as a P2P Multiplayer Room`}
+                          >
+                            <Users size={13} color="var(--purple)" /> Host Multiplayer
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        {isAuthorMode && onEditOfficial && (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() => onEditOfficial(scn)}
+                            title="Author Only: Edit this Official Scenario directly in Studio"
+                          >
+                            <Wrench size={13} /> Edit Official
+                          </button>
+                        )}
+                        {onCloneOfficial && (
+                          <button
+                            type="button"
+                            className={`btn btn-sm ${!(isAuthorMode && onEditOfficial) ? 'btn-primary' : ''}`}
+                            onClick={() => onCloneOfficial(scn)}
+                            title="Clone this official scenario into Custom Scenarios to edit it"
+                          >
+                            <CopyPlus size={13} /> Clone
+                          </button>
+                        )}
+                        <button type="button" className="btn btn-sm" onClick={() => onStartPlay(scn)}>
+                          <Play size={13} /> Start
+                        </button>
+                        {cachedSaveIds?.has(scn.meta.id) && onLoadCachedSave && (
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => onLoadCachedSave(scn)}
+                            title="Continue from browser-cached savepoint"
+                            style={{ borderColor: 'var(--emerald)', color: '#6ee7b7' }}
+                          >
+                            <History size={13} /> Load Save
+                          </button>
+                        )}
+                        {onHostMultiplayer && (
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => onHostMultiplayer(scn)}
+                            title={`Host "${scn.meta.name}" as a P2P Multiplayer Room`}
+                          >
+                            <Users size={13} color="var(--purple)" /> Host Multiplayer
+                          </button>
+                        )}
+                        {isAuthorMode && onPublishOfficial && (
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => onPublishOfficial(scn)}
+                            title="Author Only: Publish this Official Scenario to GitHub"
+                            style={{ borderColor: 'var(--cyan)', color: '#67e8f9' }}
+                          >
+                            <CloudUpload size={13} /> Publish
+                          </button>
+                        )}
+                        {hasLocalOverride && onRevertOfficial && (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger"
+                            onClick={() => onRevertOfficial(scn.meta.id)}
+                            title="Discard local Author draft and revert to published version"
+                          >
+                            <RotateCcw size={13} /> Revert
+                          </button>
+                        )}
+                        <button type="button" className="btn btn-sm" onClick={() => onExportZip(scn)} title="Export VoyageScript Scenario (.vss)">
+                          <Download size={13} /> .vss
+                        </button>
+                      </>
                     )}
-                    {onHostMultiplayer && (
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => onHostMultiplayer(scn)}
-                        title={`Host "${scn.meta.name}" as a P2P Multiplayer Room`}
-                      >
-                        <Users size={13} color="var(--purple)" /> Host Multiplayer
-                      </button>
-                    )}
-                    {isAuthorMode && onEditOfficial && (
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => onEditOfficial(scn)}
-                        title="Author Only: Edit this Official Scenario directly in Studio"
-                        style={{ borderColor: 'var(--gold)', color: 'var(--gold)' }}
-                      >
-                        <Wrench size={13} /> Edit Official
-                      </button>
-                    )}
-                    {isAuthorMode && onPublishOfficial && (
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => onPublishOfficial(scn)}
-                        title="Author Only: Publish this Official Scenario to GitHub"
-                        style={{ borderColor: 'var(--cyan)', color: '#67e8f9' }}
-                      >
-                        <CloudUpload size={13} /> Publish
-                      </button>
-                    )}
-                    {hasLocalOverride && onRevertOfficial && (
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-danger"
-                        onClick={() => onRevertOfficial(scn.meta.id)}
-                        title="Discard local Author draft and revert to published version"
-                      >
-                        <RotateCcw size={13} /> Revert
-                      </button>
-                    )}
-                    {onCloneOfficial && (
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => onCloneOfficial(scn)}
-                        title="Clone this official scenario into Custom Scenarios to edit it"
-                      >
-                        <CopyPlus size={13} /> Clone
-                      </button>
-                    )}
-                    <button type="button" className="btn btn-sm" onClick={() => onExportZip(scn)} title="Export VoyageScript Scenario (.vss)">
-                      <Download size={13} /> .vss
-                    </button>
                   </div>
                 </div>
               );
@@ -414,44 +465,75 @@ export const FileManager: React.FC<FileManagerProps> = ({
                       </div>
 
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
-                        <button type="button" className="btn btn-primary btn-sm" onClick={() => onStartPlay(scn)}>
-                          <Play size={13} /> Start
-                        </button>
-                        {cachedSaveIds?.has(scn.meta.id) && onLoadCachedSave && (
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            onClick={() => onLoadCachedSave(scn)}
-                            title="Continue from browser-cached savepoint"
-                            style={{ borderColor: 'var(--emerald)', color: '#6ee7b7' }}
-                          >
-                            <History size={13} /> Load Save
-                          </button>
+                        {isPlayMode ? (
+                          <>
+                            <button type="button" className="btn btn-primary btn-sm" onClick={() => onStartPlay(scn)}>
+                              <Play size={13} /> Start
+                            </button>
+                            {cachedSaveIds?.has(scn.meta.id) && onLoadCachedSave && (
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() => onLoadCachedSave(scn)}
+                                title="Continue from browser-cached savepoint"
+                                style={{ borderColor: 'var(--emerald)', color: '#6ee7b7' }}
+                              >
+                                <History size={13} /> Load Save
+                              </button>
+                            )}
+                            {onHostMultiplayer && (
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() => onHostMultiplayer(scn)}
+                                title={`Host "${scn.meta.name}" as a P2P Multiplayer Room`}
+                              >
+                                <Users size={13} color="var(--purple)" /> Host Multiplayer
+                              </button>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <button type="button" className="btn btn-primary btn-sm" onClick={() => onSelectStudio(scn)}>
+                              <Wrench size={13} /> Edit in Studio
+                            </button>
+                            <button type="button" className="btn btn-sm" onClick={() => onStartPlay(scn)}>
+                              <Play size={13} /> Start
+                            </button>
+                            {cachedSaveIds?.has(scn.meta.id) && onLoadCachedSave && (
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() => onLoadCachedSave(scn)}
+                                title="Continue from browser-cached savepoint"
+                                style={{ borderColor: 'var(--emerald)', color: '#6ee7b7' }}
+                              >
+                                <History size={13} /> Load Save
+                              </button>
+                            )}
+                            {onHostMultiplayer && (
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() => onHostMultiplayer(scn)}
+                                title={`Host "${scn.meta.name}" as a P2P Multiplayer Room`}
+                              >
+                                <Users size={13} color="var(--purple)" /> Host Multiplayer
+                              </button>
+                            )}
+                            <button type="button" className="btn btn-sm" onClick={() => onExportZip(scn)} title="Export VoyageScript Scenario (.vss)">
+                              <Download size={13} /> .vss
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-danger"
+                              onClick={() => onDelete(scn.meta.id)}
+                              title="Delete Scenario"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </>
                         )}
-                        {onHostMultiplayer && (
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            onClick={() => onHostMultiplayer(scn)}
-                            title={`Host "${scn.meta.name}" as a P2P Multiplayer Room`}
-                          >
-                            <Users size={13} color="var(--purple)" /> Host Multiplayer
-                          </button>
-                        )}
-                        <button type="button" className="btn btn-sm" onClick={() => onSelectStudio(scn)}>
-                          <Wrench size={13} /> Edit in Studio
-                        </button>
-                        <button type="button" className="btn btn-sm" onClick={() => onExportZip(scn)} title="Export VoyageScript Scenario (.vss)">
-                          <Download size={13} /> .vss
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-danger"
-                          onClick={() => onDelete(scn.meta.id)}
-                          title="Delete Scenario"
-                        >
-                          <Trash2 size={13} />
-                        </button>
                       </div>
                     </div>
                   );

@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev52';
+export const APP_VERSION = 'v3.7.0-dev53';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev53',
+    date: '2026-12-17',
+    type: 'mini',
+    title: 'Animated Main Menu Screen, Play Select & Settings Modal',
+    highlights: [
+      '**Animated Main Menu (`MainMenu.tsx`, `index.css`):** Added a dedicated title screen displaying **VoyageScript** with **Settings** (left), **Play** (middle), and **Editor** (right), featuring staggered entrance animations, floating ambient glows, hover/press transitions, and `prefers-reduced-motion` support.',
+      '**Dedicated Play Select & Editor File Manager (`FileManager.tsx`, `App.tsx`):** Clicking **Play** opens an Adventure Select view with Official & Custom scenarios, **Load Save**, and P2P Co-op Host/Join without Studio clutter; clicking **Editor** opens the Scenario File Manager with **← Menu** navigation and **Edit in Studio** as the primary card action.',
+      '**Settings Modal (`SettingsModal.tsx`):** Added a unified Settings modal with persistent Music/SFX volume sliders & Mute toggles, Default Co-op Display Name, Co-op Connection/Relay (`TurnConnectionSettings`), and quick links to **Docs** & **Changelog**.',
+    ],
+  },
   {
     version: 'v3.7.0-dev52',
     date: '2026-12-16',

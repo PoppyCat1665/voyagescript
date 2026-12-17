@@ -46,7 +46,9 @@ import {
   publishOfficialScenarioToGitHub,
 } from './engine/authorPublish';
 import { FileManager } from './components/FileManager';
+import { MainMenu } from './components/MainMenu';
 
+const SettingsModal = lazy(() => import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })));
 const AuthorModal = lazy(() => import('./components/AuthorModal').then((m) => ({ default: m.AuthorModal })));
 const ChangelogModal = lazy(() => import('./components/ChangelogModal').then((m) => ({ default: m.ChangelogModal })));
 const ScriptingDocsModal = lazy(() => import('./components/ScriptingDocsModal').then((m) => ({ default: m.ScriptingDocsModal })));
@@ -235,7 +237,8 @@ export function App() {
     return params.get('role') !== 'host' && !params.get('name')?.trim();
   });
 
-  const [view, setView] = useState<'home' | 'studio'>('home');
+  const [view, setView] = useState<'menu' | 'play' | 'editor' | 'studio'>('menu');
+  const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [advancedMode, setAdvancedMode] = useState<boolean>(true);
   const [changelogOpen, setChangelogOpen] = useState<boolean>(false);
   const [docsOpen, setDocsOpen] = useState<boolean>(false);
@@ -767,69 +770,106 @@ export function App() {
           onExitToMainMenu={() => {
             setPendingSave(null);
             handleExitPlayerMode();
-            setView('home');
+            setView('menu');
           }}
         />
       </Suspense>
     );
   }
 
-  if (view === 'home') {
+  if (view === 'menu') {
     return (
-      <div style={{ minHeight: '100vh', background: 'var(--bg)' }}>
-        <div
-          style={{
-            maxWidth: 1080,
-            margin: '0 auto',
-            padding: '10px 12px 0',
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 8,
-            boxSizing: 'border-box',
-          }}
-        >
-          <span className="badge badge-purple">
-            <Wifi size={12} /> P2P Co-op
-          </span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: '1 1 260px', justifyContent: 'flex-end' }}>
-            <input
-              type="text"
-              className="input"
-              placeholder="Room Code (e.g. ABC123)"
-              value={joinRoomInput}
-              onChange={(e) => setJoinRoomInput(e.target.value.toUpperCase())}
-              style={{ flex: '1 1 130px', minWidth: 110, maxWidth: 170, padding: '5px 10px', fontSize: '0.82rem' }}
-            />
-            <input
-              type="text"
-              className="input"
-              placeholder="Your Name"
-              value={joinNameInput}
-              onChange={(e) => {
-                setJoinNameInput(e.target.value);
-                savePlayerName(e.target.value);
+      <>
+        <MainMenu
+          onPlay={() => setView('play')}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenEditor={() => setView('editor')}
+          onOpenChangelog={() => setChangelogOpen(true)}
+          onOpenDocs={() => setDocsOpen(true)}
+          isAuthorMode={authorUnlocked}
+        />
+        <Suspense fallback={null}>
+          {settingsOpen && (
+            <SettingsModal
+              displayName={displayName}
+              onUpdateDisplayName={(nextName) => {
+                savePlayerName(nextName);
+                setDisplayName(nextName);
+                setJoinNameInput(nextName);
               }}
-              style={{ flex: '1 1 100px', minWidth: 90, maxWidth: 130, padding: '5px 10px', fontSize: '0.82rem' }}
+              onOpenChangelog={() => setChangelogOpen(true)}
+              onOpenDocs={() => setDocsOpen(true)}
+              onClose={() => setSettingsOpen(false)}
             />
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => handleJoinRoom(joinRoomInput, joinNameInput)}
-              disabled={!joinRoomInput.trim()}
-            >
-              Join Room
-            </button>
+          )}
+          {changelogOpen && <ChangelogModal onClose={() => setChangelogOpen(false)} />}
+          {docsOpen && <ScriptingDocsModal onClose={() => setDocsOpen(false)} />}
+        </Suspense>
+      </>
+    );
+  }
+
+  if (view === 'play' || view === 'editor') {
+    const isPlaySelect = view === 'play';
+    return (
+      <div className="view-fade-enter" style={{ minHeight: '100vh', background: 'var(--bg)' }}>
+        {isPlaySelect && (
+          <div
+            style={{
+              maxWidth: 1080,
+              margin: '0 auto',
+              padding: '10px 12px 0',
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              boxSizing: 'border-box',
+            }}
+          >
+            <span className="badge badge-purple">
+              <Wifi size={12} /> P2P Co-op
+            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: '1 1 260px', justifyContent: 'flex-end' }}>
+              <input
+                type="text"
+                className="input"
+                placeholder="Room Code (e.g. ABC123)"
+                value={joinRoomInput}
+                onChange={(e) => setJoinRoomInput(e.target.value.toUpperCase())}
+                style={{ flex: '1 1 130px', minWidth: 110, maxWidth: 170, padding: '5px 10px', fontSize: '0.82rem' }}
+              />
+              <input
+                type="text"
+                className="input"
+                placeholder="Your Name"
+                value={joinNameInput}
+                onChange={(e) => {
+                  setJoinNameInput(e.target.value);
+                  savePlayerName(e.target.value);
+                }}
+                style={{ flex: '1 1 100px', minWidth: 90, maxWidth: 130, padding: '5px 10px', fontSize: '0.82rem' }}
+              />
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => handleJoinRoom(joinRoomInput, joinNameInput)}
+                disabled={!joinRoomInput.trim()}
+              >
+                Join Room
+              </button>
+            </div>
           </div>
-        </div>
+        )}
         <FileManager
+          mode={isPlaySelect ? 'play' : 'editor'}
           scenarios={library}
           officialScenarios={OFFICIAL_SCENARIOS}
           activeScenarioId={scenario.meta.id}
           cachedSaveIds={cachedSaveIds}
           isAuthorMode={authorUnlocked}
           localOfficialOverrideIds={new Set(Object.keys(localOfficialOverrides))}
+          onBackToMenu={() => setView('menu')}
           onEditOfficial={(scn) => {
             setActiveId(scn.meta.id);
             setView('studio');
@@ -894,10 +934,10 @@ export function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className="app-shell view-fade-enter">
       <header className="topbar">
         <div className="topbar-title-group" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-          <button type="button" className="btn btn-sm" onClick={() => setView('home')} title="Back to Scenarios">
+          <button type="button" className="btn btn-sm" onClick={() => setView('editor')} title="Back to Scenario File Manager">
             <ArrowLeft size={14} /> <span className="topbar-desktop-only">Scenarios</span>
           </button>
           <span className="badge badge-gold topbar-desktop-only">VoyageScript</span>
@@ -1213,7 +1253,7 @@ export function App() {
                 setInventory(items);
               }}
               onLog={addLog}
-              onExitToMainMenu={() => setView('home')}
+              onExitToMainMenu={() => setView('menu')}
             />
           )}
 
