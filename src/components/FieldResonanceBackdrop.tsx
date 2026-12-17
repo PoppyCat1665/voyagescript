@@ -1,8 +1,8 @@
 import React, { useMemo } from 'react';
-import type { ResolvedFieldResonancePreset } from '../types/scenario';
+import type { BuiltinFieldResonanceMode, ResolvedFieldResonancePreset } from '../types/scenario';
 import { generateResonanceElements } from '../engine/fieldResonance';
 
-type ActiveResonancePreset = Exclude<ResolvedFieldResonancePreset, 'legacy'>;
+type ActiveResonancePreset = Exclude<BuiltinFieldResonanceMode, 'legacy' | 'auto'>;
 
 interface PresetPalette {
   gridColor: string;
@@ -64,7 +64,7 @@ const PRESET_PALETTES: Record<ActiveResonancePreset, PresetPalette> = {
 export const FieldResonanceFloor: React.FC<{
   preset: ResolvedFieldResonancePreset;
 }> = React.memo(({ preset }) => {
-  if (preset === 'legacy') return null;
+  if (preset === 'legacy' || typeof preset === 'object') return null;
   const palette = PRESET_PALETTES[preset];
 
   return (
@@ -184,11 +184,11 @@ export const FieldResonanceCylinder: React.FC<{
   seed: string;
 }> = React.memo(({ preset, seed }) => {
   const items = useMemo(() => {
-    if (preset === 'legacy') return [];
+    if (preset === 'legacy' || typeof preset === 'object') return [];
     return generateResonanceElements(preset, seed, preset === 'wind' ? 16 : 18);
   }, [preset, seed]);
 
-  if (preset === 'legacy') return null;
+  if (preset === 'legacy' || typeof preset === 'object') return null;
   const palette = PRESET_PALETTES[preset];
 
   return (

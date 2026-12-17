@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { ArrowLeft, CopyPlus, FilePlus2, FolderOpen, Upload, Wrench } from 'lucide-react';
+import { ArrowLeft, CopyPlus, FilePlus2, FolderOpen, Sparkles, Upload, Wrench } from 'lucide-react';
 import { AnimatedBackdrop } from './AnimatedBackdrop';
 
 interface EditorHubProps {
@@ -9,6 +9,7 @@ interface EditorHubProps {
   onCreateBlank: () => void;
   onCreateFromTemplate: () => void;
   onOpenFileManager: () => void;
+  onOpenFieldEditor: () => void;
   onImportZip: (file: File) => void;
 }
 
@@ -19,6 +20,7 @@ export const EditorHub: React.FC<EditorHubProps> = ({
   onCreateBlank,
   onCreateFromTemplate,
   onOpenFileManager,
+  onOpenFieldEditor,
   onImportZip,
 }) => {
   const zipRef = useRef<HTMLInputElement>(null);
@@ -87,6 +89,19 @@ export const EditorHub: React.FC<EditorHubProps> = ({
             <span className="main-menu-btn-desc">
               {customCount} Custom · {officialCount} Official
             </span>
+          </button>
+
+          {/* Field Editor */}
+          <button
+            type="button"
+            className="main-menu-btn main-menu-btn-side main-menu-btn-settings menu-enter-4"
+            onClick={onOpenFieldEditor}
+          >
+            <span className="main-menu-btn-icon">
+              <Sparkles size={22} color="var(--gold)" />
+            </span>
+            <span className="main-menu-btn-label">Field Editor</span>
+            <span className="main-menu-btn-desc">Design .vsf backdrops</span>
           </button>
         </div>
 

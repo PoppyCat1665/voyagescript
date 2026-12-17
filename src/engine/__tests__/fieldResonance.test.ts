@@ -9,19 +9,22 @@ import { migrateLegacyScenario } from '../scenarioMigration';
 import { deserializeFieldResonance, serializeFieldResonance } from '../scriptCodec';
 
 describe('Field Resonance resolution, migration & serialization', () => {
-  it('defaults unset mode to auto-sync matching encounter advantageState', () => {
-    expect(resolveFieldResonance(undefined, 'normal')).toBe('dots');
-    expect(resolveFieldResonance(undefined, 'advantage')).toBe('crosshairs');
-    expect(resolveFieldResonance(undefined, 'disadvantage')).toBe('danger');
+  it('defaults unset mode to legacy regardless of encounter advantageState', () => {
+    expect(resolveFieldResonance(undefined, 'normal')).toBe('legacy');
+    expect(resolveFieldResonance(undefined, 'advantage')).toBe('legacy');
+    expect(resolveFieldResonance(undefined, 'disadvantage')).toBe('legacy');
   });
 
-  it('resolves explicit modes directly including legacy', () => {
+  it('resolves explicit modes directly including legacy, auto, and custom presetId', () => {
     expect(resolveFieldResonance('legacy', 'advantage')).toBe('legacy');
     expect(resolveFieldResonance('auto', 'normal')).toBe('dots');
     expect(resolveFieldResonance('auto', 'advantage')).toBe('crosshairs');
     expect(resolveFieldResonance('auto', 'disadvantage')).toBe('danger');
     expect(resolveFieldResonance('shards', 'normal')).toBe('shards');
     expect(resolveFieldResonance('wind', 'disadvantage')).toBe('wind');
+    expect(resolveFieldResonance({ presetId: 'field_bad_apple' }, 'normal')).toEqual({
+      presetId: 'field_bad_apple',
+    });
   });
 
   it('serializes and deserializes all valid modes and rejects invalid ones', () => {

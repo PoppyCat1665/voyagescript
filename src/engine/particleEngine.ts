@@ -46,7 +46,7 @@ export interface ActiveContinuousEmitter {
 
 const DEG_TO_RAD = Math.PI / 180;
 
-function parseHexColor(hex: string): [number, number, number] {
+export function parseHexColor(hex: string): [number, number, number] {
   const clean = hex.trim().replace('#', '');
   if (clean.length === 3) {
     const r = parseInt(clean[0] + clean[0], 16) || 0;

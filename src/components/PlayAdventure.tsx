@@ -117,7 +117,7 @@ import {
 } from '../engine/combatIntro';
 import { RadialCombatToken } from './RadialCombatToken';
 import { resolveFieldResonance } from '../engine/fieldResonance';
-import { FieldResonanceCylinder, FieldResonanceFloor } from './FieldResonanceBackdrop';
+import { FieldCanvas } from './FieldCanvas';
 import { exportSaveVsp, importSaveVsp } from '../engine/scenarioIO';
 import { PARTICLE_PRESETS, ParticleSystem } from '../engine/particleEngine';
 import { computeWorldChecksum } from '../engine/worldChecksum';
@@ -11098,18 +11098,6 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
             boxSizing: 'border-box',
           }}
         >
-          {(() => {
-            const resolvedFieldResonance = resolveFieldResonance(
-              localEncounter?.fieldResonance ?? scenario.rules?.fieldResonance,
-              localEncounter?.advantageState ?? 'normal'
-            );
-            return (
-              <FieldResonanceCylinder
-                preset={resolvedFieldResonance}
-                seed={localEncounter?.encounterId ?? 'combat'}
-              />
-            );
-          })()}
           {/* Top-center Battle Banner */}
           <div data-combat-hud-overlay="true" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 10, flexShrink: 0, gap: 6, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flexWrap: 'wrap' }}>
@@ -11225,12 +11213,21 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 willChange: 'transform',
               }}
             >
-            <FieldResonanceFloor
-              preset={resolveFieldResonance(
+            {(() => {
+              const resolvedFieldResonance = resolveFieldResonance(
                 localEncounter?.fieldResonance ?? scenario.rules?.fieldResonance,
                 localEncounter?.advantageState ?? 'normal'
-              )}
-            />
+              );
+              if (resolvedFieldResonance === 'legacy') return null;
+              return (
+                <FieldCanvas
+                  preset={resolvedFieldResonance}
+                  fieldPresets={scenario.fieldPresets}
+                  seed={localEncounter?.encounterId ?? 'combat'}
+                  style={{ inset: '-18%', width: '136%', height: '136%', zIndex: 0 }}
+                />
+              );
+            })()}
             <canvas
               ref={combatParticleCanvasRef}
               style={{

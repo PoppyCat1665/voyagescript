@@ -1,13 +1,15 @@
 import React from 'react';
 import { Flame, Globe, Plus, Sliders, Trash2 } from 'lucide-react';
-import type { CombatIntroPreset, EffectBlock, FieldResonanceMode, MediaAsset, ScenarioRules, VariableDef } from '../types/scenario';
-import { FIELD_RESONANCE_OPTIONS } from '../engine/fieldResonance';
+import type { CombatIntroPreset, EffectBlock, MediaAsset, ScenarioRules, VariableDef, VsfFieldPreset } from '../types/scenario';
 import { EffectBuilder } from './EffectBuilder';
+import { FieldResonancePicker } from './FieldResonancePicker';
 
 interface VariablesEditorProps {
   variables: VariableDef[];
   rules: ScenarioRules;
   mediaPool?: MediaAsset[];
+  fieldPresets?: Record<string, VsfFieldPreset>;
+  onSaveFieldPreset?: (preset: VsfFieldPreset) => void;
   globalTurnStart: EffectBlock[];
   globalTurnEnd: EffectBlock[];
   globalCombatStart: EffectBlock[];
@@ -29,6 +31,8 @@ interface VariablesEditorProps {
 export const VariablesEditor: React.FC<VariablesEditorProps> = ({
   variables,
   rules,
+  fieldPresets,
+  onSaveFieldPreset,
   globalTurnStart,
   globalTurnEnd,
   globalCombatStart,
@@ -332,19 +336,12 @@ export const VariablesEditor: React.FC<VariablesEditorProps> = ({
             </div>
             <div>
               <label style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Field Resonance (Combat Backdrop)</label>
-              <select
-                style={{ width: '100%' }}
-                value={rules.fieldResonance ?? 'auto'}
-                onChange={(e) =>
-                  onChangeRules({ ...rules, fieldResonance: e.target.value as FieldResonanceMode })
-                }
-              >
-                {FIELD_RESONANCE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+              <FieldResonancePicker
+                value={rules.fieldResonance ?? 'legacy'}
+                fieldPresets={fieldPresets}
+                onChange={(next) => onChangeRules({ ...rules, fieldResonance: next ?? 'legacy' })}
+                onSaveFieldPreset={onSaveFieldPreset}
+              />
             </div>
           </div>
         </div>

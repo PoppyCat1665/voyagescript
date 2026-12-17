@@ -21,7 +21,8 @@ import {
   Users,
   Wifi,
 } from 'lucide-react';
-import type { AwardedItem, Scenario, ScenarioRules, SessionLogEntry, VoyageScriptSave } from './types/scenario';
+import type { AwardedItem, Scenario, ScenarioRules, SessionLogEntry, VoyageScriptSave, VsfFieldPreset } from './types/scenario';
+import { validateFieldPresetsRecord } from './engine/fieldCodec';
 import type { MultiplayerRole } from './types/multiplayer';
 import { generateRoomCode, getSavedPlayerName, parseRoomCodeFromUrl, savePlayerName } from './engine/p2pTransport';
 import { TurnConnectionSettings } from './components/TurnConnectionSettings';
@@ -65,10 +66,12 @@ const EntityCreator = lazy(() => import('./components/EntityCreator').then((m) =
 const ChestManager = lazy(() => import('./components/ChestManager').then((m) => ({ default: m.ChestManager })));
 const EncounterRunner = lazy(() => import('./components/EncounterRunner').then((m) => ({ default: m.EncounterRunner })));
 const MediaPoolManager = lazy(() => import('./components/MediaPoolManager').then((m) => ({ default: m.MediaPoolManager })));
+const FieldEditor = lazy(() => import('./components/FieldEditor').then((m) => ({ default: m.FieldEditor })));
 
 const LIBRARY_KEY = 'voyagescript_library_v1';
 const ACTIVE_KEY = 'voyagescript_active_v1';
 const UPDATED_AT_KEY = 'voyagescript_autosave_ts_v1';
+const FIELD_PRESETS_KEY = 'voyagescript_field_presets_v1';
 const LEGACY_LIBRARY_KEY = 'dnd_scenario_studio_library_v1';
 const LEGACY_ACTIVE_KEY = 'dnd_scenario_studio_active_v1';
 
@@ -256,7 +259,33 @@ export function App() {
     return params.get('role') !== 'host' && !params.get('name')?.trim();
   });
 
-  const [view, setView] = useState<'menu' | 'play' | 'editor_hub' | 'editor' | 'studio'>('menu');
+  const [view, setView] = useState<'menu' | 'play' | 'editor_hub' | 'editor' | 'studio' | 'field_editor'>('menu');
+  const [localFieldPresets, setLocalFieldPresets] = useState<Record<string, VsfFieldPreset>>(() => {
+    try {
+      const raw = localStorage.getItem(FIELD_PRESETS_KEY);
+      if (raw) {
+        return validateFieldPresetsRecord(JSON.parse(raw)) ?? {};
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return {};
+  });
+  const handleSaveFieldPreset = (preset: VsfFieldPreset) => {
+    setLocalFieldPresets((prev) => {
+      const next = { ...prev, [preset.fieldId]: preset };
+      try {
+        localStorage.setItem(FIELD_PRESETS_KEY, JSON.stringify(next));
+      } catch {
+        // ignore quota errors
+      }
+      return next;
+    });
+    setScenario((s) => ({
+      ...s,
+      fieldPresets: { ...(s.fieldPresets ?? {}), [preset.fieldId]: preset },
+    }));
+  };
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [advancedMode, setAdvancedMode] = useState<boolean>(true);
   const [changelogOpen, setChangelogOpen] = useState<boolean>(false);
@@ -833,6 +862,23 @@ export function App() {
     );
   }
 
+  if (view === 'field_editor') {
+    const mergedPresets: Record<string, VsfFieldPreset> = {
+      ...localFieldPresets,
+      ...(scenario.fieldPresets ?? {}),
+    };
+    return (
+      <Suspense fallback={<div style={{ padding: 24, color: 'var(--muted)' }}>Loading Field Editor...</div>}>
+        <FieldEditor
+          savedPresets={mergedPresets}
+          hasActiveScenario={Boolean(scenario.meta?.id)}
+          onSaveToLibrary={handleSaveFieldPreset}
+          onBack={() => setView('editor_hub')}
+        />
+      </Suspense>
+    );
+  }
+
   if (view === 'editor_hub') {
     const officialIds = new Set(OFFICIAL_SCENARIOS.map((s) => s.meta.id));
     const customCount = library.filter((s) => !officialIds.has(s.meta.id)).length;
@@ -844,6 +890,7 @@ export function App() {
         onCreateBlank={handleCreateBlank}
         onCreateFromTemplate={handleCreateFromStarter}
         onOpenFileManager={() => setView('editor')}
+        onOpenFieldEditor={() => setView('field_editor')}
         onImportZip={handleImportZipFile}
       />
     );
@@ -1328,6 +1375,8 @@ export function App() {
               mediaPool={scenario.mediaPool ?? []}
               customPlaylists={scenario.rules?.customPlaylists ?? []}
               particles={scenario.particles ?? {}}
+              fieldPresets={{ ...localFieldPresets, ...(scenario.fieldPresets ?? {}) }}
+              onSaveFieldPreset={handleSaveFieldPreset}
               npcs={scenario.npcs ?? []}
               dialogues={scenario.dialogues ?? {}}
               onChangeMaps={(maps) => setScenario((s) => ({ ...s, maps }))}
@@ -1359,6 +1408,8 @@ export function App() {
               variables={scenario.variables ?? []}
               rules={scenario.rules ?? DEFAULT_RULES}
               mediaPool={scenario.mediaPool ?? []}
+              fieldPresets={{ ...localFieldPresets, ...(scenario.fieldPresets ?? {}) }}
+              onSaveFieldPreset={handleSaveFieldPreset}
               globalTurnStart={scenario.globalTurnStart ?? []}
               globalTurnEnd={scenario.globalTurnEnd ?? []}
               globalCombatStart={scenario.globalCombatStart ?? []}

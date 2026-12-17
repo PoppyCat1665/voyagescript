@@ -1,10 +1,11 @@
 import type {
+  BuiltinFieldResonanceMode,
   EncounterAdvantageState,
   FieldResonanceMode,
   ResolvedFieldResonancePreset,
 } from '../types/scenario';
 
-export const FIELD_RESONANCE_MODES: readonly FieldResonanceMode[] = [
+export const FIELD_RESONANCE_MODES: readonly BuiltinFieldResonanceMode[] = [
   'legacy',
   'auto',
   'dots',
@@ -17,7 +18,7 @@ export const FIELD_RESONANCE_MODES: readonly FieldResonanceMode[] = [
 const FIELD_RESONANCE_SET = new Set<string>(FIELD_RESONANCE_MODES);
 
 export const FIELD_RESONANCE_OPTIONS: ReadonlyArray<{
-  value: FieldResonanceMode;
+  value: BuiltinFieldResonanceMode;
   label: string;
 }> = [
   { value: 'legacy', label: 'Classic (Legacy)' },
@@ -29,31 +30,66 @@ export const FIELD_RESONANCE_OPTIONS: ReadonlyArray<{
   { value: 'danger', label: 'Danger Alert (!)' },
 ];
 
+export function isCustomFieldPresetRef(
+  mode: FieldResonanceMode | ResolvedFieldResonancePreset | undefined | null
+): mode is { presetId: string } {
+  return Boolean(mode && typeof mode === 'object' && 'presetId' in mode && typeof mode.presetId === 'string');
+}
+
+export function fieldResonanceToSelectValue(mode: FieldResonanceMode | undefined): string {
+  if (!mode) return '';
+  if (isCustomFieldPresetRef(mode)) return `preset:${mode.presetId}`;
+  return mode;
+}
+
+export function selectValueToFieldResonance(val: string): FieldResonanceMode | undefined {
+  if (!val) return undefined;
+  if (val.startsWith('preset:')) {
+    const presetId = val.slice('preset:'.length).trim();
+    return presetId ? { presetId } : undefined;
+  }
+  return normalizeFieldResonance(val);
+}
+
 export function normalizeFieldResonance(raw: unknown): FieldResonanceMode | undefined {
-  if (typeof raw !== 'string') return undefined;
-  const trimmed = raw.trim().toLowerCase();
-  if (FIELD_RESONANCE_SET.has(trimmed)) {
-    return trimmed as FieldResonanceMode;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (trimmed.startsWith('preset:')) {
+      const presetId = trimmed.slice('preset:'.length).trim();
+      return presetId ? { presetId } : undefined;
+    }
+    const lower = trimmed.toLowerCase();
+    if (FIELD_RESONANCE_SET.has(lower)) {
+      return lower as BuiltinFieldResonanceMode;
+    }
+    return undefined;
+  }
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const rec = raw as Record<string, unknown>;
+    if (typeof rec.presetId === 'string' && rec.presetId.trim().length > 0) {
+      return { presetId: rec.presetId.trim() };
+    }
   }
   return undefined;
 }
 
 /**
  * Resolves a scenario/encounter Field Resonance setting into a concrete visual preset.
- * When unset (`undefined`), defaults to `'auto'` (Auto-Sync: Pulse Dots for normal,
- * Tactical Reticles for Ambush/advantage, Danger Alert for Danger/disadvantage).
+ * When unset (`undefined`), defaults to `'legacy'` (Classic static combat background).
+ * When `'auto'`, resolves to Pulse Dots (normal), Tactical Reticles (advantage), or Danger Alert (disadvantage).
  */
 export function resolveFieldResonance(
   mode: FieldResonanceMode | undefined,
   advantageState: EncounterAdvantageState
 ): ResolvedFieldResonancePreset {
-  const effective: FieldResonanceMode = mode ?? 'auto';
-  if (effective === 'auto') {
+  if (!mode) return 'legacy';
+  if (isCustomFieldPresetRef(mode)) return mode;
+  if (mode === 'auto') {
     if (advantageState === 'advantage') return 'crosshairs';
     if (advantageState === 'disadvantage') return 'danger';
     return 'dots';
   }
-  return effective;
+  return mode;
 }
 
 export interface ResonanceCylinderItem {
@@ -93,7 +129,7 @@ function mulberry32(seed: number): () => number {
  * the full-screen cylinder is populated immediately on combat mount.
  */
 export function generateResonanceElements(
-  preset: Exclude<ResolvedFieldResonancePreset, 'legacy'>,
+  preset: Exclude<BuiltinFieldResonanceMode, 'legacy' | 'auto'>,
   seed: string,
   count = 18
 ): ResonanceCylinderItem[] {

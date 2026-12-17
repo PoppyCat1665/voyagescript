@@ -8,7 +8,6 @@ import type {
   CustomTerrainDef,
   DialogueTree,
   DoorCondition,
-  FieldResonanceMode,
   Monster,
   MonsterSkillStep,
   MonsterTargetRule,
@@ -22,14 +21,15 @@ import type {
   SceneChoice,
   ShopItem,
   TerrainType,
+  VsfFieldPreset,
 } from '../types/scenario';
 import { EffectBuilder } from './EffectBuilder';
+import { FieldResonancePicker } from './FieldResonancePicker';
 import { WorldPortalGraphModal } from './WorldPortalGraphModal';
 import { BUILTIN_TERRAINS, BUILTIN_TEXTURES, resolveTextureAsset } from '../data/builtinTextures';
 import { DialogueNodeGraphModal } from './DialogueNodeGraphModal';
 import { createStarterDialogueTree } from '../engine/npcDialogueEngine';
 import { STARTER_SOUNDS } from '../engine/audioEngine';
-import { FIELD_RESONANCE_OPTIONS } from '../engine/fieldResonance';
 import {
   DECORATIONS,
   DECORATION_BY_ID,
@@ -46,6 +46,7 @@ interface MapEditorProps {
   mediaPool?: MediaAsset[];
   customPlaylists?: CustomBgmPlaylist[];
   particles?: Record<string, ParticleEmitterConfig>;
+  fieldPresets?: Record<string, VsfFieldPreset>;
   npcs?: NpcDefinition[];
   dialogues?: Record<string, DialogueTree>;
   onChangeMaps: (maps: ScenarioMap[]) => void;
@@ -53,6 +54,7 @@ interface MapEditorProps {
   onChangeNpcs?: (npcs: NpcDefinition[]) => void;
   onChangeDialogues?: (dialogues: Record<string, DialogueTree>) => void;
   onOpenParticleEditor?: (emitterId?: string) => void;
+  onSaveFieldPreset?: (preset: VsfFieldPreset) => void;
 }
 
 const TERRAIN_META: { type: TerrainType; label: string; color: string }[] = [
@@ -94,6 +96,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
   mediaPool = [],
   customPlaylists = [],
   particles = {},
+  fieldPresets = {},
   npcs = [],
   dialogues = {},
   onChangeMaps,
@@ -101,6 +104,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
   onChangeNpcs,
   onChangeDialogues,
   onOpenParticleEditor,
+  onSaveFieldPreset,
 }) => {
   const [selectedMapId, setSelectedMapId] = useState<string>(maps[0]?.id ?? '');
   const [paletteTab, setPaletteTab] = useState<'terrain' | 'tokens' | 'decorations'>('terrain');
@@ -1495,25 +1499,18 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                   )}
                 </select>
               </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.8rem' }}>
-                <Sparkles size={13} color="var(--cyan)" />
-                <select
-                  value={enemyNode.fieldResonance ?? ''}
-                  onChange={(e) =>
-                    updateEnemyNode({
-                      fieldResonance: (e.target.value || undefined) as FieldResonanceMode | undefined,
-                    })
-                  }
-                  title="Optional encounter-specific Field Resonance combat backdrop override"
-                >
-                  <option value="">Field Resonance: Scenario Default</option>
-                  {FIELD_RESONANCE_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      Field Resonance: {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.8rem', minWidth: 240 }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--muted)' }}>
+                  <Sparkles size={13} color="var(--cyan)" /> Field Resonance:
+                </span>
+                <FieldResonancePicker
+                  allowScenarioDefault
+                  value={enemyNode.fieldResonance}
+                  fieldPresets={fieldPresets}
+                  onChange={(next) => updateEnemyNode({ fieldResonance: next })}
+                  onSaveFieldPreset={onSaveFieldPreset}
+                />
+              </div>
             </div>
             {(enemyNode.roamMode ?? (isAmbushable ? 'wander_chase' : 'stationary')) === 'wander_chase' && (
               <div
@@ -2962,25 +2959,16 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                     ))}
                 </select>
               </label>
-              <label style={{ fontSize: '0.8rem', color: 'var(--muted)' }} title="Optional Field Resonance combat backdrop override for encounters spawned by this zone">
-                Field Resonance:
-                <select
-                  style={{ marginLeft: 4, maxWidth: 210 }}
-                  value={zone.fieldResonance ?? ''}
-                  onChange={(e) =>
-                    updateZone({
-                      fieldResonance: (e.target.value || undefined) as FieldResonanceMode | undefined,
-                    })
-                  }
-                >
-                  <option value="">Scenario Default</option>
-                  {FIELD_RESONANCE_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.8rem', color: 'var(--muted)', minWidth: 230 }}>
+                <span>Field Resonance:</span>
+                <FieldResonancePicker
+                  allowScenarioDefault
+                  value={zone.fieldResonance}
+                  fieldPresets={fieldPresets}
+                  onChange={(next) => updateZone({ fieldResonance: next })}
+                  onSaveFieldPreset={onSaveFieldPreset}
+                />
+              </div>
             </div>
             <div
               style={{

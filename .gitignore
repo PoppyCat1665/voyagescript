@@ -23,6 +23,10 @@ src-tauri/target/
 *.exe
 *.deb
 
+# AI agent scratch directories
+.agents/
+.kilo/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

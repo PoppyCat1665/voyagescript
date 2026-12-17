@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev56';
+export const APP_VERSION = 'v3.7.0-dev57';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,18 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev57',
+    date: '2026-12-17',
+    type: 'mini',
+    title: 'Standalone Field Resonance System, Field Editor & .vsf Format',
+    highlights: [
+      '**Standalone `.vsf` Codec & Canvas Renderer (`fieldCodec.ts`, `fieldRenderer.ts`, `FieldCanvas.tsx`):** Added versioned `.vsf` (VoyageScript Field) import/export validation and an HTML5 `<canvas>` 30–60 FPS rendering engine supporting 3D Rotating Cylinder projection, 2D/radial particles, video/frame dot-matrix silhouettes, tactical grid/rings, keyframes, and trigger markers.',
+      '**Field Editor Screen (`FieldEditor.tsx`, `EditorHub.tsx`, `App.tsx`):** Added a standalone **Field Editor** in the Editor Start Menu with live combat-framed stage preview, asset/video-frame importer, layer stack, inspector, and timeline/keyframe sequencer.',
+      '**Scenario & Combat Integration (`FieldResonancePicker.tsx`, `PlayAdventure.tsx`, `scenarioIO.ts`):** Defaulted all encounters to `Classic (Legacy)`, persisted custom `.vsf` presets inside `.vss` packages, added live mini-previews + quick `.vsf` import in Encounter/Rules editors, and mounted `<FieldCanvas />` cleanly behind combat tokens.',
+      '**Repo Cleanup:** Removed leftover `.agents/`, `.kilo/`, sprint coordination docs, and unused Vite template assets.',
+    ],
+  },
   {
     version: 'v3.7.0-dev56',
     date: '2026-12-17',

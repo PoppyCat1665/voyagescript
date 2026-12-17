@@ -54,6 +54,10 @@ export async function scenarioToZipBlob(scenario: Scenario): Promise<Blob> {
     root.file('particles.json', JSON.stringify(scenario.particles, null, 2));
   }
 
+  if (scenario.fieldPresets && Object.keys(scenario.fieldPresets).length > 0) {
+    root.file('fieldPresets.json', JSON.stringify(scenario.fieldPresets, null, 2));
+  }
+
   if (scenario.variables && scenario.variables.length > 0) {
     root.file('variables.json', JSON.stringify(scenario.variables, null, 2));
   }
@@ -135,6 +139,7 @@ function parseScenarioEntries(entries: RawFileEntry[], fallbackName = 'Imported 
   let customTerrains: Scenario['customTerrains'] = undefined;
   let mediaPool: Scenario['mediaPool'] = undefined;
   let particles: Scenario['particles'] = undefined;
+  let fieldPresets: Scenario['fieldPresets'] = undefined;
   let variables: Scenario['variables'] = undefined;
   let rules: Scenario['rules'] = undefined;
   let npcs: Scenario['npcs'] = undefined;
@@ -159,6 +164,7 @@ function parseScenarioEntries(entries: RawFileEntry[], fallbackName = 'Imported 
       parts[0] === 'customTerrains.json' ||
       parts[0] === 'mediaPool.json' ||
       parts[0] === 'particles.json' ||
+      parts[0] === 'fieldPresets.json' ||
       parts[0] === 'variables.json' ||
       parts[0] === 'rules.json' ||
       parts[0] === 'npcs.json' ||
@@ -187,6 +193,8 @@ function parseScenarioEntries(entries: RawFileEntry[], fallbackName = 'Imported 
       mediaPool = JSON.parse(entry.text);
     } else if (joined === 'particles.json') {
       particles = JSON.parse(entry.text);
+    } else if (joined === 'fieldPresets.json') {
+      fieldPresets = JSON.parse(entry.text);
     } else if (joined === 'variables.json') {
       variables = JSON.parse(entry.text);
     } else if (joined === 'rules.json') {
@@ -224,6 +232,7 @@ function parseScenarioEntries(entries: RawFileEntry[], fallbackName = 'Imported 
     customTerrains,
     mediaPool,
     particles,
+    fieldPresets,
     variables,
     rules,
     npcs,

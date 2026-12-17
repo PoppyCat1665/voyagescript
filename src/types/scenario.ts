@@ -586,7 +586,7 @@ export interface ScenarioRules {
 
 export type CombatIntroPreset = 'slash' | 'classic' | 'instant';
 
-export type FieldResonanceMode =
+export type BuiltinFieldResonanceMode =
   | 'legacy'
   | 'auto'
   | 'dots'
@@ -595,7 +595,181 @@ export type FieldResonanceMode =
   | 'wind'
   | 'danger';
 
-export type ResolvedFieldResonancePreset = Exclude<FieldResonanceMode, 'auto'>;
+export type FieldResonanceMode = BuiltinFieldResonanceMode | { presetId: string };
+
+export type ResolvedFieldResonancePreset =
+  | Exclude<BuiltinFieldResonanceMode, 'auto'>
+  | { presetId: string };
+
+export type FieldProjectionMode = 'screen' | 'cylinder3d' | 'radial';
+export type FieldBlendMode = 'source-over' | 'lighter' | 'screen' | 'multiply' | 'overlay';
+export type FieldEasingMode = 'linear' | 'easeIn' | 'easeOut' | 'easeInOut';
+
+export interface FieldLayerTransform {
+  x: number;
+  y: number;
+  z: number;
+  scaleX: number;
+  scaleY: number;
+  rotationDeg: number;
+}
+
+export interface FieldCylinderConfig {
+  perspective: number;
+  radiusX: number;
+  radiusZ: number;
+  speed: number;
+  verticalSpread: number;
+  angleVariance: number;
+  stagger: number;
+}
+
+export interface FieldLayerBase {
+  id: string;
+  name: string;
+  type: 'asset' | 'particle' | 'matrix' | 'grid';
+  visible: boolean;
+  locked: boolean;
+  opacity: number;
+  blendMode: FieldBlendMode;
+  projection: FieldProjectionMode;
+  transform: FieldLayerTransform;
+  seed: number;
+  color: string;
+  glowColor?: string;
+  glowBlur?: number;
+  cylinderConfig?: FieldCylinderConfig;
+}
+
+export interface FieldAssetLayer extends FieldLayerBase {
+  type: 'asset';
+  assetId: string;
+  tint?: string;
+  tintAmount?: number;
+  playbackSpeed?: number;
+  spriteCols?: number;
+  spriteRows?: number;
+  spriteFps?: number;
+}
+
+export type FieldParticleShape = 'dot' | 'crosshair' | 'shard' | 'wind_streak' | 'glyph' | 'sprite';
+
+export interface FieldParticleLayer extends FieldLayerBase {
+  type: 'particle';
+  spawnRate: number;
+  burstCount: number;
+  lifetimeMin: number;
+  lifetimeMax: number;
+  speedMin: number;
+  speedMax: number;
+  angleDeg: number;
+  angleVariance: number;
+  gravityX: number;
+  gravityY: number;
+  drag: number;
+  sizeStart: number;
+  sizeEnd: number;
+  opacityStart: number;
+  opacityEnd: number;
+  colorStart: string;
+  colorEnd: string;
+  shape: FieldParticleShape;
+  glyphText?: string;
+  assetId?: string;
+  spinStart?: number;
+  spinEnd?: number;
+  spawnCadence?: 'continuous' | 'staggered' | 'burst';
+}
+
+export type FieldMatrixCellShape = 'dot' | 'crosshair' | 'shard' | 'glyph' | 'square';
+
+export interface FieldMatrixLayer extends FieldLayerBase {
+  type: 'matrix';
+  assetId: string;
+  cols: number;
+  rows: number;
+  threshold: number;
+  invertBrightness: boolean;
+  sampleMode: 'brightness' | 'alpha' | 'luma_invert';
+  cellShape: FieldMatrixCellShape;
+  glyphSet?: string;
+  dotScale: number;
+  fps: number;
+  loop: boolean;
+  colorMode: 'tint' | 'source';
+}
+
+export interface FieldGridLayer extends FieldLayerBase {
+  type: 'grid';
+  gridSize: number;
+  driftSpeed: number;
+  showGrid: boolean;
+  showRings: boolean;
+  ringRadius: number;
+  ringSpeedCw: number;
+  ringSpeedCcw: number;
+  radialMask: boolean;
+  secondaryColor?: string;
+}
+
+export type FieldLayer = FieldAssetLayer | FieldParticleLayer | FieldMatrixLayer | FieldGridLayer;
+
+export type FieldKeyframeProperty =
+  | 'x'
+  | 'y'
+  | 'scaleX'
+  | 'scaleY'
+  | 'rotationDeg'
+  | 'opacity'
+  | 'spawnRate'
+  | 'color';
+
+export interface FieldKeyframe {
+  id: string;
+  layerId: string;
+  property: FieldKeyframeProperty;
+  time: number;
+  value: number | string;
+  easing: FieldEasingMode;
+}
+
+export interface FieldTriggerMarker {
+  id: string;
+  time: number;
+  label: string;
+  action: 'burst' | 'pulse' | 'flash' | 'reset_seed';
+  layerId?: string;
+}
+
+export interface FieldAsset {
+  id: string;
+  name: string;
+  kind: 'image' | 'svg' | 'sprite_sheet' | 'video_frames';
+  mimeType: string;
+  width: number;
+  height: number;
+  dataUrl?: string;
+  frames?: string[];
+  frameFps?: number;
+  cols?: number;
+  rows?: number;
+}
+
+export interface VsfFieldPreset {
+  format: 'vsf';
+  schemaVersion: 1;
+  fieldId: string;
+  name: string;
+  author: string;
+  createdAt: string;
+  duration: number;
+  fps: 30 | 60;
+  loop: boolean;
+  layers: FieldLayer[];
+  keyframes: FieldKeyframe[];
+  triggers: FieldTriggerMarker[];
+  assets: Record<string, FieldAsset>;
+}
 
 export interface CustomBgmPlaylist {
   id: string;
@@ -745,6 +919,7 @@ export interface Scenario {
   customTerrains?: CustomTerrainDef[];
   mediaPool?: MediaAsset[];
   particles?: Record<string, ParticleEmitterConfig>;
+  fieldPresets?: Record<string, VsfFieldPreset>;
   variables?: VariableDef[];
   rules?: ScenarioRules;
   npcs?: NpcDefinition[];

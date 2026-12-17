@@ -10,6 +10,7 @@ import type {
   Skill,
   VoyageScriptSave,
 } from '../types/scenario';
+import { validateFieldPresetsRecord } from './fieldCodec';
 import { normalizeFieldResonance } from './fieldResonance';
 
 const SCOPE_MAP: Record<string, string> = {
@@ -162,11 +163,15 @@ export function migrateLegacyScenario(raw: unknown): Scenario {
     ? (obj.maps as ScenarioMap[]).map((m) => migrateMap(m)!)
     : undefined;
 
+  const migratedFieldPresets =
+    obj.fieldPresets !== undefined ? validateFieldPresetsRecord(obj.fieldPresets) : undefined;
+
   return {
     ...(rest as unknown as Scenario),
     ...(migratedRules !== undefined ? { rules: migratedRules } : {}),
     ...(migratedMap !== undefined ? { map: migratedMap } : {}),
     ...(migratedMaps !== undefined ? { maps: migratedMaps } : {}),
+    ...(migratedFieldPresets !== undefined ? { fieldPresets: migratedFieldPresets } : {}),
     heroes: rawHeroes.map((h) => migrateHero(h as Record<string, unknown>)),
     monsters: rawMonsters.map((m) => migrateMonster(m as Record<string, unknown>)),
     globalTurnStart: migrateEffectBlocks(obj.globalTurnStart as EffectBlock[] | undefined),
