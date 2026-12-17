@@ -74,6 +74,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0-dev56 (2026-12-17)
+- **Fixed Viewport Backdrop (`App.tsx`, `index.css`)**: Moved `AnimatedBackdrop` outside transformed `.view-fade-enter` containers so the 45° moving grid background stays fixed to the viewport and does not scroll with the menu/lists.
+
 ### v3.7.0-dev55 (2026-12-17)
 - **Menu Title Descender Fix (`index.css`)**: Increased `.main-menu-title` line-height and bottom padding so descenders (`y`, `g`, `p`) are no longer clipped.
 

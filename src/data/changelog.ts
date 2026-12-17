@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.7.0-dev55';
+export const APP_VERSION = 'v3.7.0-dev56';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.7.0-dev56',
+    date: '2026-12-17',
+    type: 'fix',
+    title: 'Lock Animated Backdrop Fixed to Viewport',
+    highlights: [
+      '**Fixed Viewport Backdrop (`App.tsx`, `index.css`):** Moved `<AnimatedBackdrop />` outside `.view-fade-enter` and ended `viewFadeIn` at `transform: none` so the 45° moving grid background stays locked to the viewport and never scrolls with the page.',
+    ],
+  },
   {
     version: 'v3.7.0-dev55',
     date: '2026-12-17',

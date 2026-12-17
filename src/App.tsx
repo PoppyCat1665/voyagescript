@@ -830,9 +830,9 @@ export function App() {
   if (view === 'play' || view === 'editor') {
     const isPlaySelect = view === 'play';
     return (
-      <div className="vs-page-with-backdrop view-fade-enter">
+      <div className="vs-page-with-backdrop">
         <AnimatedBackdrop />
-        <div className="vs-page-content">
+        <div className="vs-page-content view-fade-enter">
           {isPlaySelect && (
             <div
               style={{
@@ -956,9 +956,10 @@ export function App() {
   }
 
   return (
-    <div className="app-shell view-fade-enter" style={{ position: 'relative' }}>
+    <>
       <AnimatedBackdrop />
-      <header className="topbar" style={{ position: 'relative', zIndex: 2 }}>
+      <div className="app-shell view-fade-enter" style={{ position: 'relative', zIndex: 1 }}>
+        <header className="topbar" style={{ position: 'relative', zIndex: 2 }}>
         <div className="topbar-title-group" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
           <button type="button" className="btn btn-sm" onClick={() => setView('editor')} title="Back to Scenario File Manager">
             <ArrowLeft size={14} /> <span className="topbar-desktop-only">Scenarios</span>
@@ -1568,7 +1569,8 @@ export function App() {
           </div>
         </div>
       )}
-    </div>
+      </div>
+    </>
   );
 }
 
