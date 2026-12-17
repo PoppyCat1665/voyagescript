@@ -146,10 +146,10 @@ jobs:
 
       - name: Package unsigned .ipa
         run: |
-          TAG="${{ inputs.release_tag || 'vdev-1' }}"
+          VER="$(node -p "require('./package.json').version")"
           mkdir -p build/Payload
           cp -r build/App.xcarchive/Products/Applications/App.app build/Payload/
-          (cd build && zip -rq "../VoyageScript-${TAG}-unsigned.ipa" Payload)
+          (cd build && zip -rq "../VoyageScript-v${VER}-unsigned.ipa" Payload)
 
       - name: Upload .ipa artifact
         uses: actions/upload-artifact@v4
@@ -162,4 +162,5 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ inputs.release_tag || 'vdev-1' }}"
-          gh release upload "$TAG" "VoyageScript-${TAG}-unsigned.ipa" --clobber
+          VER="$(node -p "require('./package.json').version")"
+          gh release upload "$TAG" "VoyageScript-v${VER}-unsigned.ipa" --clobber
