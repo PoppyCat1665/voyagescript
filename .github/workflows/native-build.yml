@@ -1,6 +1,9 @@
 name: Build Native Packages
 
 on:
+  push:
+    branches:
+      - vdev-1
   workflow_dispatch:
     inputs:
       release_tag:
