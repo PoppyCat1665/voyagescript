@@ -462,8 +462,14 @@ export class ParticleSystem {
     }
   }
 
-  public render(ctx: CanvasRenderingContext2D, offsetX = 0, offsetY = 0): void {
+  public render(
+    ctx: CanvasRenderingContext2D,
+    offsetX = 0,
+    offsetY = 0,
+    motionBlurIntensity = 0
+  ): void {
     let lastBlend: ParticleBlendMode | null = null;
+    const blurScale = Math.max(0, Math.min(1, motionBlurIntensity / 100));
 
     for (let i = 0; i < this.poolSize; i += 1) {
       const p = this.pool[i];
@@ -486,6 +492,27 @@ export class ParticleSystem {
       const px = p.x + offsetX;
       const py = p.y + offsetY;
       const rgba = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
+
+      if (blurScale > 0) {
+        const speed = Math.hypot(p.vx, p.vy);
+        if (speed > 12) {
+          const trailLen = Math.min(28, speed * 0.032 * blurScale);
+          if (trailLen >= 1.2) {
+            const tx = px - (p.vx / speed) * trailLen;
+            const ty = py - (p.vy / speed) * trailLen;
+            const streakGrad = ctx.createLinearGradient(px, py, tx, ty);
+            streakGrad.addColorStop(0, `rgba(${r},${g},${b},${(alpha * 0.55).toFixed(3)})`);
+            streakGrad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+            ctx.strokeStyle = streakGrad;
+            ctx.lineWidth = Math.max(1, size * 0.9);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(px, py);
+            ctx.lineTo(tx, ty);
+            ctx.stroke();
+          }
+        }
+      }
 
       if (p.shape === 'soft_glow') {
         const grad = ctx.createRadialGradient(px, py, 0, px, py, size);

@@ -354,6 +354,7 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
         className="card"
         style={{
           width: 'min(900px, 100%)',
+          height: 'min(540px, calc(100dvh - 20px))',
           maxHeight: 'calc(100dvh - 20px)',
           display: 'flex',
           flexDirection: 'column',
@@ -622,9 +623,11 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
               style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
+                gridAutoRows: 'minmax(0, 1fr)',
                 gap: 10,
                 minHeight: 0,
                 flex: 1,
+                overflow: 'hidden',
               }}
             >
               {/* Left Column: Item List */}
@@ -638,11 +641,13 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 6,
-                  minHeight: 180,
+                  minHeight: 0,
+                  height: '100%',
+                  boxSizing: 'border-box',
                 }}
               >
                 {visibleItems.length === 0 ? (
-                  <div style={{ padding: 14, fontSize: '0.8rem', color: 'var(--muted)', textAlign: 'center' }}>
+                  <div style={{ margin: 'auto', padding: 14, fontSize: '0.8rem', color: 'var(--muted)', textAlign: 'center' }}>
                     {itemSubTab === 'consumables'
                       ? 'No consumable items in your bag.'
                       : itemSubTab === 'scrolls'
@@ -732,7 +737,9 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 10,
-                  minHeight: 180,
+                  minHeight: 0,
+                  height: '100%',
+                  boxSizing: 'border-box',
                 }}
               >
                 {!selectedItem ? (
@@ -1023,10 +1030,12 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(255px, 1fr))',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
+                  gridAutoRows: 'minmax(0, 1fr)',
                   gap: 10,
                   minHeight: 0,
                   flex: 1,
+                  overflow: 'hidden',
                 }}
               >
                 {/* Left Column: Weapon & Armor Slots + Live Stat Box */}
@@ -1040,7 +1049,9 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 8,
-                    minHeight: 180,
+                    minHeight: 0,
+                    height: '100%',
+                    boxSizing: 'border-box',
                   }}
                 >
                   <div style={{ fontSize: '0.74rem', fontWeight: 800, color: '#fde047', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
@@ -1254,7 +1265,9 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 8,
-                    minHeight: 180,
+                    minHeight: 0,
+                    height: '100%',
+                    boxSizing: 'border-box',
                   }}
                 >
                   <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#f8fafc' }}>
@@ -1313,7 +1326,7 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
                   })()}
 
                   {matchingGear.length === 0 ? (
-                    <div style={{ padding: 14, fontSize: '0.78rem', color: 'var(--muted)', textAlign: 'center' }}>
+                    <div style={{ margin: 'auto', padding: 14, fontSize: '0.78rem', color: 'var(--muted)', textAlign: 'center' }}>
                       No spare {selectedSlot === 'weapon' ? 'weapons' : 'armor'} in{' '}
                       {multiplayerRole !== 'singleplayer' ? 'your bag' : 'the party bag'}.
                     </div>

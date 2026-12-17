@@ -495,6 +495,7 @@ export function createEncounterFromProximity(
     actionSeq: 0,
     pendingJoiners: [],
     battleBgmId: input.placement?.battleBgmId,
+    fieldResonance: input.placement?.fieldResonance ?? input.rules?.fieldResonance ?? 'auto',
     isBoss,
     victoryResult: null,
   };
@@ -564,6 +565,31 @@ export interface EnemyWanderState {
   dx: number;
   dy: number;
   timer: number;
+  targetX?: number | null;
+  targetY?: number | null;
+  waitTimer?: number;
+  lastSeenX?: number;
+  lastSeenY?: number;
+  losGraceRemaining?: number;
+}
+
+export function canWalkStraightLine(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  canStandAt: (x: number, y: number) => boolean
+): boolean {
+  const dist = Math.hypot(x1 - x0, y1 - y0);
+  if (dist <= 0.001) return canStandAt(x1, y1);
+  const steps = Math.max(2, Math.ceil(dist / 0.25));
+  for (let i = 1; i <= steps; i += 1) {
+    const t = i / steps;
+    const sx = x0 + (x1 - x0) * t;
+    const sy = y0 + (y1 - y0) * t;
+    if (!canStandAt(sx, sy)) return false;
+  }
+  return true;
 }
 
 export interface TickFreeRoamEnemiesInput {
@@ -576,6 +602,12 @@ export interface TickFreeRoamEnemiesInput {
   useSightCone?: boolean;
   chaseSpeed?: number;
   wanderSpeed?: number;
+  chaseGraceSeconds?: number;
+  roamMinRadius?: number;
+  roamMaxRadius?: number;
+  roamWaitMinSeconds?: number;
+  roamWaitMaxSeconds?: number;
+  roamMaxRetries?: number;
   tileContactRadius?: number;
   canStandAt?: (x: number, y: number) => boolean;
   hasLineOfSight?: (x0: number, y0: number, x1: number, y1: number) => boolean;
@@ -596,6 +628,12 @@ export function tickFreeRoamEnemies(
   const rng = input.rng ?? Math.random;
   const chaseSpeed = input.chaseSpeed ?? DEFAULT_CHASE_SPEED;
   const wanderSpeed = input.wanderSpeed ?? DEFAULT_WANDER_SPEED;
+  const defaultGraceSeconds = Math.max(0, input.chaseGraceSeconds ?? 1.0);
+  const defaultRoamMinR = Math.max(0.25, input.roamMinRadius ?? 1.0);
+  const defaultRoamMaxR = Math.max(defaultRoamMinR, input.roamMaxRadius ?? 3.0);
+  const defaultWaitMin = Math.max(0, input.roamWaitMinSeconds ?? 0.8);
+  const defaultWaitMax = Math.max(defaultWaitMin, input.roamWaitMaxSeconds ?? 2.0);
+  const defaultMaxRetries = Math.max(1, Math.floor(input.roamMaxRetries ?? 5));
   const tileContactRadius = input.tileContactRadius ?? DEFAULT_TILE_CONTACT_RADIUS;
   const canStandAt = input.canStandAt ?? (() => true);
   const dtSeconds =
@@ -629,6 +667,20 @@ export function tickFreeRoamEnemies(
     let facing = foe.facing;
 
     if (foe.roamMode === 'wander_chase') {
+      const graceSeconds = Math.max(0, foe.chaseGraceSeconds ?? defaultGraceSeconds);
+      const minR = Math.max(0.25, foe.roamMinRadius ?? defaultRoamMinR);
+      const maxR = Math.max(minR, foe.roamMaxRadius ?? defaultRoamMaxR);
+      const waitMin = Math.max(0, foe.roamWaitMinSeconds ?? defaultWaitMin);
+      const waitMax = Math.max(waitMin, foe.roamWaitMaxSeconds ?? defaultWaitMax);
+      const maxRetries = Math.max(1, Math.floor(foe.roamMaxRetries ?? defaultMaxRetries));
+
+      const w: EnemyWanderState = nextWanderStates[foe.id] ?? {
+        dx: 0,
+        dy: 0,
+        timer: 0,
+      };
+      nextWanderStates[foe.id] = w;
+
       const target = selectFreeRoamChaseTarget(foe, input.heroWorlds, input.mapId, {
         sightRange: input.sightRange,
         useSightCone: input.useSightCone,
@@ -637,6 +689,13 @@ export function tickFreeRoamEnemies(
 
       if (target) {
         chasing = true;
+        w.lastSeenX = target.x;
+        w.lastSeenY = target.y;
+        w.losGraceRemaining = graceSeconds;
+        w.targetX = null;
+        w.targetY = null;
+        w.waitTimer = 0;
+
         const dLen = Math.hypot(target.x - fx, target.y - fy) || 1;
         const exDir = (target.x - fx) / dLen;
         const eyDir = (target.y - fy) / dLen;
@@ -648,34 +707,104 @@ export function tickFreeRoamEnemies(
         }
         facing = dirFromDelta(exDir, eyDir, facing);
       } else {
-        chasing = false;
-        let w = nextWanderStates[foe.id];
-        if (!w || w.timer <= 0) {
-          const angle = rng() * Math.PI * 2;
-          const pause = rng() < 0.3;
-          w = {
-            dx: pause ? 0 : Math.cos(angle),
-            dy: pause ? 0 : Math.sin(angle),
-            timer: 1.0 + rng() * 1.4,
-          };
-          nextWanderStates[foe.id] = w;
+        const hasGrace =
+          foe.chasing &&
+          (w.losGraceRemaining ?? 0) > 0 &&
+          w.lastSeenX !== undefined &&
+          w.lastSeenY !== undefined;
+
+        if (hasGrace) {
+          const nextGrace = Math.max(0, (w.losGraceRemaining ?? 0) - dtSeconds);
+          w.losGraceRemaining = nextGrace;
+          if (nextGrace > 0) {
+            chasing = true;
+            const dToLast = Math.hypot((w.lastSeenX as number) - fx, (w.lastSeenY as number) - fy);
+            if (dToLast > 0.12) {
+              const exDir = ((w.lastSeenX as number) - fx) / dToLast;
+              const eyDir = ((w.lastSeenY as number) - fy) / dToLast;
+              const step = Math.min(dToLast, chaseSpeed * dtSeconds);
+              if (canStandAt(fx + exDir * step, fy)) {
+                fx += exDir * step;
+              }
+              if (canStandAt(fx, fy + eyDir * step)) {
+                fy += eyDir * step;
+              }
+              facing = dirFromDelta(exDir, eyDir, facing);
+            }
+          } else {
+            chasing = false;
+            w.lastSeenX = undefined;
+            w.lastSeenY = undefined;
+            w.losGraceRemaining = 0;
+          }
+        } else {
+          chasing = false;
+          w.lastSeenX = undefined;
+          w.lastSeenY = undefined;
+          w.losGraceRemaining = 0;
         }
-        w.timer -= dtSeconds;
-        if (w.dx !== 0 || w.dy !== 0) {
-          let moved = false;
-          if (canStandAt(fx + w.dx * wanderSpeed * dtSeconds, fy)) {
-            fx += w.dx * wanderSpeed * dtSeconds;
-            moved = true;
+
+        if (!chasing) {
+          if ((w.waitTimer ?? 0) > 0) {
+            w.waitTimer = Math.max(0, (w.waitTimer ?? 0) - dtSeconds);
           } else {
-            w.dx = -w.dx;
+            if (w.targetX == null || w.targetY == null) {
+              let foundTarget = false;
+              for (let attempt = 0; attempt < maxRetries; attempt += 1) {
+                const angle = rng() * Math.PI * 2;
+                const radius = minR + rng() * Math.max(0, maxR - minR);
+                const candX = fx + Math.cos(angle) * radius;
+                const candY = fy + Math.sin(angle) * radius;
+                if (canWalkStraightLine(fx, fy, candX, candY, canStandAt)) {
+                  w.targetX = candX;
+                  w.targetY = candY;
+                  w.dx = Math.cos(angle);
+                  w.dy = Math.sin(angle);
+                  foundTarget = true;
+                  break;
+                }
+              }
+              if (!foundTarget) {
+                w.targetX = null;
+                w.targetY = null;
+                w.dx = 0;
+                w.dy = 0;
+                w.waitTimer = waitMin + rng() * Math.max(0, waitMax - waitMin);
+              }
+            }
+
+            if (w.targetX != null && w.targetY != null) {
+              const dist = Math.hypot(w.targetX - fx, w.targetY - fy);
+              const step = wanderSpeed * dtSeconds;
+              if (dist <= Math.max(0.08, step)) {
+                if (canStandAt(w.targetX, w.targetY)) {
+                  fx = w.targetX;
+                  fy = w.targetY;
+                }
+                w.targetX = null;
+                w.targetY = null;
+                w.dx = 0;
+                w.dy = 0;
+                w.waitTimer = waitMin + rng() * Math.max(0, waitMax - waitMin);
+              } else {
+                const ux = (w.targetX - fx) / dist;
+                const uy = (w.targetY - fy) / dist;
+                const nx = fx + ux * step;
+                const ny = fy + uy * step;
+                if (canStandAt(nx, ny)) {
+                  fx = nx;
+                  fy = ny;
+                  facing = dirFromDelta(ux, uy, facing);
+                } else {
+                  w.targetX = null;
+                  w.targetY = null;
+                  w.dx = 0;
+                  w.dy = 0;
+                  w.waitTimer = waitMin + rng() * Math.max(0, waitMax - waitMin);
+                }
+              }
+            }
           }
-          if (canStandAt(fx, fy + w.dy * wanderSpeed * dtSeconds)) {
-            fy += w.dy * wanderSpeed * dtSeconds;
-            moved = true;
-          } else {
-            w.dy = -w.dy;
-          }
-          if (moved) facing = dirFromDelta(w.dx, w.dy, facing);
         }
       }
     }

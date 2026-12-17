@@ -74,6 +74,14 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.7.0 (2026-12-17)
+- **Animated Main Menu, Play Select, Editor Hub & Settings (`MainMenu.tsx`, `AnimatedBackdrop.tsx`, `EditorHub.tsx`, `SettingsModal.tsx`):** Added a dedicated title screen with a fixed 45° drifting grid backdrop, separate **Play Select** and **Editor Hub** (**Create Blank** | **From Template** | **Clone & Manage**), and a unified **Settings** modal for Music/SFX, Co-op Display Name, Connection/Relay, Docs, and Changelog.
+- **Dynamic Combat Camera, Radial HUD & Field Resonance (`PlayAdventure.tsx`, `RadialCombatToken.tsx`, `FieldResonanceBackdrop.tsx`, `combatHud.ts`):** Added Limbus-style drag-to-pan, skill/inspect auto-zoom, radial combat HUD, scrollable PC skill grid + hover drawer, 60fps melee Approach -> Coin Toss -> Strike sequences, sequential coin tosses with copper/gold/silver flips, signed SP color scaling, and the animated 3D Field Resonance combat backdrop.
+- **Diagonal Slash Combat Intro & Screen-Space Motion Blur (`combatIntro.ts`, `videoSettings.ts`):** Added selectable Combat Intro presets (`slash` | `classic` | `instant`) with Ambush/Danger overlays, plus a Video Settings tab with combat-only screen-space motion blur.
+- **Audio Settings, Overworld Aiming & Enemy AI (`audioEngine.ts`, `encounterEngine.ts`, `FloatingJoystick.tsx`):** Added independent Music & SFX sliders with `localStorage` persistence, exact 360° sword swing aiming, lazy map media preloading, smooth NPC dialogue transitions, 1s LoS chase grace, and straight-line random enemy roaming.
+- **Cloudflare Co-op WebSocket Relay & TURN Settings (`cloudflare-relay/`, `p2pTransport.ts`, `TurnConnectionSettings.tsx`):** Added a zero-API-key Cloudflare Workers + Durable Objects WebSocket relay alongside Metered.ca TURN/TURNS fallback, reliable chunked lobby handshakes, and in-lobby connection testing.
+- **Studio, Party Menu & Native Play Mode Polish (`MapEditor.tsx`, `MediaPoolManager.tsx`, `PartyMenuModal.tsx`, `App.tsx`):** Added Built-in TCS Terrains & Textures browsers, inline Particles Studio tab, locked responsive Party Menu sizing, and in-app Play mode launching without blank popup windows.
+
 ### v3.6.2 (2026-12-08)
 - **Fix Add Hero & Add Monster Buttons (`App.tsx`)**: Fixed `EntityCreator` callbacks (`onChangeCharacters`, `onChangeEnemies`) writing to `scenario.heroes` and `scenario.monsters` instead of legacy `characters`/`enemies` keys.
 

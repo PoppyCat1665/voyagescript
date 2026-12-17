@@ -456,6 +456,13 @@ export interface MutationApplicationResult {
   soundTriggers: Array<{ soundId: string; volume?: number }>;
   bgmTrigger?: string;
   startCombatWithEnemy?: { enemyId: string; enemyName: string; placementId: string };
+  /** Which copy-on-write catalogs were actually mutated (everything else keeps its reference). */
+  touched: {
+    maps: boolean;
+    enemiesCatalog: boolean;
+    chests: boolean;
+    customTerrains: boolean;
+  };
 }
 
 function deepClone<T>(val: T): T {
@@ -500,6 +507,7 @@ export function applyAiDmMutations(
   const soundTriggers: Array<{ soundId: string; volume?: number }> = [];
   let bgmTrigger: string | undefined;
   let startCombatWithEnemy: MutationApplicationResult['startCombatWithEnemy'];
+  const touched = { maps: false, enemiesCatalog: false, chests: false, customTerrains: false };
 
   for (const mut of mutations) {
     switch (mut.type) {
@@ -740,12 +748,14 @@ export function applyAiDmMutations(
       case 'UPDATE_MAP_TILE': {
         const targetMap = next.liveMaps.find((m) => m.id === (mut.mapId || next.currentMapId));
         if (!targetMap) break;
+        touched.maps = true;
         const tx = clamp(Math.round(mut.x), 0, targetMap.width - 1);
         const ty = clamp(Math.round(mut.y), 0, targetMap.height - 1);
 
         if (mut.customTerrainDef) {
           const existingCt = next.liveCustomTerrains.find((c) => c.id === mut.terrain);
           if (!existingCt) {
+            touched.customTerrains = true;
             next.liveCustomTerrains.push({
               id: String(mut.terrain),
               name: mut.customTerrainDef.name || String(mut.terrain),
@@ -807,6 +817,8 @@ export function applyAiDmMutations(
       case 'SPAWN_ENTITY': {
         const targetMap = next.liveMaps.find((m) => m.id === (mut.mapId || next.currentMapId)) ?? next.liveMaps[0];
         if (!targetMap) break;
+        touched.maps = true;
+        touched.enemiesCatalog = true;
         const sx = clamp(Math.round(mut.x), 0, targetMap.width - 1);
         const sy = clamp(Math.round(mut.y), 0, targetMap.height - 1);
         const enemyId = uid('en_ai');
@@ -862,6 +874,8 @@ export function applyAiDmMutations(
       case 'SPAWN_CHEST': {
         const targetMap = next.liveMaps.find((m) => m.id === (mut.mapId || next.currentMapId)) ?? next.liveMaps[0];
         if (!targetMap) break;
+        touched.maps = true;
+        touched.chests = true;
         const cx = clamp(Math.round(mut.x), 0, targetMap.width - 1);
         const cy = clamp(Math.round(mut.y), 0, targetMap.height - 1);
         const lvl = clamp(Math.round(mut.level ?? 1), 1, 30);
@@ -901,6 +915,7 @@ export function applyAiDmMutations(
       }
 
       case 'CREATE_CONNECTED_MAP': {
+        touched.maps = true;
         const srcMap = next.liveMaps.find((m) => m.id === next.currentMapId) ?? next.liveMaps[0];
         const w = clamp(Math.round(mut.width ?? 12), 8, 24);
         const h = clamp(Math.round(mut.height ?? 10), 8, 20);
@@ -986,7 +1001,7 @@ export function applyAiDmMutations(
     }
   }
 
-  return { nextState: next, logs, soundTriggers, bgmTrigger, startCombatWithEnemy };
+  return { nextState: next, logs, soundTriggers, bgmTrigger, startCombatWithEnemy, touched };
 }
 
 // ---------- JSON Parsing & LLM Provider Bridge ----------

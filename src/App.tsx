@@ -24,6 +24,7 @@ import {
 import type { AwardedItem, Scenario, ScenarioRules, SessionLogEntry, VoyageScriptSave } from './types/scenario';
 import type { MultiplayerRole } from './types/multiplayer';
 import { generateRoomCode, getSavedPlayerName, parseRoomCodeFromUrl, savePlayerName } from './engine/p2pTransport';
+import { TurnConnectionSettings } from './components/TurnConnectionSettings';
 import { STARTER_SCENARIO } from './data/starterScenario';
 import { SHOWCASE_CAMPAIGN } from './data/showcaseCampaign';
 import { AETHELGARD_CAMPAIGN } from './data/aethelgardCampaign';
@@ -45,7 +46,11 @@ import {
   publishOfficialScenarioToGitHub,
 } from './engine/authorPublish';
 import { FileManager } from './components/FileManager';
+import { MainMenu } from './components/MainMenu';
+import { EditorHub } from './components/EditorHub';
+import { AnimatedBackdrop } from './components/AnimatedBackdrop';
 
+const SettingsModal = lazy(() => import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })));
 const AuthorModal = lazy(() => import('./components/AuthorModal').then((m) => ({ default: m.AuthorModal })));
 const ChangelogModal = lazy(() => import('./components/ChangelogModal').then((m) => ({ default: m.ChangelogModal })));
 const ScriptingDocsModal = lazy(() => import('./components/ScriptingDocsModal').then((m) => ({ default: m.ScriptingDocsModal })));
@@ -67,7 +72,24 @@ const UPDATED_AT_KEY = 'voyagescript_autosave_ts_v1';
 const LEGACY_LIBRARY_KEY = 'dnd_scenario_studio_library_v1';
 const LEGACY_ACTIVE_KEY = 'dnd_scenario_studio_active_v1';
 
-type ActiveTab = 'play' | 'map' | 'npcs' | 'media' | 'variables' | 'encounter' | 'creator' | 'chests' | 'world';
+type ActiveTab = 'play' | 'map' | 'npcs' | 'media' | 'particles' | 'variables' | 'encounter' | 'creator' | 'chests' | 'world';
+
+function isNativeAppShell(): boolean {
+  if (typeof window === 'undefined') return false;
+  const w = window as unknown as {
+    __TAURI_INTERNALS__?: unknown;
+    __TAURI__?: unknown;
+    Capacitor?: { isNativePlatform?: () => boolean };
+  };
+  return Boolean(
+    w.__TAURI_INTERNALS__ ||
+      w.__TAURI__ ||
+      w.Capacitor?.isNativePlatform?.() ||
+      window.location.protocol === 'tauri:' ||
+      window.location.protocol === 'capacitor:' ||
+      window.location.hostname === 'tauri.localhost'
+  );
+}
 
 function createBlankScenario(): Scenario {
   const id = `scn_${Date.now().toString(36)}`;
@@ -234,7 +256,8 @@ export function App() {
     return params.get('role') !== 'host' && !params.get('name')?.trim();
   });
 
-  const [view, setView] = useState<'home' | 'studio'>('home');
+  const [view, setView] = useState<'menu' | 'play' | 'editor_hub' | 'editor' | 'studio'>('menu');
+  const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [advancedMode, setAdvancedMode] = useState<boolean>(true);
   const [changelogOpen, setChangelogOpen] = useState<boolean>(false);
   const [docsOpen, setDocsOpen] = useState<boolean>(false);
@@ -581,6 +604,11 @@ export function App() {
     url.searchParams.set('scenario', target.meta.id);
     url.searchParams.delete('room');
     url.searchParams.delete('role');
+    if (isNativeAppShell()) {
+      window.history.replaceState({}, '', url.toString());
+      setIsPlayerMode(true);
+      return;
+    }
     const win = window.open(url.toString(), '_blank');
     if (!win) {
       setIsPlayerMode(true);
@@ -671,6 +699,7 @@ export function App() {
         style={{
           width: '100vw',
           height: '100vh',
+          overflowY: 'auto',
           background: '#0b0e14',
           display: 'flex',
           alignItems: 'center',
@@ -682,7 +711,7 @@ export function App() {
         <form
           className="card"
           style={{
-            maxWidth: 400,
+            maxWidth: 460,
             width: '100%',
             display: 'flex',
             flexDirection: 'column',
@@ -714,6 +743,7 @@ export function App() {
               maxLength={24}
             />
           </label>
+          <TurnConnectionSettings compact saveButtonLabel="Save TURN Key" />
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
             <button type="button" className="btn btn-sm" onClick={handleExitPlayerMode}>
               Back to Menu
@@ -764,137 +794,196 @@ export function App() {
           onExitToMainMenu={() => {
             setPendingSave(null);
             handleExitPlayerMode();
-            setView('home');
+            setView('menu');
           }}
         />
       </Suspense>
     );
   }
 
-  if (view === 'home') {
+  if (view === 'menu') {
     return (
-      <div style={{ minHeight: '100vh', background: 'var(--bg)' }}>
-        <div
-          style={{
-            maxWidth: 1080,
-            margin: '0 auto',
-            padding: '10px 12px 0',
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 8,
-            boxSizing: 'border-box',
-          }}
-        >
-          <span className="badge badge-purple">
-            <Wifi size={12} /> P2P Co-op
-          </span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: '1 1 260px', justifyContent: 'flex-end' }}>
-            <input
-              type="text"
-              className="input"
-              placeholder="Room Code (e.g. ABC123)"
-              value={joinRoomInput}
-              onChange={(e) => setJoinRoomInput(e.target.value.toUpperCase())}
-              style={{ flex: '1 1 130px', minWidth: 110, maxWidth: 170, padding: '5px 10px', fontSize: '0.82rem' }}
-            />
-            <input
-              type="text"
-              className="input"
-              placeholder="Your Name"
-              value={joinNameInput}
-              onChange={(e) => {
-                setJoinNameInput(e.target.value);
-                savePlayerName(e.target.value);
-              }}
-              style={{ flex: '1 1 100px', minWidth: 90, maxWidth: 130, padding: '5px 10px', fontSize: '0.82rem' }}
-            />
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => handleJoinRoom(joinRoomInput, joinNameInput)}
-              disabled={!joinRoomInput.trim()}
-            >
-              Join Room
-            </button>
-          </div>
-        </div>
-        <FileManager
-          scenarios={library}
-          officialScenarios={OFFICIAL_SCENARIOS}
-          activeScenarioId={scenario.meta.id}
-          cachedSaveIds={cachedSaveIds}
-          isAuthorMode={authorUnlocked}
-          localOfficialOverrideIds={new Set(Object.keys(localOfficialOverrides))}
-          onEditOfficial={(scn) => {
-            setActiveId(scn.meta.id);
-            setView('studio');
-          }}
-          onPublishOfficial={requestPublishOfficial}
-          onRevertOfficial={handleRevertOfficial}
-          onOpenAuthorSettings={() => setAuthorModalOpen(true)}
-          onSelectStudio={(scn) => {
-            setActiveId(scn.meta.id);
-            setView('studio');
-          }}
-          onStartPlay={(scn) => {
-            setPendingSave(null);
-            handleStartScenario(scn);
-          }}
-          onLoadCachedSave={async (scn) => {
-            try {
-              const save = await idbLoadPlaySave(scn.meta.id);
-              if (!save) {
-                setPendingSave(null);
-                handleStartScenario(scn);
-                return;
-              }
-              setPendingSave(save);
-              handleStartScenario(scn);
-            } catch {
-              setPendingSave(null);
-              handleStartScenario(scn);
-            }
-          }}
-          onHostMultiplayer={(scn) => handleHostMultiplayer(scn)}
-          onCloneOfficial={(official) => {
-            const id = `scn_${Date.now().toString(36)}`;
-            const clone: Scenario = {
-              ...JSON.parse(JSON.stringify(official)),
-              meta: {
-                ...official.meta,
-                id,
-                name: `${official.meta.name} (Copy)`,
-              },
-            };
-            setLibrary((prev) => [clone, ...prev]);
-            setActiveId(id);
-            setView('studio');
-          }}
-          onCreateBlank={handleCreateBlank}
-          onCreateFromStarter={handleCreateFromStarter}
-          onImportZip={handleImportZipFile}
-          onImportFolder={handleImportFolderFiles}
-          onExportZip={(scn) => exportScenarioVss(scn)}
-          onImportVsp={handleImportVspFile}
-          onDelete={handleDeleteScenario}
+      <>
+        <MainMenu
+          onPlay={() => setView('play')}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenEditor={() => setView('editor_hub')}
           onOpenChangelog={() => setChangelogOpen(true)}
           onOpenDocs={() => setDocsOpen(true)}
+          isAuthorMode={authorUnlocked}
         />
         <Suspense fallback={null}>
+          {settingsOpen && (
+            <SettingsModal
+              displayName={displayName}
+              onUpdateDisplayName={(nextName) => {
+                savePlayerName(nextName);
+                setDisplayName(nextName);
+                setJoinNameInput(nextName);
+              }}
+              onOpenChangelog={() => setChangelogOpen(true)}
+              onOpenDocs={() => setDocsOpen(true)}
+              onClose={() => setSettingsOpen(false)}
+            />
+          )}
           {changelogOpen && <ChangelogModal onClose={() => setChangelogOpen(false)} />}
           {docsOpen && <ScriptingDocsModal onClose={() => setDocsOpen(false)} />}
         </Suspense>
+      </>
+    );
+  }
+
+  if (view === 'editor_hub') {
+    const officialIds = new Set(OFFICIAL_SCENARIOS.map((s) => s.meta.id));
+    const customCount = library.filter((s) => !officialIds.has(s.meta.id)).length;
+    return (
+      <EditorHub
+        customCount={customCount}
+        officialCount={OFFICIAL_SCENARIOS.length}
+        onBackToMenu={() => setView('menu')}
+        onCreateBlank={handleCreateBlank}
+        onCreateFromTemplate={handleCreateFromStarter}
+        onOpenFileManager={() => setView('editor')}
+        onImportZip={handleImportZipFile}
+      />
+    );
+  }
+
+  if (view === 'play' || view === 'editor') {
+    const isPlaySelect = view === 'play';
+    return (
+      <div className="vs-page-with-backdrop">
+        <AnimatedBackdrop />
+        <div className="vs-page-content view-fade-enter">
+          {isPlaySelect && (
+            <div
+              style={{
+                maxWidth: 1080,
+                margin: '0 auto',
+                padding: '10px 12px 0',
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                boxSizing: 'border-box',
+              }}
+            >
+              <span className="badge badge-purple">
+                <Wifi size={12} /> P2P Co-op
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: '1 1 260px', justifyContent: 'flex-end' }}>
+                <input
+                  type="text"
+                  className="input"
+                  placeholder="Room Code (e.g. ABC123)"
+                  value={joinRoomInput}
+                  onChange={(e) => setJoinRoomInput(e.target.value.toUpperCase())}
+                  style={{ flex: '1 1 130px', minWidth: 110, maxWidth: 170, padding: '5px 10px', fontSize: '0.82rem' }}
+                />
+                <input
+                  type="text"
+                  className="input"
+                  placeholder="Your Name"
+                  value={joinNameInput}
+                  onChange={(e) => {
+                    setJoinNameInput(e.target.value);
+                    savePlayerName(e.target.value);
+                  }}
+                  style={{ flex: '1 1 100px', minWidth: 90, maxWidth: 130, padding: '5px 10px', fontSize: '0.82rem' }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => handleJoinRoom(joinRoomInput, joinNameInput)}
+                  disabled={!joinRoomInput.trim()}
+                >
+                  Join Room
+                </button>
+              </div>
+            </div>
+          )}
+          <FileManager
+            mode={isPlaySelect ? 'play' : 'editor'}
+            scenarios={library}
+            officialScenarios={OFFICIAL_SCENARIOS}
+            activeScenarioId={scenario.meta.id}
+            cachedSaveIds={cachedSaveIds}
+            isAuthorMode={authorUnlocked}
+            localOfficialOverrideIds={new Set(Object.keys(localOfficialOverrides))}
+            onBackToMenu={() => setView(isPlaySelect ? 'menu' : 'editor_hub')}
+            backLabel={isPlaySelect ? 'Menu' : 'Editor'}
+            onEditOfficial={(scn) => {
+              setActiveId(scn.meta.id);
+              setView('studio');
+            }}
+            onPublishOfficial={requestPublishOfficial}
+            onRevertOfficial={handleRevertOfficial}
+            onOpenAuthorSettings={() => setAuthorModalOpen(true)}
+            onSelectStudio={(scn) => {
+              setActiveId(scn.meta.id);
+              setView('studio');
+            }}
+            onStartPlay={(scn) => {
+              setPendingSave(null);
+              handleStartScenario(scn);
+            }}
+            onLoadCachedSave={async (scn) => {
+              try {
+                const save = await idbLoadPlaySave(scn.meta.id);
+                if (!save) {
+                  setPendingSave(null);
+                  handleStartScenario(scn);
+                  return;
+                }
+                setPendingSave(save);
+                handleStartScenario(scn);
+              } catch {
+                setPendingSave(null);
+                handleStartScenario(scn);
+              }
+            }}
+            onHostMultiplayer={(scn) => handleHostMultiplayer(scn)}
+            onCloneOfficial={(official) => {
+              const id = `scn_${Date.now().toString(36)}`;
+              const clone: Scenario = {
+                ...JSON.parse(JSON.stringify(official)),
+                meta: {
+                  ...official.meta,
+                  id,
+                  name: `${official.meta.name} (Copy)`,
+                },
+              };
+              setLibrary((prev) => [clone, ...prev]);
+              setActiveId(id);
+              setView('studio');
+            }}
+            onCreateBlank={handleCreateBlank}
+            onCreateFromStarter={handleCreateFromStarter}
+            onImportZip={handleImportZipFile}
+            onImportFolder={handleImportFolderFiles}
+            onExportZip={(scn) => exportScenarioVss(scn)}
+            onImportVsp={handleImportVspFile}
+            onDelete={handleDeleteScenario}
+            onOpenChangelog={() => setChangelogOpen(true)}
+            onOpenDocs={() => setDocsOpen(true)}
+          />
+          <Suspense fallback={null}>
+            {changelogOpen && <ChangelogModal onClose={() => setChangelogOpen(false)} />}
+            {docsOpen && <ScriptingDocsModal onClose={() => setDocsOpen(false)} />}
+          </Suspense>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="app-shell">
-      <header className="topbar">
+    <>
+      <AnimatedBackdrop />
+      <div className="app-shell view-fade-enter" style={{ position: 'relative', zIndex: 1 }}>
+        <header className="topbar" style={{ position: 'relative', zIndex: 2 }}>
         <div className="topbar-title-group" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-          <button type="button" className="btn btn-sm" onClick={() => setView('home')} title="Back to Scenarios">
+          <button type="button" className="btn btn-sm" onClick={() => setView('editor')} title="Back to Scenario File Manager">
             <ArrowLeft size={14} /> <span className="topbar-desktop-only">Scenarios</span>
           </button>
           <span className="badge badge-gold topbar-desktop-only">VoyageScript</span>
@@ -1183,11 +1272,8 @@ export function App() {
             </button>
             <button
               type="button"
-              className="tab-btn"
-              onClick={() => {
-                setParticleEditorInitialId(undefined);
-                setParticleEditorOpen(true);
-              }}
+              className={`tab-btn ${tab === 'particles' ? 'active' : ''}`}
+              onClick={() => setTab('particles')}
             >
               <Sparkles size={15} color="var(--gold)" /> Particles ({Object.keys(scenario.particles ?? {}).length})
             </button>
@@ -1213,7 +1299,7 @@ export function App() {
                 setInventory(items);
               }}
               onLog={addLog}
-              onExitToMainMenu={() => setView('home')}
+              onExitToMainMenu={() => setView('menu')}
             />
           )}
 
@@ -1332,6 +1418,27 @@ export function App() {
             />
           )}
 
+          {tab === 'particles' && (
+            <ParticleEditorModal
+              inline
+              particles={scenario.particles ?? {}}
+              mediaPool={scenario.mediaPool ?? []}
+              onSaveEmitter={(cfg) =>
+                setScenario((s) => ({
+                  ...s,
+                  particles: { ...(s.particles ?? {}), [cfg.id]: cfg },
+                }))
+              }
+              onDeleteEmitter={(emitterId) =>
+                setScenario((s) => {
+                  const next = { ...(s.particles ?? {}) };
+                  delete next[emitterId];
+                  return { ...s, particles: next };
+                })
+              }
+            />
+          )}
+
           {tab === 'world' && (
             <WorldEditor
               meta={scenario.meta}
@@ -1398,6 +1505,7 @@ export function App() {
                   style={{ width: '100%', marginTop: 4 }}
                 />
               </label>
+              <TurnConnectionSettings compact saveButtonLabel="Save TURN Key" />
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
                 <button type="button" className="btn btn-sm" onClick={() => setJoinModalOpen(false)}>
                   Cancel
@@ -1483,7 +1591,8 @@ export function App() {
           </div>
         </div>
       )}
-    </div>
+      </div>
+    </>
   );
 }
 

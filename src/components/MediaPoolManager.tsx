@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import type { CustomBgmPlaylist, MediaAsset, ScenarioRules } from '../types/scenario';
 import { STARTER_SOUNDS, audioEngine, getBgmIdList } from '../engine/audioEngine';
+import { BUILTIN_TEXTURES } from '../data/builtinTextures';
 import { SfxBrowserModal } from './SfxBrowserModal';
 
 interface MediaPoolManagerProps {
@@ -58,6 +59,7 @@ export const MediaPoolManager: React.FC<MediaPoolManagerProps> = ({
   const replaceAudioInputRef = useRef<HTMLInputElement>(null);
   const [replacingAudioId, setReplacingAudioId] = useState<string | null>(null);
   const [sfxBrowserOpen, setSfxBrowserOpen] = useState(false);
+  const [showBuiltinTextures, setShowBuiltinTextures] = useState(false);
   const [activeBaseSlot, setActiveBaseSlot] = useState<
     'exploreBgmId' | 'battleBgmId' | 'advantageBgmId' | 'disadvantageBgmId' | 'bossBgmId'
   >('exploreBgmId');
@@ -532,6 +534,76 @@ export const MediaPoolManager: React.FC<MediaPoolManagerProps> = ({
                 ))}
               </div>
             )}
+            <div style={{ marginTop: 10 }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${showBuiltinTextures ? 'btn-primary' : ''}`}
+                onClick={() => setShowBuiltinTextures((v) => !v)}
+              >
+                <Library size={12} /> Built-in TCS Pixel Textures ({BUILTIN_TEXTURES.length}) {showBuiltinTextures ? '▲' : '▼'}
+              </button>
+              {showBuiltinTextures && (
+                <div
+                  style={{
+                    marginTop: 8,
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(132px, 1fr))',
+                    gap: 8,
+                    maxHeight: 260,
+                    overflowY: 'auto',
+                    padding: 6,
+                    borderRadius: 8,
+                    background: 'var(--surface-2)',
+                    border: '1px solid var(--border)',
+                  }}
+                >
+                  {BUILTIN_TEXTURES.map((bt) => {
+                    const inPool = mediaPool.some((m) => m.id === bt.id || m.name === bt.name);
+                    return (
+                      <div
+                        key={bt.id}
+                        style={{
+                          padding: 6,
+                          borderRadius: 8,
+                          background: 'rgba(15, 23, 42, 0.72)',
+                          border: '1px solid var(--border)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          gap: 5,
+                        }}
+                      >
+                        <img
+                          src={bt.dataUrl}
+                          alt={bt.name}
+                          style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 4, imageRendering: 'pixelated' }}
+                        />
+                        <div style={{ fontSize: '0.7rem', textAlign: 'center', color: '#e2e8f0', lineHeight: 1.2 }}>
+                          {bt.name}
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          style={{ padding: '2px 6px', fontSize: '0.66rem' }}
+                          onClick={() => {
+                            const cloned: MediaAsset = {
+                              ...bt,
+                              id: `tex_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+                              createdAt: new Date().toISOString(),
+                            };
+                            onChange([...mediaPool, cloned]);
+                            loadTextureForEdit(cloned);
+                          }}
+                          title="Copy into Scenario Media Pool & edit pixels"
+                        >
+                          <Plus size={10} /> {inPool ? 'Copy Again' : 'Remix in Pool'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Separate SFX & Music Lists */}

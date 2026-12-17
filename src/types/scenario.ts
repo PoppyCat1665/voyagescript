@@ -143,7 +143,14 @@ export interface MapPlacement {
   ambushable?: boolean;
   roamMode?: 'stationary' | 'wander_chase';
   aggroRadius?: number;
+  chaseGraceSeconds?: number;
+  roamMinRadius?: number;
+  roamMaxRadius?: number;
+  roamWaitMinSeconds?: number;
+  roamWaitMaxSeconds?: number;
+  roamMaxRetries?: number;
   battleBgmId?: string;
+  fieldResonance?: FieldResonanceMode;
   spawnRadius?: number;
   spawnCount?: number;
   minPlayerDist?: number;
@@ -550,6 +557,12 @@ export interface ScenarioRules {
   directionalAmbushEnabled?: boolean; // default true: facing, sight cones, directional advantage
   enemySightConeEnabled?: boolean; // default true: require 90° forward sight cone before chasing
   enemySightRange?: number; // default 7 tiles
+  enemyChaseGraceSeconds?: number; // default 1.0s after losing LoS before stopping chase
+  enemyRoamMinRadius?: number; // default 1.0 tiles
+  enemyRoamMaxRadius?: number; // default 3.0 tiles
+  enemyRoamWaitMinSeconds?: number; // default 0.8s
+  enemyRoamWaitMaxSeconds?: number; // default 2.0s
+  enemyRoamMaxRetries?: number; // default 5 attempts per roam pick
   aggroRadius?: number; // default e.g. 2.5 tiles (proximity pull radius at combat start)
   backstabCheckMode?: 'd20' | 'coin'; // default 'd20'
   backstabSuccessMin?: number; // default 12 (on d20 -> Hero Ambush)
@@ -567,7 +580,22 @@ export interface ScenarioRules {
   bossBgmIds?: string[];
   customPlaylists?: CustomBgmPlaylist[];
   audioOverrides?: Record<string, string>;
+  combatIntroPreset?: CombatIntroPreset;
+  fieldResonance?: FieldResonanceMode;
 }
+
+export type CombatIntroPreset = 'slash' | 'classic' | 'instant';
+
+export type FieldResonanceMode =
+  | 'legacy'
+  | 'auto'
+  | 'dots'
+  | 'crosshairs'
+  | 'shards'
+  | 'wind'
+  | 'danger';
+
+export type ResolvedFieldResonancePreset = Exclude<FieldResonanceMode, 'auto'>;
 
 export interface CustomBgmPlaylist {
   id: string;
@@ -952,6 +980,7 @@ export interface CombatEncounter {
   actionSeq: number;
   pendingJoiners: PendingJoiner[];
   battleBgmId?: string;
+  fieldResonance?: FieldResonanceMode;
   isBoss: boolean;
   musicContext?: {
     advMode: 'none' | 'hero' | 'enemy';

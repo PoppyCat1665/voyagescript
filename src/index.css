@@ -191,6 +191,8 @@ textarea:focus {
 }
 
 .main-grid {
+  position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: 1fr;
   min-height: 0;
@@ -306,6 +308,51 @@ textarea:focus {
 
 .anim-coin-spin {
   animation: coinSpin 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+/* Attack/luck skill card: blur clears in on entry, leads the fade on exit. */
+.luck-card {
+  animation: luckCardIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.luck-card.closing {
+  animation: luckCardOut 0.22s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@keyframes luckCardIn {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0px);
+  }
+}
+
+@keyframes luckCardOut {
+  0% {
+    opacity: 1;
+    filter: blur(0px);
+  }
+  35% {
+    opacity: 0.9;
+    filter: blur(2.5px);
+  }
+  100% {
+    opacity: 0;
+    filter: blur(8px);
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Responsive Studio Layouts */
@@ -505,8 +552,8 @@ textarea:focus {
 
 @keyframes swordSweep {
   0% { transform: rotate(-75deg) scale(0.85); opacity: 0.95; }
-  55% { transform: rotate(35deg) scale(1.1); opacity: 1; }
-  100% { transform: rotate(85deg) scale(0.95); opacity: 0; }
+  55% { transform: rotate(25deg) scale(1.1); opacity: 1; }
+  100% { transform: rotate(75deg) scale(0.95); opacity: 0; }
 }
 
 .anim-sword-sweep {
@@ -553,6 +600,27 @@ textarea:focus {
   animation: combatBackdropFade 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+/* Sustained dramatic pose while combat assets are still decoding. */
+.combat-transition-backdrop.holding {
+  animation: combatBackdropHold 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes combatBackdropHold {
+  from { opacity: 1; }
+  to { opacity: 0.86; }
+}
+
+.combat-hold-pulse {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0) 62%);
+  animation: combatHoldPulse 1.1s ease-in-out infinite;
+}
+
+@keyframes combatHoldPulse {
+  0% { opacity: 0.1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(1.015); }
+  100% { opacity: 0.1; transform: scale(1); }
+}
+
 .combat-transition-flash {
   animation: combatTransitionFlash 0.6s ease-out forwards;
 }
@@ -567,6 +635,13 @@ textarea:focus {
 
 .combat-banner-slam {
   animation: combatBannerSlam 0.92s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes slashLineFlash {
+  0% { opacity: 0; transform: translate(-50%, -50%) scaleX(0.15); }
+  25% { opacity: 1; transform: translate(-50%, -50%) scaleX(1.05); }
+  75% { opacity: 0.95; transform: translate(-50%, -50%) scaleX(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scaleX(1.08); }
 }
 
 @keyframes screenCrossFade {
@@ -638,12 +713,22 @@ textarea:focus {
 }
 
 .npc-dialogue-shell {
-  pointer-events: auto;
+  pointer-events: none;
   width: 100%;
   max-width: 880px;
   display: flex;
   align-items: flex-end;
   gap: 14px;
+  transform: translateY(calc(100% + 36px));
+  opacity: 0;
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+  will-change: transform, opacity;
+}
+
+.npc-dialogue-shell.open {
+  pointer-events: auto;
+  transform: translateY(0);
+  opacity: 1;
 }
 
 .npc-dialogue-portrait-desktop {
@@ -818,4 +903,677 @@ textarea:focus {
     transform: translateX(0);
   }
 }
+
+/* ==================== RADIAL COMBAT HUD & INSPECT CAMERA ==================== */
+.radial-hud-layer {
+  opacity: 0;
+  transform: scale(0.84);
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+.radial-hud-layer.visible {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.combat-skill-bar {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%) translateY(0);
+  opacity: 1;
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+.combat-skill-bar.hidden {
+  transform: translateX(-50%) translateY(150%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.skill-hover-drawer {
+  position: absolute;
+  bottom: calc(100% - 8px);
+  left: 14px;
+  right: 14px;
+  z-index: 1;
+  pointer-events: none;
+  transform: translateY(calc(100% + 12px));
+  opacity: 0;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+  will-change: transform, opacity;
+}
+
+.skill-hover-drawer.open {
+  transform: translateY(0);
+  opacity: 1;
+}
+
+.radial-hover-card {
+  opacity: 0;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+  will-change: transform, opacity;
+}
+
+.radial-hover-card.from-hero {
+  transform: translateY(-50%) translateX(-14px);
+}
+
+.radial-hover-card.from-monster {
+  transform: translateY(-50%) translateX(14px);
+}
+
+.radial-hover-card.from-hero.visible,
+.radial-hover-card.from-monster.visible {
+  opacity: 1;
+  transform: translateY(-50%) translateX(0);
+}
+
+.combat-inspect-panel {
+  position: fixed;
+  top: 56px;
+  bottom: 18px;
+  width: min(440px, 46vw);
+  min-width: 280px;
+  z-index: 42;
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+  will-change: transform, opacity;
+}
+
+.combat-inspect-panel.from-right {
+  right: 16px;
+  transform: translateX(112%);
+}
+
+.combat-inspect-panel.from-left {
+  left: 16px;
+  transform: translateX(-112%);
+}
+
+.combat-inspect-panel.from-right.open,
+.combat-inspect-panel.from-left.open {
+  transform: translateX(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (max-width: 768px) {
+  .combat-inspect-panel {
+    width: calc(100vw - 24px);
+    min-width: 0;
+    top: 52px;
+    bottom: 12px;
+  }
+  .combat-inspect-panel.from-right {
+    right: 12px;
+  }
+  .combat-inspect-panel.from-left {
+    left: 12px;
+  }
+}
+
+/* ==================== Field Resonance Combat Backdrop ==================== */
+@keyframes fr-grid-drift {
+  0% {
+    transform: translate3d(0px, 0px, 0);
+  }
+  100% {
+    transform: translate3d(56px, 56px, 0);
+  }
+}
+
+@keyframes fr-ring-spin-cw {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fr-ring-spin-ccw {
+  0% {
+    transform: rotate(360deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes fr-dot-pulse {
+  0%,
+  100% {
+    transform: scale(0.68);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scale(1.22);
+    opacity: 1;
+  }
+}
+
+@keyframes fr-cylinder-sweep {
+  0% {
+    transform: translate3d(-75vw, -50%, calc(var(--fr-z, 0px) - 240px)) rotateY(-88deg) rotateZ(var(--fr-angle, 0deg)) scale(var(--fr-scale, 1));
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.68;
+  }
+  50% {
+    transform: translate3d(50vw, -50%, calc(var(--fr-z, 0px) + 110px)) rotateY(0deg) rotateZ(var(--fr-angle, 0deg)) scale(var(--fr-scale, 1));
+    opacity: 0.9;
+  }
+  88% {
+    opacity: 0.68;
+  }
+  100% {
+    transform: translate3d(175vw, -50%, calc(var(--fr-z, 0px) - 240px)) rotateY(88deg) rotateZ(var(--fr-angle, 0deg)) scale(var(--fr-scale, 1));
+    opacity: 0;
+  }
+}
+
+.field-resonance-grid-drift {
+  animation: fr-grid-drift 18s linear infinite;
+  will-change: transform;
+}
+
+.field-resonance-ring-cw {
+  animation: fr-ring-spin-cw 48s linear infinite;
+}
+
+.field-resonance-ring-ccw {
+  animation: fr-ring-spin-ccw 64s linear infinite;
+}
+
+.field-resonance-cylinder-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+  perspective: 1650px;
+  perspective-origin: 50% 50%;
+  transform-style: preserve-3d;
+}
+
+.field-resonance-cylinder-item {
+  position: absolute;
+  left: 0;
+  pointer-events: none;
+  transform-style: preserve-3d;
+  animation-name: fr-cylinder-sweep;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+.field-resonance-dot {
+  animation: fr-dot-pulse 2.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* Main Menu & Smooth View/Modal Transitions */
+@keyframes menuFadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes menuOrbFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -14px, 0) scale(1.06);
+  }
+}
+
+@keyframes menuPlayShine {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  45%, 100% {
+    transform: translateX(240%) skewX(-22deg);
+  }
+}
+
+@keyframes viewFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes modalBackdropFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalCardPop {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes vsTiltedGridDrift {
+  0% {
+    transform: rotate(45deg) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: rotate(45deg) translate3d(56px, 56px, 0);
+  }
+}
+
+@keyframes vsParticleFloat {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.7);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.9;
+  }
+  82% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate3d(26px, -130px, 0) scale(1.25);
+    opacity: 0;
+  }
+}
+
+@keyframes vsScanBeam {
+  0% {
+    transform: translate3d(-60%, -60%, 0) rotate(45deg);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.14;
+  }
+  75% {
+    opacity: 0.1;
+  }
+  100% {
+    transform: translate3d(60%, 60%, 0) rotate(45deg);
+    opacity: 0;
+  }
+}
+
+@keyframes vsTitleGlow {
+  0%, 100% {
+    filter: drop-shadow(0 8px 26px rgba(234, 179, 8, 0.22));
+  }
+  50% {
+    filter: drop-shadow(0 10px 38px rgba(234, 179, 8, 0.42));
+  }
+}
+
+.view-fade-enter {
+  animation: viewFadeIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.modal-backdrop-fade {
+  animation: modalBackdropFade 0.2s ease-out both;
+}
+
+.modal-card-pop {
+  animation: modalCardPop 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vs-animated-backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+  background: radial-gradient(circle at 50% 22%, #191d2b 0%, var(--bg) 72%);
+}
+
+.vs-bg-orb {
+  position: absolute;
+  border-radius: 999px;
+  filter: blur(76px);
+  pointer-events: none;
+  opacity: 0.34;
+  animation: menuOrbFloat 11s ease-in-out infinite;
+}
+
+.vs-bg-orb-gold {
+  width: 380px;
+  height: 380px;
+  top: -90px;
+  left: 50%;
+  margin-left: -190px;
+  background: rgba(234, 179, 8, 0.28);
+}
+
+.vs-bg-orb-purple {
+  width: 340px;
+  height: 340px;
+  bottom: -100px;
+  right: 8%;
+  background: rgba(168, 85, 247, 0.26);
+  animation-delay: -5.5s;
+}
+
+.vs-bg-orb-cyan {
+  width: 280px;
+  height: 280px;
+  bottom: 12%;
+  left: 6%;
+  background: rgba(56, 189, 248, 0.18);
+  animation-delay: -2.8s;
+}
+
+.vs-bg-tilted-grid {
+  position: absolute;
+  inset: -60%;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(circle at center, rgba(0, 0, 0, 0.92) 25%, transparent 78%);
+  animation: vsTiltedGridDrift 6.5s linear infinite;
+  will-change: transform;
+}
+
+.vs-bg-scan-beam {
+  position: absolute;
+  inset: -50%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(234, 179, 8, 0.08) 48%,
+    rgba(56, 189, 248, 0.1) 52%,
+    transparent 100%
+  );
+  animation: vsScanBeam 14s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.vs-bg-particles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.vs-bg-particle {
+  position: absolute;
+  border-radius: 999px;
+  animation: vsParticleFloat 12s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.vs-page-with-backdrop {
+  position: relative;
+  min-height: 100vh;
+}
+
+.vs-page-content {
+  position: relative;
+  z-index: 1;
+}
+
+.main-menu-shell {
+  position: relative;
+  min-height: 100dvh;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  overflow: hidden;
+}
+
+.main-menu-content {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 860px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 32px;
+  text-align: center;
+}
+
+.main-menu-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.main-menu-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.main-menu-version-btn {
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  transition: border-color 0.2s, transform 0.2s;
+}
+
+.main-menu-title {
+  margin: 0;
+  padding: 0.04em 0.04em 0.14em;
+  font-size: clamp(2.5rem, 8vw, 4.4rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.22;
+  background: linear-gradient(135deg, #fef08a 0%, var(--gold) 48%, #f59e0b 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: vsTitleGlow 4.5s ease-in-out infinite;
+}
+
+.main-menu-subtitle {
+  margin: 0;
+  max-width: 520px;
+  font-size: clamp(0.9rem, 2.2vw, 1.04rem);
+  color: var(--muted);
+}
+
+.main-menu-actions {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1.25fr 1fr;
+  align-items: stretch;
+  gap: 16px;
+}
+
+.main-menu-btn {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: rgba(22, 27, 34, 0.88);
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.24s, box-shadow 0.24s, background 0.24s;
+}
+
+.main-menu-btn-side {
+  min-height: 144px;
+}
+
+.main-menu-btn-play {
+  min-height: 168px;
+  background: linear-gradient(145deg, #facc15 0%, var(--gold) 52%, #ca8a04 100%);
+  border-color: #fde047;
+  color: #111827;
+  box-shadow: 0 14px 36px rgba(234, 179, 8, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.main-menu-play-shine {
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.38), transparent);
+  pointer-events: none;
+  animation: menuPlayShine 4.5s ease-in-out infinite;
+}
+
+.main-menu-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.main-menu-play-icon {
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  background: rgba(17, 24, 39, 0.14);
+  border-color: rgba(17, 24, 39, 0.2);
+}
+
+.main-menu-btn-label {
+  font-size: 1.18rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.main-menu-btn-play .main-menu-btn-label {
+  font-size: 1.45rem;
+  font-weight: 800;
+}
+
+.main-menu-btn-desc {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.main-menu-btn-play .main-menu-btn-desc {
+  color: rgba(17, 24, 39, 0.82);
+  font-weight: 600;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .main-menu-version-btn:hover {
+    border-color: var(--gold);
+    transform: translateY(-1px);
+  }
+  .main-menu-btn:hover {
+    transform: translateY(-4px) scale(1.015);
+  }
+  .main-menu-btn-settings:hover {
+    border-color: rgba(56, 189, 248, 0.65);
+    box-shadow: 0 12px 30px rgba(56, 189, 248, 0.16);
+    background: rgba(30, 37, 48, 0.96);
+  }
+  .main-menu-btn-editor:hover {
+    border-color: rgba(168, 85, 247, 0.65);
+    box-shadow: 0 12px 30px rgba(168, 85, 247, 0.16);
+    background: rgba(30, 37, 48, 0.96);
+  }
+  .main-menu-btn-play:hover {
+    box-shadow: 0 18px 44px rgba(234, 179, 8, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  }
+  .main-menu-btn:hover .main-menu-btn-icon {
+    transform: scale(1.08);
+  }
+}
+
+.main-menu-btn:active {
+  transform: scale(0.97);
+}
+
+.main-menu-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.menu-enter-1 { animation: menuFadeSlideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.02s both; }
+.menu-enter-2 { animation: menuFadeSlideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both; }
+.menu-enter-3 { animation: menuFadeSlideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both; }
+.menu-enter-4 { animation: menuFadeSlideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both; }
+.menu-enter-5 { animation: menuFadeSlideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.28s both; }
+
+@media (max-width: 680px) {
+  .main-menu-actions {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .main-menu-btn-play {
+    grid-column: 1 / -1;
+    order: -1;
+    min-height: 132px;
+  }
+  .main-menu-btn-side {
+    min-height: 118px;
+    padding: 18px 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vs-bg-orb,
+  .vs-bg-tilted-grid,
+  .vs-bg-scan-beam,
+  .vs-bg-particle,
+  .main-menu-title,
+  .main-menu-play-shine,
+  .menu-enter-1,
+  .menu-enter-2,
+  .menu-enter-3,
+  .menu-enter-4,
+  .menu-enter-5,
+  .view-fade-enter,
+  .modal-backdrop-fade,
+  .modal-card-pop {
+    animation: none !important;
+  }
+  .main-menu-btn,
+  .main-menu-btn-icon,
+  .main-menu-version-btn {
+    transition: none !important;
+  }
+}
+
+
+
 

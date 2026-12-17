@@ -88,13 +88,22 @@ export const FloatingJoystick: React.FC<FloatingJoystickProps> = ({
   const [active, setActive] = useState(false);
   const [ringMounted, setRingMounted] = useState(false);
   const [origin, setOrigin] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const [knob, setKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [atLimit, setAtLimit] = useState(false);
 
   const activePointerIdRef = useRef<number | null>(null);
   const originRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const originClientRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const knobElRef = useRef<HTMLDivElement | null>(null);
+  const atLimitRef = useRef(false);
   const fadeOutTimerRef = useRef<number | null>(null);
   const hintUnmountTimerRef = useRef<number | null>(null);
+
+  // Drive the knob with a direct transform so rapid pointer moves never wait
+  // on (or force) a React render/layout pass.
+  const setKnobVisual = (x: number, y: number) => {
+    const el = knobElRef.current;
+    if (el) el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+  };
 
   useEffect(() => {
     return () => {
@@ -109,7 +118,8 @@ export const FloatingJoystick: React.FC<FloatingJoystickProps> = ({
     if (activePointerIdRef.current !== null || active) {
       activePointerIdRef.current = null;
       setActive(false);
-      setKnob({ x: 0, y: 0 });
+      setKnobVisual(0, 0);
+      atLimitRef.current = false;
       setAtLimit(false);
       onVectorChange({ x: 0, y: 0, magnitude: 0 });
       if (fadeOutTimerRef.current !== null) window.clearTimeout(fadeOutTimerRef.current);
@@ -128,7 +138,8 @@ export const FloatingJoystick: React.FC<FloatingJoystickProps> = ({
     if (activePointerIdRef.current !== null && activePointerIdRef.current !== pointerId) return;
     activePointerIdRef.current = null;
     setActive(false);
-    setKnob({ x: 0, y: 0 });
+    setKnobVisual(0, 0);
+    atLimitRef.current = false;
     setAtLimit(false);
     onVectorChange({ x: 0, y: 0, magnitude: 0 });
     if (fadeOutTimerRef.current !== null) window.clearTimeout(fadeOutTimerRef.current);
@@ -184,8 +195,10 @@ export const FloatingJoystick: React.FC<FloatingJoystickProps> = ({
 
           const nextOrigin = { x: localX, y: localY };
           originRef.current = nextOrigin;
+          originClientRef.current = { x: e.clientX, y: e.clientY };
           setOrigin(nextOrigin);
-          setKnob({ x: 0, y: 0 });
+          setKnobVisual(0, 0);
+          atLimitRef.current = false;
           setAtLimit(false);
           setRingMounted(true);
           setActive(true);
@@ -196,15 +209,17 @@ export const FloatingJoystick: React.FC<FloatingJoystickProps> = ({
           if (activePointerIdRef.current !== e.pointerId) return;
           if (e.buttons === 0 && e.pointerType === 'mouse') return;
 
-          const rect = e.currentTarget.getBoundingClientRect();
-          const localX = e.clientX - rect.left;
-          const localY = e.clientY - rect.top;
-          const dx = localX - originRef.current.x;
-          const dy = localY - originRef.current.y;
+          // Use cached client-space origin instead of calling
+          // getBoundingClientRect() on every move (forces layout of the map).
+          const dx = e.clientX - originClientRef.current.x;
+          const dy = e.clientY - originClientRef.current.y;
 
           const computed = computeFloatingJoystickState(dx, dy, maxRadius);
-          setKnob({ x: computed.knobX, y: computed.knobY });
-          setAtLimit(computed.atLimit);
+          setKnobVisual(computed.knobX, computed.knobY);
+          if (computed.atLimit !== atLimitRef.current) {
+            atLimitRef.current = computed.atLimit;
+            setAtLimit(computed.atLimit);
+          }
           onVectorChange({
             x: computed.x,
             y: computed.y,
@@ -319,6 +334,7 @@ export const FloatingJoystick: React.FC<FloatingJoystickProps> = ({
             }}
           >
             <div
+              ref={knobElRef}
               data-testid="floating-joystick-knob"
               style={{
                 width: knobSize,
@@ -331,7 +347,8 @@ export const FloatingJoystick: React.FC<FloatingJoystickProps> = ({
                 boxShadow: atLimit
                   ? '0 0 12px rgba(125, 211, 252, 0.75)'
                   : '0 4px 12px rgba(56, 189, 248, 0.45)',
-                transform: `translate3d(${knob.x}px, ${knob.y}px, 0)`,
+                transform: 'translate3d(0px, 0px, 0)',
+                willChange: 'transform',
                 pointerEvents: 'none',
               }}
             />

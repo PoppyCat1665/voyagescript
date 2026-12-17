@@ -12,9 +12,10 @@ interface ParticleEditorModalProps {
   particles: Record<string, ParticleEmitterConfig>;
   mediaPool?: MediaAsset[];
   initialEmitterId?: string;
+  inline?: boolean;
   onSaveEmitter: (config: ParticleEmitterConfig) => void;
   onDeleteEmitter: (emitterId: string) => void;
-  onClose: () => void;
+  onClose?: () => void;
 }
 
 type EditorTab = 'motion' | 'visuals' | 'color';
@@ -32,6 +33,7 @@ export const ParticleEditorModal: React.FC<ParticleEditorModalProps> = ({
   particles,
   mediaPool = [],
   initialEmitterId,
+  inline = false,
   onSaveEmitter,
   onDeleteEmitter,
   onClose,
@@ -190,48 +192,37 @@ export const ParticleEditorModal: React.FC<ParticleEditorModalProps> = ({
 
   const textures = mediaPool.filter((m) => m.kind === 'texture');
 
-  return (
+  const content = (
     <div
+      className="card"
       style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 85,
-        background: 'rgba(6, 9, 16, 0.85)',
-        backdropFilter: 'blur(6px)',
+        width: inline ? '100%' : 'min(980px, 100%)',
+        maxHeight: inline ? undefined : 'calc(100dvh - 24px)',
         display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 14,
+        flexDirection: 'column',
+        gap: 12,
+        overflow: inline ? undefined : 'hidden',
+        borderColor: 'rgba(250, 204, 21, 0.5)',
       }}
     >
-      <div
-        className="card"
-        style={{
-          width: 'min(980px, 100%)',
-          maxHeight: 'calc(100dvh - 24px)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 12,
-          overflow: 'hidden',
-          borderColor: 'rgba(250, 204, 21, 0.5)',
-        }}
-      >
-        {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Sparkles size={18} color="var(--gold)" />
-            <h2 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--gold)' }}>2D Particle Editor</h2>
-            {statusMsg && <span className="badge badge-emerald">{statusMsg}</span>}
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn btn-sm btn-primary" onClick={handleSave}>
-              <Save size={14} /> Save to Scenario
-            </button>
+      {/* Header */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Sparkles size={18} color="var(--gold)" />
+          <h2 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--gold)' }}>2D Particle Editor</h2>
+          {statusMsg && <span className="badge badge-emerald">{statusMsg}</span>}
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button type="button" className="btn btn-sm btn-primary" onClick={handleSave}>
+            <Save size={14} /> Save to Scenario
+          </button>
+          {!inline && onClose && (
             <button type="button" className="btn btn-sm" onClick={onClose}>
               <X size={14} /> Close
             </button>
-          </div>
+          )}
         </div>
+      </div>
 
         {/* Body */}
         <div
@@ -711,6 +702,25 @@ export const ParticleEditorModal: React.FC<ParticleEditorModalProps> = ({
           </div>
         </div>
       </div>
+  );
+
+  if (inline) return content;
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 85,
+        background: 'rgba(6, 9, 16, 0.85)',
+        backdropFilter: 'blur(6px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 14,
+      }}
+    >
+      {content}
     </div>
   );
 };

@@ -11,6 +11,7 @@ import {
   DEFAULT_AGGRO_RADIUS,
   DEFAULT_TILE_CONTACT_RADIUS,
   assignControllerId,
+  canWalkStraightLine,
   computeSpHeadsChancePct,
   createEncounterFromProximity,
   createHeroWorldState,
@@ -1270,6 +1271,114 @@ describe('encounterEngine', () => {
         'e_old',
       ]);
       expect(resFreeRoam.encounters.enc_tail.turnIndex).toBe(1);
+    });
+
+    it('keeps chasing toward last-seen position for 1.0s after breaking line of sight, then stops', () => {
+      const hero = createHeroWorldState({ heroId: 'h1', sourceId: 'hero-1', mapId: 'm1', x: 8, y: 5 });
+      const enemy = makeLiveEnemy('e1', 5, 5, {
+        roamMode: 'wander_chase',
+        chasing: false,
+        facing: 'E',
+      });
+
+      // Step 1: Enemy has LoS -> locks on and records lastSeen (8, 5)
+      const t1 = tickFreeRoamEnemies({
+        liveEnemies: [enemy],
+        heroWorlds: { h1: hero },
+        encounters: {},
+        mapId: 'm1',
+        dtSeconds: 0.2,
+        chaseGraceSeconds: 1.0,
+        hasLineOfSight: () => true,
+      });
+      expect(t1.liveEnemies[0].chasing).toBe(true);
+      expect(t1.liveEnemies[0].x).toBeGreaterThan(5);
+      expect(t1.wanderStates.e1.lastSeenX).toBe(8);
+      expect(t1.wanderStates.e1.losGraceRemaining).toBe(1.0);
+
+      // Step 2: Hero ducks around a corner (LoS = false, hero moves to (8, 9)) -> enemy still chases last-seen (8, 5) for 0.6s
+      const hiddenHero = { ...hero, x: 8, y: 9 };
+      const t2 = tickFreeRoamEnemies({
+        liveEnemies: t1.liveEnemies,
+        heroWorlds: { h1: hiddenHero },
+        encounters: {},
+        mapId: 'm1',
+        dtSeconds: 0.6,
+        chaseGraceSeconds: 1.0,
+        hasLineOfSight: () => false,
+        wanderStates: t1.wanderStates,
+      });
+      expect(t2.liveEnemies[0].chasing).toBe(true);
+      expect(t2.liveEnemies[0].x).toBeGreaterThan(t1.liveEnemies[0].x);
+      expect(t2.liveEnemies[0].y).toBe(5); // moved toward lastSeen (8, 5), not hiddenHero (8, 9)
+      expect(t2.wanderStates.e1.losGraceRemaining).toBeCloseTo(0.4, 5);
+
+      // Step 3: Remaining 0.45s without LoS elapses -> grace expires and enemy stops chasing
+      const t3 = tickFreeRoamEnemies({
+        liveEnemies: t2.liveEnemies,
+        heroWorlds: { h1: hiddenHero },
+        encounters: {},
+        mapId: 'm1',
+        dtSeconds: 0.45,
+        chaseGraceSeconds: 1.0,
+        hasLineOfSight: () => false,
+        wanderStates: t2.wanderStates,
+        rng: () => 0.5,
+      });
+      expect(t3.liveEnemies[0].chasing).toBe(false);
+      expect(t3.wanderStates.e1.losGraceRemaining).toBe(0);
+    });
+
+    it('roams by picking a random nearby point, checking straight-line walkability, and waiting if blocked', () => {
+      // Wall at x = 6 blocks straight-line paths to the east
+      const canStand = (x: number, y: number) => !(x >= 5.7 && x <= 6.3 && y >= 0 && y <= 10);
+      expect(canWalkStraightLine(5, 5, 7, 5, canStand)).toBe(false);
+      expect(canWalkStraightLine(5, 5, 3, 5, canStand)).toBe(true);
+
+      const enemy = makeLiveEnemy('e_roam', 5, 5, {
+        roamMode: 'wander_chase',
+        chasing: false,
+        facing: 'E',
+      });
+
+      // Deterministic RNG: angle = 0 (east, blocked by wall at x=6) on all retries -> waits instead of walking into wall
+      const blockedTick = tickFreeRoamEnemies({
+        liveEnemies: [enemy],
+        heroWorlds: {},
+        encounters: {},
+        mapId: 'm1',
+        dtSeconds: 0.2,
+        roamMinRadius: 2,
+        roamMaxRadius: 2,
+        roamWaitMinSeconds: 1.0,
+        roamWaitMaxSeconds: 1.0,
+        roamMaxRetries: 3,
+        canStandAt: canStand,
+        rng: () => 0, // angle 0 (east -> blocked)
+      });
+      expect(blockedTick.liveEnemies[0].x).toBe(5);
+      expect(blockedTick.liveEnemies[0].y).toBe(5);
+      expect(blockedTick.wanderStates.e_roam.targetX).toBeNull();
+      expect(blockedTick.wanderStates.e_roam.waitTimer).toBe(1.0);
+
+      // Clear path west (angle = PI via rng = 0.5) -> picks waypoint (~3, 5) and walks straight toward it
+      const clearTick = tickFreeRoamEnemies({
+        liveEnemies: [enemy],
+        heroWorlds: {},
+        encounters: {},
+        mapId: 'm1',
+        dtSeconds: 0.2,
+        roamMinRadius: 2,
+        roamMaxRadius: 2,
+        roamWaitMinSeconds: 1.0,
+        roamWaitMaxSeconds: 1.0,
+        roamMaxRetries: 3,
+        canStandAt: canStand,
+        rng: () => 0.5, // angle PI (west -> clear)
+      });
+      expect(clearTick.wanderStates.e_roam.targetX).toBeCloseTo(3, 4);
+      expect(clearTick.liveEnemies[0].x).toBeLessThan(5);
+      expect(clearTick.liveEnemies[0].facing).toBe('W');
     });
   });
 });
