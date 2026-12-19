@@ -75,6 +75,9 @@ npm test         # Run Vitest suite
 
 ## Changelog
 
+### v3.8.0-dev2 (2026-12-18)
+- **Full Audit Fixes — Combat Flow, Field/IO Validation, P2P Multiplayer & Mobile UI**: Fixed all 36 confirmed bugs from the v3.8.0-dev1 audit across combat (`CombatActionIntent` action lock, `.radial-hud-svg` coin card alignment, `clearLuckTimers`, melee walk-up ordering, enemy AI AoE expansion, signed `-45..45` SP clamping & formulas, post-victory HUD labels), Field/IO (`.vss` filename collisions & `globalMonsterDefeat`, macOS `._*` skip, `.vsp` checksum/`playerPos` validation, `.vsf` color/URL/prototype-key hardening, trigger looping, `extractVideoFrames` hangs, particle `NaN` safety, SFX import serialization), P2P multiplayer (relay reconnect `peer-leave`, `resetReadyWaiter`, split-world hero wipe, idle host `MoveIntent` sync, Boss Ready Check guard, per-controller `inCombat`, peer events/traps/escape bonus turns, orphaned encounter cleanup, stale closures), and mobile UI (`FloatingJoystick` unmount/blur/edge fixes & toggle sync, spectator dialogue pass-through, `100dvh` + `viewport-fit=cover` safe-area insets, responsive `FieldEditor`, `844×390` HUD & compact radial row scaling, touch `MapEditor` painting, `PartyMenuModal` SP bar, disabled button & modal CSS, `SettingsModal` `Escape`, and `ChunkErrorBoundary`).
+
 ### v3.8.0-dev1 (2026-12-17)
 - **Standalone Field Resonance System, Field Editor & `.vsf` Format (`fieldCodec.ts`, `fieldRenderer.ts`, `FieldCanvas.tsx`, `FieldEditor.tsx`, `FieldResonancePicker.tsx`, `EditorHub.tsx`, `PlayAdventure.tsx`)**: Added versioned `.vsf` envelope codec, HTML5 `<canvas>` renderer (3D Rotating Cylinder, 2D/radial particles, video/frame dot-matrix silhouettes, tactical grid/rings, keyframes, and triggers), standalone **Field Editor** in the Editor Start Menu, `.vss` `fieldPresets.json` persistence, `'legacy'` default for all encounters, and cleaned up unrelated `.agents/`/`.kilo/` scratch files.
 

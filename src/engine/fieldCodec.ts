@@ -85,6 +85,20 @@ function nonEmptyStr(val: unknown, fallback: string): string {
   return typeof val === 'string' && val.trim().length > 0 ? val.trim() : fallback;
 }
 
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const VALID_COLOR_RE =
+  /^(#[0-9a-fA-F]{3,4}|#[0-9a-fA-F]{6}|#[0-9a-fA-F]{8}|rgba?\(\s*[\d.\s,/%+-]+\)|hsla?\(\s*[\d.\s,/%+-a-zA-Z]+\))$/;
+
+function sanitizeColor(val: unknown, fallback: string): string {
+  if (typeof val !== 'string') return fallback;
+  const trimmed = val.trim();
+  return VALID_COLOR_RE.test(trimmed) ? trimmed : fallback;
+}
+
+function isSafeImageDataUrl(val: unknown): val is string {
+  return typeof val === 'string' && val.startsWith('data:image/');
+}
+
 function sanitizeTransform(raw: unknown): FieldLayerTransform {
   const rec = isRecord(raw) ? raw : {};
   return {
@@ -276,8 +290,8 @@ function sanitizeLayer(raw: unknown, warnings: string[], idx: number): FieldLaye
       : 'screen',
     transform: sanitizeTransform(raw.transform),
     seed: Math.round(finiteNum(raw.seed, 1000 + idx)),
-    color: nonEmptyStr(raw.color, '#22d3ee'),
-    glowColor: typeof raw.glowColor === 'string' ? raw.glowColor : undefined,
+    color: sanitizeColor(raw.color, '#22d3ee'),
+    glowColor: typeof raw.glowColor === 'string' ? sanitizeColor(raw.glowColor, '#22d3ee') : undefined,
     glowBlur: raw.glowBlur !== undefined ? finiteNum(raw.glowBlur, 8, 0, 64) : undefined,
     cylinderConfig: sanitizeCylinderConfig(raw.cylinderConfig),
   };
@@ -287,7 +301,7 @@ function sanitizeLayer(raw: unknown, warnings: string[], idx: number): FieldLaye
       ...base,
       type: 'asset',
       assetId: typeof raw.assetId === 'string' ? raw.assetId : '',
-      tint: typeof raw.tint === 'string' ? raw.tint : undefined,
+      tint: typeof raw.tint === 'string' ? sanitizeColor(raw.tint, '#ffffff') : undefined,
       tintAmount: raw.tintAmount !== undefined ? finiteNum(raw.tintAmount, 0, 0, 1) : undefined,
       playbackSpeed: raw.playbackSpeed !== undefined ? finiteNum(raw.playbackSpeed, 1, 0.05, 10) : 1,
       spriteCols: raw.spriteCols !== undefined ? Math.round(finiteNum(raw.spriteCols, 1, 1, 64)) : 1,
@@ -323,8 +337,8 @@ function sanitizeLayer(raw: unknown, warnings: string[], idx: number): FieldLaye
       sizeEnd: finiteNum(raw.sizeEnd, 2, 0, 256),
       opacityStart: finiteNum(raw.opacityStart, 0.9, 0, 1),
       opacityEnd: finiteNum(raw.opacityEnd, 0, 0, 1),
-      colorStart: nonEmptyStr(raw.colorStart, base.color),
-      colorEnd: nonEmptyStr(raw.colorEnd, base.color),
+      colorStart: sanitizeColor(raw.colorStart, base.color),
+      colorEnd: sanitizeColor(raw.colorEnd, base.color),
       shape,
       glyphText: typeof raw.glyphText === 'string' ? raw.glyphText.slice(0, 8) : '!',
       assetId: typeof raw.assetId === 'string' ? raw.assetId : undefined,
@@ -373,12 +387,16 @@ function sanitizeLayer(raw: unknown, warnings: string[], idx: number): FieldLaye
     ringSpeedCw: finiteNum(raw.ringSpeedCw, 6, -180, 180),
     ringSpeedCcw: finiteNum(raw.ringSpeedCcw, 4, -180, 180),
     radialMask: typeof raw.radialMask === 'boolean' ? raw.radialMask : true,
-    secondaryColor: typeof raw.secondaryColor === 'string' ? raw.secondaryColor : undefined,
+    secondaryColor: typeof raw.secondaryColor === 'string' ? sanitizeColor(raw.secondaryColor, base.color) : undefined,
   };
   return gridLayer;
 }
 
 function sanitizeAsset(id: string, raw: unknown, warnings: string[]): FieldAsset | null {
+  if (FORBIDDEN_KEYS.has(id)) {
+    warnings.push(`Asset id "${id}" is not allowed and was skipped.`);
+    return null;
+  }
   if (!isRecord(raw)) {
     warnings.push(`Asset "${id}" is malformed and was skipped.`);
     return null;
@@ -388,10 +406,17 @@ function sanitizeAsset(id: string, raw: unknown, warnings: string[]): FieldAsset
     warnings.push(`Asset "${id}" has unsupported kind "${String(kind)}" and was skipped.`);
     return null;
   }
-  const dataUrl = typeof raw.dataUrl === 'string' && raw.dataUrl.length > 0 ? raw.dataUrl : undefined;
+  const dataUrl = isSafeImageDataUrl(raw.dataUrl) ? raw.dataUrl : undefined;
   const frames = Array.isArray(raw.frames)
-    ? raw.frames.filter((f): f is string => typeof f === 'string' && f.length > 0)
+    ? raw.frames.filter((f): f is string => isSafeImageDataUrl(f))
     : undefined;
+
+  if (typeof raw.dataUrl === 'string' && raw.dataUrl.length > 0 && !dataUrl) {
+    warnings.push(`Asset "${id}" dataUrl must be a data:image/ URL and was stripped.`);
+  }
+  if (Array.isArray(raw.frames) && raw.frames.length > (frames?.length ?? 0)) {
+    warnings.push(`Asset "${id}" contained non-data:image/ frame URLs that were stripped.`);
+  }
 
   if (kind === 'video_frames' && (!frames || frames.length === 0) && !dataUrl) {
     warnings.push(`Video/frame asset "${id}" has no frames and was skipped.`);
@@ -486,9 +511,13 @@ export function decodeVsf(raw: unknown): DecodeVsfResult {
   const assets: Record<string, FieldAsset> = {};
   if (isRecord(parsed.assets)) {
     for (const [key, val] of Object.entries(parsed.assets)) {
+      if (FORBIDDEN_KEYS.has(key)) {
+        warnings.push(`Asset key "${key}" is not allowed and was skipped.`);
+        continue;
+      }
       const assetId = isRecord(val) && typeof val.id === 'string' && val.id.trim() ? val.id.trim() : key;
       const clean = sanitizeAsset(assetId, val, warnings);
-      if (clean) {
+      if (clean && !FORBIDDEN_KEYS.has(clean.id)) {
         assets[clean.id] = clean;
       }
     }
@@ -497,7 +526,7 @@ export function decodeVsf(raw: unknown): DecodeVsfResult {
       if (isRecord(val)) {
         const assetId = nonEmptyStr(val.id, `asset_${idx}`);
         const clean = sanitizeAsset(assetId, val, warnings);
-        if (clean) assets[clean.id] = clean;
+        if (clean && !FORBIDDEN_KEYS.has(clean.id)) assets[clean.id] = clean;
       }
     });
   }
@@ -525,7 +554,7 @@ export function decodeVsf(raw: unknown): DecodeVsfResult {
         : 'linear';
       const value =
         prop === 'color'
-          ? nonEmptyStr(rawKf.value, '#ffffff')
+          ? sanitizeColor(rawKf.value, '#ffffff')
           : finiteNum(rawKf.value, 0, -10000, 10000);
       keyframes.push({
         id: nonEmptyStr(rawKf.id, `kf_${idx}`),
@@ -606,9 +635,11 @@ export function validateFieldPresetsRecord(
   if (!isRecord(raw)) return undefined;
   const out: Record<string, VsfFieldPreset> = {};
   for (const [key, val] of Object.entries(raw)) {
+    if (FORBIDDEN_KEYS.has(key)) continue;
     const res = decodeVsf(val);
     if (res.ok) {
       const id = res.preset.fieldId || key;
+      if (FORBIDDEN_KEYS.has(id)) continue;
       out[id] = { ...res.preset, fieldId: id };
     }
   }

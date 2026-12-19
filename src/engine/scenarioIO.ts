@@ -9,6 +9,20 @@ function slugify(name: string): string {
     .replace(/^-|-$/g, '') || 'scenario';
 }
 
+function uniqueFileName(used: Set<string>, name: string | undefined, id: string): string {
+  const base = slugify(name || id);
+  let candidate = `${base}.json`;
+  if (used.has(candidate)) {
+    candidate = `${base}-${slugify(id)}.json`;
+  }
+  let n = 2;
+  while (used.has(candidate)) {
+    candidate = `${base}-${n++}.json`;
+  }
+  used.add(candidate);
+  return candidate;
+}
+
 export async function scenarioToZipBlob(scenario: Scenario): Promise<Blob> {
   const zip = new JSZip();
   const rootSlug = slugify(scenario.meta.name);
@@ -17,19 +31,22 @@ export async function scenarioToZipBlob(scenario: Scenario): Promise<Blob> {
   root.file('scenario.json', JSON.stringify(scenario.meta, null, 2));
   root.file('world.md', scenario.worldMarkdown);
 
+  const usedChars = new Set<string>();
   const charsDir = root.folder('characters')!;
   for (const ch of scenario.heroes) {
-    charsDir.file(`${slugify(ch.name || ch.id)}.json`, JSON.stringify(ch, null, 2));
+    charsDir.file(uniqueFileName(usedChars, ch.name, ch.id), JSON.stringify(ch, null, 2));
   }
 
+  const usedEnemies = new Set<string>();
   const enemiesDir = root.folder('enemies')!;
   for (const en of scenario.monsters) {
-    enemiesDir.file(`${slugify(en.name || en.id)}.json`, JSON.stringify(en, null, 2));
+    enemiesDir.file(uniqueFileName(usedEnemies, en.name, en.id), JSON.stringify(en, null, 2));
   }
 
+  const usedChests = new Set<string>();
   const chestsDir = root.folder('chests')!;
   for (const chest of scenario.chests) {
-    chestsDir.file(`${slugify(chest.name || chest.id)}.json`, JSON.stringify(chest, null, 2));
+    chestsDir.file(uniqueFileName(usedChests, chest.name, chest.id), JSON.stringify(chest, null, 2));
   }
 
   if (scenario.scenes && scenario.scenes.length > 0) {
@@ -80,7 +97,8 @@ export async function scenarioToZipBlob(scenario: Scenario): Promise<Blob> {
     (scenario.globalCombatStart && scenario.globalCombatStart.length > 0) ||
     (scenario.globalCombatEnd && scenario.globalCombatEnd.length > 0) ||
     (scenario.globalHeroAmbush && scenario.globalHeroAmbush.length > 0) ||
-    (scenario.globalEnemyDanger && scenario.globalEnemyDanger.length > 0)
+    (scenario.globalEnemyDanger && scenario.globalEnemyDanger.length > 0) ||
+    (scenario.globalMonsterDefeat && scenario.globalMonsterDefeat.length > 0)
   ) {
     root.file(
       'hooks.json',
@@ -92,6 +110,7 @@ export async function scenarioToZipBlob(scenario: Scenario): Promise<Blob> {
           globalCombatEnd: scenario.globalCombatEnd ?? [],
           globalHeroAmbush: scenario.globalHeroAmbush ?? [],
           globalEnemyDanger: scenario.globalEnemyDanger ?? [],
+          globalMonsterDefeat: scenario.globalMonsterDefeat ?? [],
         },
         null,
         2
@@ -150,10 +169,16 @@ function parseScenarioEntries(entries: RawFileEntry[], fallbackName = 'Imported 
   let globalCombatEnd: Scenario['globalCombatEnd'] = undefined;
   let globalHeroAmbush: Scenario['globalHeroAmbush'] = undefined;
   let globalEnemyDanger: Scenario['globalEnemyDanger'] = undefined;
+  let globalMonsterDefeat: Scenario['globalMonsterDefeat'] = undefined;
+  let recognizedCount = 0;
 
   for (const entry of entries) {
     const norm = entry.path.replace(/\\/g, '/');
     const parts = norm.split('/').filter(Boolean);
+    if (parts.length === 0) continue;
+    const baseName = parts[parts.length - 1];
+    if (parts.includes('__MACOSX') || baseName.startsWith('._')) continue;
+
     // Strip optional top-level folder if present
     const rel =
       parts[0] === 'scenario.json' ||
@@ -171,7 +196,9 @@ function parseScenarioEntries(entries: RawFileEntry[], fallbackName = 'Imported 
       parts[0] === 'dialogues.json' ||
       parts[0] === 'hooks.json' ||
       parts[0] === 'characters' ||
+      parts[0] === 'heroes' ||
       parts[0] === 'enemies' ||
+      parts[0] === 'monsters' ||
       parts[0] === 'chests'
         ? parts
         : parts.slice(1);
@@ -179,14 +206,17 @@ function parseScenarioEntries(entries: RawFileEntry[], fallbackName = 'Imported 
     const joined = rel.join('/');
     if (joined === 'scenario.json') {
       meta = { ...meta, ...JSON.parse(entry.text) };
+      recognizedCount += 1;
     } else if (joined === 'world.md') {
       worldMarkdown = entry.text;
     } else if (joined === 'scenes.json') {
       scenes = JSON.parse(entry.text);
     } else if (joined === 'maps.json') {
       maps = JSON.parse(entry.text);
+      recognizedCount += 1;
     } else if (joined === 'map.json') {
       map = JSON.parse(entry.text);
+      recognizedCount += 1;
     } else if (joined === 'customTerrains.json') {
       customTerrains = JSON.parse(entry.text);
     } else if (joined === 'mediaPool.json') {
@@ -205,19 +235,29 @@ function parseScenarioEntries(entries: RawFileEntry[], fallbackName = 'Imported 
       dialogues = JSON.parse(entry.text);
     } else if (joined === 'hooks.json') {
       const parsed = JSON.parse(entry.text);
-      globalTurnStart = parsed.globalTurnStart;
-      globalTurnEnd = parsed.globalTurnEnd;
-      globalCombatStart = parsed.globalCombatStart;
-      globalCombatEnd = parsed.globalCombatEnd;
-      globalHeroAmbush = parsed.globalHeroAmbush;
-      globalEnemyDanger = parsed.globalEnemyDanger;
+      if (parsed && typeof parsed === 'object') {
+        globalTurnStart = parsed.globalTurnStart;
+        globalTurnEnd = parsed.globalTurnEnd;
+        globalCombatStart = parsed.globalCombatStart;
+        globalCombatEnd = parsed.globalCombatEnd;
+        globalHeroAmbush = parsed.globalHeroAmbush;
+        globalEnemyDanger = parsed.globalEnemyDanger;
+        globalMonsterDefeat = parsed.globalMonsterDefeat ?? parsed.globalEnemyDefeat;
+      }
     } else if ((rel[0] === 'heroes' || rel[0] === 'characters') && joined.endsWith('.json')) {
       heroes.push(JSON.parse(entry.text));
+      recognizedCount += 1;
     } else if ((rel[0] === 'monsters' || rel[0] === 'enemies') && joined.endsWith('.json')) {
       monsters.push(JSON.parse(entry.text));
+      recognizedCount += 1;
     } else if (rel[0] === 'chests' && joined.endsWith('.json')) {
       chests.push(JSON.parse(entry.text));
+      recognizedCount += 1;
     }
+  }
+
+  if (recognizedCount === 0) {
+    throw new Error('Invalid .vss archive: no scenario files found.');
   }
 
   return migrateLegacyScenario({
@@ -243,6 +283,7 @@ function parseScenarioEntries(entries: RawFileEntry[], fallbackName = 'Imported 
     globalCombatEnd,
     globalHeroAmbush,
     globalEnemyDanger,
+    globalMonsterDefeat,
   });
 }
 
@@ -310,7 +351,16 @@ export function exportSaveVsp(save: VoyageScriptSave): void {
 export async function importSaveVsp(file: File): Promise<VoyageScriptSave> {
   const text = await file.text();
   const parsed = JSON.parse(text) as VoyageScriptSave;
-  if (!parsed || parsed.format !== 'voyagescript-save' || !parsed.scenarioId || !parsed.currentMapId) {
+  if (
+    !parsed ||
+    parsed.format !== 'voyagescript-save' ||
+    !parsed.scenarioId ||
+    !parsed.currentMapId ||
+    !parsed.playerPos ||
+    typeof parsed.playerPos !== 'object' ||
+    !Number.isFinite(parsed.playerPos.x) ||
+    !Number.isFinite(parsed.playerPos.y)
+  ) {
     throw new Error('Invalid .vsp VoyageScript Save file.');
   }
   return migrateLegacySave(parsed);

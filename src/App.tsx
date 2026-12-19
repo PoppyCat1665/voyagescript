@@ -1,4 +1,5 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
+import { validateSaveForScenario } from './engine/worldChecksum';
 import {
   ArrowLeft,
   BookOpen,
@@ -156,6 +157,65 @@ const DEFAULT_RULES: ScenarioRules = {
   hpPerLevelFormula: '8',
   dmgPerLevelFormula: 'level * 2',
 };
+
+class ChunkErrorBoundary extends Component<
+  { children: ReactNode },
+  { error: Error | null }
+> {
+  constructor(props: { children: ReactNode }) {
+    super(props);
+    this.state = { error: null };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div
+          style={{
+            minHeight: '40dvh',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 12,
+            padding: 24,
+            background: 'var(--bg)',
+            color: 'var(--text)',
+            textAlign: 'center',
+          }}
+        >
+          <strong style={{ color: 'var(--crimson)', fontSize: '1rem' }}>
+            Failed to load view
+          </strong>
+          <span style={{ color: 'var(--muted)', fontSize: '0.84rem', maxWidth: 420 }}>
+            {this.state.error.message || 'A module failed to load. Please retry or reload.'}
+          </span>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              onClick={() => this.setState({ error: null })}
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => window.location.reload()}
+            >
+              Reload Page
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 export function App() {
   const [library, setLibrary] = useState<Scenario[]>(() => {
@@ -560,6 +620,11 @@ export function App() {
         alert(`Scenario "${save.scenarioName}" (${save.scenarioId}) is not in your library. Import its .vss file first!`);
         return;
       }
+      const check = validateSaveForScenario(save, target);
+      if (!check.valid) {
+        alert(check.error ?? 'Savepoint does not match the current version of this scenario.');
+        return;
+      }
       setActiveId(target.meta.id);
       setPartyGold(save.partyGold ?? 0);
       setInventory(save.inventory ?? []);
@@ -727,7 +792,7 @@ export function App() {
       <div
         style={{
           width: '100vw',
-          height: '100vh',
+          height: '100dvh',
           overflowY: 'auto',
           background: '#0b0e14',
           display: 'flex',
@@ -788,45 +853,47 @@ export function App() {
 
   if (isPlayerMode) {
     return (
-      <Suspense fallback={<div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', color: 'var(--muted)' }}>Loading Adventure...</div>}>
-        <PlayerWindow
-          scenario={scenario}
-          partyGold={partyGold}
-          inventory={inventory}
-          logs={logs}
-          initialSave={pendingSave}
-          multiplayerRole={multiplayerRole}
-          roomCode={roomCode}
-          displayName={displayName}
-          onUpdateDisplayName={(nextName) => {
-            const clean = nextName.trim();
-            if (!clean) return;
-            savePlayerName(clean);
-            setDisplayName(clean);
-            setJoinNameInput(clean);
-          }}
-          onAwardLoot={handleAwardLoot}
-          onConsumeItem={handleConsumeItem}
-          onRestoreState={(gold, items) => {
-            setPartyGold(gold);
-            setInventory(items);
-          }}
-          onPlaySaveUpdated={(scnId) => {
-            setCachedSaveIds((prev) => new Set(prev).add(scnId));
-          }}
-          onLog={addLog}
-          onClearLogs={() => setLogs([])}
-          onExitToStudio={() => {
-            setPendingSave(null);
-            handleExitPlayerMode();
-          }}
-          onExitToMainMenu={() => {
-            setPendingSave(null);
-            handleExitPlayerMode();
-            setView('menu');
-          }}
-        />
-      </Suspense>
+      <ChunkErrorBoundary>
+        <Suspense fallback={<div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', color: 'var(--muted)' }}>Loading Adventure...</div>}>
+          <PlayerWindow
+            scenario={scenario}
+            partyGold={partyGold}
+            inventory={inventory}
+            logs={logs}
+            initialSave={pendingSave}
+            multiplayerRole={multiplayerRole}
+            roomCode={roomCode}
+            displayName={displayName}
+            onUpdateDisplayName={(nextName) => {
+              const clean = nextName.trim();
+              if (!clean) return;
+              savePlayerName(clean);
+              setDisplayName(clean);
+              setJoinNameInput(clean);
+            }}
+            onAwardLoot={handleAwardLoot}
+            onConsumeItem={handleConsumeItem}
+            onRestoreState={(gold, items) => {
+              setPartyGold(gold);
+              setInventory(items);
+            }}
+            onPlaySaveUpdated={(scnId) => {
+              setCachedSaveIds((prev) => new Set(prev).add(scnId));
+            }}
+            onLog={addLog}
+            onClearLogs={() => setLogs([])}
+            onExitToStudio={() => {
+              setPendingSave(null);
+              handleExitPlayerMode();
+            }}
+            onExitToMainMenu={() => {
+              setPendingSave(null);
+              handleExitPlayerMode();
+              setView('menu');
+            }}
+          />
+        </Suspense>
+      </ChunkErrorBoundary>
     );
   }
 
@@ -841,23 +908,25 @@ export function App() {
           onOpenDocs={() => setDocsOpen(true)}
           isAuthorMode={authorUnlocked}
         />
-        <Suspense fallback={null}>
-          {settingsOpen && (
-            <SettingsModal
-              displayName={displayName}
-              onUpdateDisplayName={(nextName) => {
-                savePlayerName(nextName);
-                setDisplayName(nextName);
-                setJoinNameInput(nextName);
-              }}
-              onOpenChangelog={() => setChangelogOpen(true)}
-              onOpenDocs={() => setDocsOpen(true)}
-              onClose={() => setSettingsOpen(false)}
-            />
-          )}
-          {changelogOpen && <ChangelogModal onClose={() => setChangelogOpen(false)} />}
-          {docsOpen && <ScriptingDocsModal onClose={() => setDocsOpen(false)} />}
-        </Suspense>
+        <ChunkErrorBoundary>
+          <Suspense fallback={null}>
+            {settingsOpen && (
+              <SettingsModal
+                displayName={displayName}
+                onUpdateDisplayName={(nextName) => {
+                  savePlayerName(nextName);
+                  setDisplayName(nextName);
+                  setJoinNameInput(nextName);
+                }}
+                onOpenChangelog={() => setChangelogOpen(true)}
+                onOpenDocs={() => setDocsOpen(true)}
+                onClose={() => setSettingsOpen(false)}
+              />
+            )}
+            {changelogOpen && <ChangelogModal onClose={() => setChangelogOpen(false)} />}
+            {docsOpen && <ScriptingDocsModal onClose={() => setDocsOpen(false)} />}
+          </Suspense>
+        </ChunkErrorBoundary>
       </>
     );
   }
@@ -868,14 +937,16 @@ export function App() {
       ...(scenario.fieldPresets ?? {}),
     };
     return (
-      <Suspense fallback={<div style={{ padding: 24, color: 'var(--muted)' }}>Loading Field Editor...</div>}>
-        <FieldEditor
-          savedPresets={mergedPresets}
-          hasActiveScenario={Boolean(scenario.meta?.id)}
-          onSaveToLibrary={handleSaveFieldPreset}
-          onBack={() => setView('editor_hub')}
-        />
-      </Suspense>
+      <ChunkErrorBoundary>
+        <Suspense fallback={<div style={{ padding: 24, color: 'var(--muted)' }}>Loading Field Editor...</div>}>
+          <FieldEditor
+            savedPresets={mergedPresets}
+            hasActiveScenario={Boolean(scenario.meta?.id)}
+            onSaveToLibrary={handleSaveFieldPreset}
+            onBack={() => setView('editor_hub')}
+          />
+        </Suspense>
+      </ChunkErrorBoundary>
     );
   }
 
@@ -1333,6 +1404,7 @@ export function App() {
             </button>
           </div>
 
+          <ChunkErrorBoundary>
           <Suspense fallback={<div style={{ padding: 24, color: 'var(--muted)' }}>Loading editor...</div>}>
           {tab === 'play' && (
             <PlayAdventure
@@ -1499,8 +1571,10 @@ export function App() {
             />
           )}
           </Suspense>
+          </ChunkErrorBoundary>
         </main>
       </div>
+      <ChunkErrorBoundary>
       <Suspense fallback={null}>
         {changelogOpen && <ChangelogModal onClose={() => setChangelogOpen(false)} />}
         {docsOpen && <ScriptingDocsModal onClose={() => setDocsOpen(false)} />}
@@ -1526,6 +1600,7 @@ export function App() {
           />
         )}
       </Suspense>
+      </ChunkErrorBoundary>
       {joinModalOpen && (
         <div className="modal-backdrop" onClick={() => setJoinModalOpen(false)}>
           <div className="modal-card" style={{ maxWidth: 400 }} onClick={(e) => e.stopPropagation()}>

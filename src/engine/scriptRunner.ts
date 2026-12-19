@@ -126,9 +126,13 @@ function resolveTargets(
       const sorted = [...allies].sort((a, b) => {
         const aMax = a.maxSp ?? 100;
         const bMax = b.maxSp ?? 100;
+        const aMin = a.minSp ?? 0;
+        const bMin = b.minSp ?? 0;
         const aCur = a.currentSp ?? aMax;
         const bCur = b.currentSp ?? bMax;
-        const pctDiff = (aMax > 0 ? aCur / aMax : 0) - (bMax > 0 ? bCur / bMax : 0);
+        const aPct = (aCur - aMin) / Math.max(1, aMax - aMin);
+        const bPct = (bCur - bMin) / Math.max(1, bMax - bMin);
+        const pctDiff = aPct - bPct;
         return pctDiff !== 0 ? pctDiff : aCur - bCur;
       });
       return [sorted[0]];

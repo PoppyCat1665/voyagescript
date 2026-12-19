@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BookmarkCheck, Compass, DoorOpen, Eraser, GitBranch, GripVertical, Lock, Map as MapIcon, MessageSquare, MessageSquareWarning, Music, Package, Plus, Shield, ShoppingBag, Skull, Sparkles, Swords, Trash2 } from 'lucide-react';
 import type {
   Hero,
@@ -131,6 +131,16 @@ export const MapEditor: React.FC<MapEditorProps> = ({
   const [tilePx, setTilePx] = useState<number>(36);
   const [brush, setBrush] = useState<BrushMode>({ kind: 'terrain', terrain: 'stone' });
   const [painting, setPainting] = useState(false);
+
+  useEffect(() => {
+    const stopPainting = () => setPainting(false);
+    window.addEventListener('pointerup', stopPainting);
+    window.addEventListener('pointercancel', stopPainting);
+    return () => {
+      window.removeEventListener('pointerup', stopPainting);
+      window.removeEventListener('pointercancel', stopPainting);
+    };
+  }, []);
 
   const map = maps.find((m) => m.id === selectedMapId) ?? maps[0];
 
@@ -980,6 +990,16 @@ export const MapEditor: React.FC<MapEditorProps> = ({
               gap: tilePx >= 24 ? 2 : 1,
               userSelect: 'none',
               width: 'max-content',
+              touchAction: brush.kind === 'terrain' ? 'none' : 'auto',
+            }}
+            onPointerMove={(e) => {
+              if (!painting || brush.kind !== 'terrain') return;
+              const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+              const tx = el?.dataset?.tileX;
+              const ty = el?.dataset?.tileY;
+              if (tx !== undefined && ty !== undefined) {
+                applyAt(Number(tx), Number(ty));
+              }
             }}
           >
             {(() => {
@@ -997,6 +1017,8 @@ export const MapEditor: React.FC<MapEditorProps> = ({
               return (
                 <div
                   key={`${x}_${y}`}
+                  data-tile-x={x}
+                  data-tile-y={y}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     if (!token) return;
@@ -1014,8 +1036,8 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                     if (selectedDecorationId === token.id) setSelectedDecorationId(null);
                     if (selectedNpcPlacementId === token.id) setSelectedNpcPlacementId(null);
                   }}
-                  onMouseDown={(e) => {
-                    if (e.button !== 0) return;
+                  onPointerDown={(e) => {
+                    if (e.pointerType === 'mouse' && e.button !== 0) return;
                     if (token && token.kind === 'npc' && brush.kind !== 'erase_token') {
                       setSelectedNpcPlacementId(token.id);
                       setSelectedDecorationId(null);

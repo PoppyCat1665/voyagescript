@@ -50,6 +50,7 @@ export class VoyageRoom extends DurableObject<Env> {
       if (!att) continue;
       if (att.peerId === peerId) {
         try {
+          sock.serializeAttachment(null);
           sock.close(1000, 'Replaced by new connection');
         } catch {
           // ignore
@@ -141,11 +142,19 @@ export class VoyageRoom extends DurableObject<Env> {
   private notifyPeerLeave(ws: WebSocket): void {
     const sender = ws.deserializeAttachment() as SocketAttachment | null;
     if (!sender) return;
+    const sockets = this.ctx.getWebSockets();
+    for (const sock of sockets) {
+      if (sock === ws) continue;
+      const att = sock.deserializeAttachment() as SocketAttachment | null;
+      if (att && att.peerId === sender.peerId) {
+        return;
+      }
+    }
     const leaveFrame = JSON.stringify({
       type: 'peer-leave',
       peerId: sender.peerId,
     });
-    for (const sock of this.ctx.getWebSockets()) {
+    for (const sock of sockets) {
       if (sock === ws) continue;
       try {
         sock.send(leaveFrame);

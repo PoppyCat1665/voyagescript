@@ -53,7 +53,11 @@ export const FieldResonancePicker: React.FC<FieldResonancePickerProps> = ({
             if (allowScenarioDefault && raw === '') {
               onChange(undefined);
             } else {
-              onChange(selectValueToFieldResonance(raw) ?? 'legacy');
+              const next = selectValueToFieldResonance(raw) ?? 'legacy';
+              if (typeof next === 'object' && 'presetId' in next && fieldPresets[next.presetId]) {
+                onSaveFieldPreset?.(fieldPresets[next.presetId]);
+              }
+              onChange(next);
             }
           }}
         >

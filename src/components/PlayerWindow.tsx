@@ -235,7 +235,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
       role: multiplayerRole,
       roomCode: roomCode.trim().toUpperCase(),
       controllerId: localControllerId,
-      displayName: displayName || (multiplayerRole === 'host' ? 'Host' : 'Player'),
+      displayName: displayNameRef.current || (multiplayerRole === 'host' ? 'Host' : 'Player'),
       transportFactory,
       onPeerJoin: (peerId) => {
         if (cancelled) return;
@@ -339,7 +339,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
               void session.sendIntent({
                 type: 'RequestReconnectSyncIntent',
                 controllerId: localControllerId,
-                displayName: displayName || 'Player',
+                displayName: displayNameRef.current || 'Player',
               });
             }
           }
@@ -382,7 +382,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
                 void session.sendIntent({
                   type: 'RequestReconnectSyncIntent',
                   controllerId: localControllerId,
-                  displayName: displayName || 'Player',
+                  displayName: displayNameRef.current || 'Player',
                 });
               }, 1500);
             }
@@ -630,15 +630,17 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
           }
           setLobbySave(save);
           setLobbyError(null);
+          const latestLobby = lobbyStateRef.current;
+          if (!latestLobby) return;
           const savedHeroIds = save.heroes.map((h) => h.sourceId).filter(Boolean);
           const nextClaims: Record<string, string> = {};
-          const nextPlayers = lobbyState.players.map((p, idx) => {
+          const nextPlayers = latestLobby.players.map((p, idx) => {
             const assignedHeroId = savedHeroIds[idx] ?? null;
             if (assignedHeroId) nextClaims[assignedHeroId] = p.controllerId;
             return { ...p, claimedHeroId: assignedHeroId };
           });
           const nextLobby: LobbyState = {
-            ...lobbyState,
+            ...latestLobby,
             players: nextPlayers,
             heroClaims: nextClaims,
             lockedSaveInfo: {
@@ -761,7 +763,7 @@ export const PlayerWindow: React.FC<PlayerWindowProps> = ({
   };
 
   return (
-    <div style={{ width: '100vw', height: '100vh', overflow: 'hidden', background: '#0b0e14', position: 'relative' }}>
+    <div style={{ width: '100vw', height: '100dvh', overflow: 'hidden', background: '#0b0e14', position: 'relative' }}>
       {renderContent()}
 
       {isPortraitMobile && (

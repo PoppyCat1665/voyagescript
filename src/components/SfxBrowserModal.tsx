@@ -495,7 +495,7 @@ export function SfxBrowserModal({
                         <button
                           type="button"
                           className="btn btn-sm btn-primary"
-                          disabled={isBusy}
+                          disabled={busyKey !== null}
                           onClick={() => handleImportCc0(item)}
                         >
                           {isBusy ? <Loader2 size={12} className="spin" /> : <Plus size={12} />}
@@ -634,7 +634,7 @@ export function SfxBrowserModal({
                                   <button
                                     type="button"
                                     className="btn btn-sm btn-primary"
-                                    disabled={isBusy}
+                                    disabled={busyKey !== null}
                                     onClick={() => handleImportArchiveFile(item, f)}
                                   >
                                     {isBusy ? <Loader2 size={11} className="spin" /> : <Plus size={11} />}

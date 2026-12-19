@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.8.0-dev1';
+export const APP_VERSION = 'v3.8.0-dev2';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,18 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.8.0-dev2',
+    date: '2026-12-18',
+    type: 'fix',
+    title: 'Full Audit Fixes: Combat Flow, Field/IO Validation, P2P Sync & Mobile UI',
+    highlights: [
+      '**Combat Flow & Signed SP (`PlayAdventure.tsx`, `EncounterRunner.tsx`, `RadialCombatToken.tsx`, `levelUpEngine.ts`, `encounterEngine.ts`, `scriptRunner.ts`):** Added Host/Peer action-lock guards for `CombatActionIntent`, fixed missing `.radial-hud-svg` class and RAF radial fallback radius, cleared luck timers on combat exit, fixed melee walk-up ordering when `targetId` is omitted, fixed Enemy AI AoE `expandSkillBlocksForTarget`, delayed split-world melee/peer luck broadcasts for sync, clamped SP into `[minSp, maxSp]` (`-45..45`) across init/save/cost/level-up/ambush/targeting, and guarded post-victory HUD labels.',
+      '**Field Editor & `.vsf`/`.vss`/`.vsp` Validation (`fieldCodec.ts`, `fieldRenderer.ts`, `FieldEditor.tsx`, `FieldResonancePicker.tsx`, `scenarioIO.ts`, `scenarioMigration.ts`, `particleEngine.ts`, `MediaPoolManager.tsx`, `SfxBrowserModal.tsx`):** Disambiguated duplicate/non-ASCII `.vss` entity filenames, round-tripped `globalMonsterDefeat`, skipped macOS `._*` metadata, validated `.vsp` `worldChecksum` & `playerPos`, hardened `.vsf` colors/URLs/prototype keys, fixed looping/simultaneous Field triggers and image cache eviction, fixed `extractVideoFrames` hangs, embedded picked local `.vsf` presets into scenarios, sanitized `NaN`/`Infinity` particle fields, and serialized SFX browser imports.',
+      '**P2P Multiplayer Sync (`worker.ts`, `p2pTransport.ts`, `PlayerWindow.tsx`, `PlayAdventure.tsx`, `encounterEngine.ts`):** Suppressed spurious `peer-leave` on Cloudflare Relay reconnect, preserved pending `readyPromise` in `resetReadyWaiter`, fixed Host consumable hero wipe in split-world combat, added `peerHeroWorldsDirtyRef` so idle hosts broadcast peer movement, prevented Boss Ready Check self-bypass, isolated Host `inCombat` from split-world peers, resolved split-world map placements, fixed stale `displayName`/`lobbyState` closures, handled peer events/decorations/traps/escape bonus turns, prevented duplicate chest/floor pickups, fixed banner overwrites, and cleaned up orphaned 0-hero encounters.',
+      '**Mobile UI, Floating Joystick & Crash Resilience (`FloatingJoystick.tsx`, `NpcDialogueOverlay.tsx`, `PlayAdventure.tsx`, `FieldEditor.tsx`, `MapEditor.tsx`, `PartyMenuModal.tsx`, `SettingsModal.tsx`, `index.html`, `index.css`, `App.tsx`):** Reset joystick vector on unmount/`lostpointercapture`/`blur`/`visibilitychange`/resize and clamped ring inside bounds, synced `FloatingJoystick` toggle with action buttons, allowed spectator dialogue pass-through, switched `100vh` → `100dvh` with `viewport-fit=cover` safe-area insets, made `FieldEditor` stack cleanly on mobile, fixed `844×390` `Equip` button and toolbar clipping, fit-scaled 3+ compact radial combat rows, enabled touch drag-painting in `MapEditor`, added missing `.modal-backdrop`/`.modal-card`/disabled button CSS, fixed invisible SP bar in `PartyMenuModal`, added `Escape` close to `SettingsModal`, and wrapped lazy routes/tabs in `ChunkErrorBoundary`.',
+    ],
+  },
   {
     version: 'v3.8.0-dev1',
     date: '2026-12-17',

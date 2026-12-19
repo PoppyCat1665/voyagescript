@@ -32,40 +32,45 @@ export function migrateLegacyScope(scope: string | undefined): string | undefine
 
 export function migrateEffectBlocks(blocks: EffectBlock[] | undefined): EffectBlock[] | undefined {
   if (!Array.isArray(blocks)) return blocks;
-  return blocks.map((b) => {
-    const next = { ...b } as Record<string, unknown>;
-    if (typeof next.scope === 'string') {
-      next.scope = migrateLegacyScope(next.scope);
-    }
-    if (typeof next.targetScope === 'string') {
-      next.targetScope = migrateLegacyScope(next.targetScope);
-    }
-    if (Array.isArray(next.onHeads)) {
-      next.onHeads = migrateEffectBlocks(next.onHeads as EffectBlock[]);
-    }
-    if (Array.isArray(next.onTails)) {
-      next.onTails = migrateEffectBlocks(next.onTails as EffectBlock[]);
-    }
-    if (Array.isArray(next.children)) {
-      next.children = migrateEffectBlocks(next.children as EffectBlock[]);
-    }
-    if (Array.isArray(next.thenBlocks)) {
-      next.thenBlocks = migrateEffectBlocks(next.thenBlocks as EffectBlock[]);
-    }
-    if (Array.isArray(next.elseBlocks)) {
-      next.elseBlocks = migrateEffectBlocks(next.elseBlocks as EffectBlock[]);
-    }
-    if (Array.isArray(next.elifBranches)) {
-      next.elifBranches = (next.elifBranches as Array<{ condition: unknown; blocks: EffectBlock[] }>).map((br) => ({
-        ...br,
-        blocks: migrateEffectBlocks(br.blocks) ?? [],
-      }));
-    }
-    return next as EffectBlock;
-  });
+  return blocks
+    .filter((b): b is EffectBlock => Boolean(b && typeof b === 'object'))
+    .map((b) => {
+      const next = { ...b } as Record<string, unknown>;
+      if (typeof next.scope === 'string') {
+        next.scope = migrateLegacyScope(next.scope);
+      }
+      if (typeof next.targetScope === 'string') {
+        next.targetScope = migrateLegacyScope(next.targetScope);
+      }
+      if (Array.isArray(next.onHeads)) {
+        next.onHeads = migrateEffectBlocks(next.onHeads as EffectBlock[]);
+      }
+      if (Array.isArray(next.onTails)) {
+        next.onTails = migrateEffectBlocks(next.onTails as EffectBlock[]);
+      }
+      if (Array.isArray(next.children)) {
+        next.children = migrateEffectBlocks(next.children as EffectBlock[]);
+      }
+      if (Array.isArray(next.thenBlocks)) {
+        next.thenBlocks = migrateEffectBlocks(next.thenBlocks as EffectBlock[]);
+      }
+      if (Array.isArray(next.elseBlocks)) {
+        next.elseBlocks = migrateEffectBlocks(next.elseBlocks as EffectBlock[]);
+      }
+      if (Array.isArray(next.elifBranches)) {
+        next.elifBranches = (next.elifBranches as Array<{ condition: unknown; blocks: EffectBlock[] }>)
+          .filter((br) => Boolean(br && typeof br === 'object'))
+          .map((br) => ({
+            ...br,
+            blocks: migrateEffectBlocks(br.blocks) ?? [],
+          }));
+      }
+      return next as EffectBlock;
+    });
 }
 
 export function migrateSkill(skill: Skill): Skill {
+  if (!skill || typeof skill !== 'object') return skill;
   const rawTarget = skill.target as string;
   const target = SKILL_TARGET_MAP[rawTarget] ?? skill.target;
   return {
@@ -75,18 +80,39 @@ export function migrateSkill(skill: Skill): Skill {
   };
 }
 
+function sanitizeParticleRecord(raw: unknown): Scenario['particles'] {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const out: NonNullable<Scenario['particles']> = {};
+  for (const [id, entry] of Object.entries(raw as Record<string, unknown>)) {
+    if (id === '__proto__' || id === 'constructor' || id === 'prototype') continue;
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const rec = { ...(entry as Record<string, unknown>) };
+    for (const [k, v] of Object.entries(rec)) {
+      if (typeof v === 'number' && !Number.isFinite(v)) {
+        delete rec[k];
+      }
+    }
+    out[id] = rec as unknown as NonNullable<Scenario['particles']>[string];
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 function migrateHero(rawHero: Record<string, unknown>): Hero {
   const h = rawHero as unknown as Hero & { onEnemyDefeat?: EffectBlock[] };
   const { onEnemyDefeat, ...rest } = h;
   const onMonsterDefeat = migrateEffectBlocks(h.onMonsterDefeat ?? onEnemyDefeat);
   return {
     ...rest,
-    skills: Array.isArray(h.skills) ? h.skills.map(migrateSkill) : [],
+    skills: Array.isArray(h.skills)
+      ? h.skills.filter((s): s is Skill => Boolean(s && typeof s === 'object')).map(migrateSkill)
+      : [],
     levelUpRewards: Array.isArray(h.levelUpRewards)
-      ? h.levelUpRewards.map((r) => ({
-          ...r,
-          skill: r.skill ? migrateSkill(r.skill) : r.skill,
-        }))
+      ? h.levelUpRewards
+          .filter((r) => Boolean(r && typeof r === 'object'))
+          .map((r) => ({
+            ...r,
+            skill: r.skill && typeof r.skill === 'object' ? migrateSkill(r.skill) : r.skill,
+          }))
       : h.levelUpRewards,
     onTurnStart: migrateEffectBlocks(h.onTurnStart),
     onTurnEnd: migrateEffectBlocks(h.onTurnEnd),
@@ -102,7 +128,9 @@ function migrateMonster(rawMonster: Record<string, unknown>): Monster {
   const m = rawMonster as unknown as Monster;
   return {
     ...m,
-    combatSkills: Array.isArray(m.combatSkills) ? m.combatSkills.map(migrateSkill) : [],
+    combatSkills: Array.isArray(m.combatSkills)
+      ? m.combatSkills.filter((s): s is Skill => Boolean(s && typeof s === 'object')).map(migrateSkill)
+      : [],
     onTurnStart: migrateEffectBlocks(m.onTurnStart),
     onTurnEnd: migrateEffectBlocks(m.onTurnEnd),
     onCombatStart: migrateEffectBlocks(m.onCombatStart),
@@ -128,6 +156,8 @@ export function migrateLegacyScenario(raw: unknown): Scenario {
     characters: _legacyChars,
     enemies: _legacyEnemies,
     globalEnemyDefeat: legacyGlobalEnemyDefeat,
+    fieldPresets: _rawFieldPresets,
+    particles: rawParticles,
     ...rest
   } = obj;
 
@@ -143,10 +173,12 @@ export function migrateLegacyScenario(raw: unknown): Scenario {
   };
 
   const migrateMap = (m: ScenarioMap | undefined): ScenarioMap | undefined => {
-    if (!m || typeof m !== 'object') return m;
+    if (!m || typeof m !== 'object') return undefined;
     return {
       ...m,
-      placements: Array.isArray(m.placements) ? m.placements.map(migratePlacement) : [],
+      placements: Array.isArray(m.placements)
+        ? m.placements.filter((p): p is MapPlacement => Boolean(p && typeof p === 'object')).map(migratePlacement)
+        : [],
     };
   };
 
@@ -160,11 +192,14 @@ export function migrateLegacyScenario(raw: unknown): Scenario {
 
   const migratedMap = obj.map ? migrateMap(obj.map as ScenarioMap) : undefined;
   const migratedMaps = Array.isArray(obj.maps)
-    ? (obj.maps as ScenarioMap[]).map((m) => migrateMap(m)!)
+    ? (obj.maps as ScenarioMap[])
+        .map((m) => migrateMap(m))
+        .filter((m): m is ScenarioMap => Boolean(m))
     : undefined;
 
   const migratedFieldPresets =
     obj.fieldPresets !== undefined ? validateFieldPresetsRecord(obj.fieldPresets) : undefined;
+  const migratedParticles = rawParticles !== undefined ? sanitizeParticleRecord(rawParticles) : undefined;
 
   return {
     ...(rest as unknown as Scenario),
@@ -172,8 +207,13 @@ export function migrateLegacyScenario(raw: unknown): Scenario {
     ...(migratedMap !== undefined ? { map: migratedMap } : {}),
     ...(migratedMaps !== undefined ? { maps: migratedMaps } : {}),
     ...(migratedFieldPresets !== undefined ? { fieldPresets: migratedFieldPresets } : {}),
-    heroes: rawHeroes.map((h) => migrateHero(h as Record<string, unknown>)),
-    monsters: rawMonsters.map((m) => migrateMonster(m as Record<string, unknown>)),
+    ...(migratedParticles !== undefined ? { particles: migratedParticles } : {}),
+    heroes: rawHeroes
+      .filter((h): h is Record<string, unknown> => Boolean(h && typeof h === 'object'))
+      .map((h) => migrateHero(h)),
+    monsters: rawMonsters
+      .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === 'object'))
+      .map((m) => migrateMonster(m)),
     globalTurnStart: migrateEffectBlocks(obj.globalTurnStart as EffectBlock[] | undefined),
     globalTurnEnd: migrateEffectBlocks(obj.globalTurnEnd as EffectBlock[] | undefined),
     globalCombatStart: migrateEffectBlocks(obj.globalCombatStart as EffectBlock[] | undefined),

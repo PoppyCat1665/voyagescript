@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BookOpen, History, RotateCcw, Settings, User, Volume2, VolumeX, Wifi, X } from 'lucide-react';
 import { audioEngine, type AudioSettings } from '../engine/audioEngine';
 import { APP_VERSION } from '../data/changelog';
@@ -21,6 +21,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const [audio, setAudio] = useState<AudioSettings>(() => audioEngine.getSettings());
   const [nameDraft, setNameDraft] = useState<string>(displayName);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const syncAudio = () => setAudio(audioEngine.getSettings());
 

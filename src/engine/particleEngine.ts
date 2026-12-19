@@ -281,48 +281,53 @@ export class ParticleSystem {
     rotationDeg = 0,
     scale = 1
   ): void {
+    const finite = (v: unknown, fb: number): number =>
+      typeof v === 'number' && Number.isFinite(v) ? v : fb;
+    const safeScale = finite(scale, 1);
     const p = this.allocateSlot();
-    const minLife = Math.max(0.05, cfg.lifetimeMin);
-    const maxLife = Math.max(minLife, cfg.lifetimeMax);
+    const minLife = Math.max(0.05, finite(cfg.lifetimeMin, 0.4));
+    const maxLife = Math.max(minLife, finite(cfg.lifetimeMax, minLife));
     const life = minLife + Math.random() * (maxLife - minLife);
 
-    const halfSpread = cfg.spread * 0.5;
-    const emitAngleDeg = cfg.angle + rotationDeg + (Math.random() * 2 - 1) * halfSpread;
+    const spread = finite(cfg.spread, 360);
+    const halfSpread = spread * 0.5;
+    const emitAngleDeg = finite(cfg.angle, 0) + finite(rotationDeg, 0) + (Math.random() * 2 - 1) * halfSpread;
     const emitRad = emitAngleDeg * DEG_TO_RAD;
-    const spd = cfg.speedStart * scale;
+    const speedStart = finite(cfg.speedStart, 0) * safeScale;
+    const speedEnd = finite(cfg.speedEnd, speedStart) * safeScale;
 
-    const variance = (Math.random() * 2 - 1) * cfg.sizeVariance;
+    const variance = (Math.random() * 2 - 1) * finite(cfg.sizeVariance, 0);
     const [r1, g1, b1] = parseHexColor(cfg.colorStart);
     const [r2, g2, b2] = parseHexColor(cfg.colorEnd);
 
     p.active = true;
-    p.x = x;
-    p.y = y;
-    p.originX = x;
-    p.originY = y;
-    p.vx = Math.cos(emitRad) * spd;
-    p.vy = Math.sin(emitRad) * spd;
+    p.x = finite(x, 0);
+    p.y = finite(y, 0);
+    p.originX = p.x;
+    p.originY = p.y;
+    p.vx = Math.cos(emitRad) * speedStart;
+    p.vy = Math.sin(emitRad) * speedStart;
     p.age = 0;
     p.lifetime = life;
-    p.speedStart = cfg.speedStart * scale;
-    p.speedEnd = cfg.speedEnd * scale;
-    p.gravityX = cfg.gravityX * scale;
-    p.gravityY = cfg.gravityY * scale;
-    p.radialAccel = cfg.radialAccel * scale;
-    p.tangentialAccel = cfg.tangentialAccel * scale;
-    p.sizeStart = Math.max(1, (cfg.sizeStart + variance) * scale);
-    p.sizeEnd = Math.max(0, (cfg.sizeEnd + variance * 0.5) * scale);
+    p.speedStart = speedStart;
+    p.speedEnd = speedEnd;
+    p.gravityX = finite(cfg.gravityX, 0) * safeScale;
+    p.gravityY = finite(cfg.gravityY, 0) * safeScale;
+    p.radialAccel = finite(cfg.radialAccel, 0) * safeScale;
+    p.tangentialAccel = finite(cfg.tangentialAccel, 0) * safeScale;
+    p.sizeStart = Math.max(1, (finite(cfg.sizeStart, 6) + variance) * safeScale);
+    p.sizeEnd = Math.max(0, (finite(cfg.sizeEnd, 1) + variance * 0.5) * safeScale);
     p.angle = emitRad;
-    p.spinStart = cfg.spinStart * DEG_TO_RAD;
-    p.spinEnd = cfg.spinEnd * DEG_TO_RAD;
+    p.spinStart = finite(cfg.spinStart, 0) * DEG_TO_RAD;
+    p.spinEnd = finite(cfg.spinEnd, 0) * DEG_TO_RAD;
     p.r1 = r1;
     p.g1 = g1;
     p.b1 = b1;
-    p.a1 = Math.max(0, Math.min(1, cfg.alphaStart));
+    p.a1 = Math.max(0, Math.min(1, finite(cfg.alphaStart, 1)));
     p.r2 = r2;
     p.g2 = g2;
     p.b2 = b2;
-    p.a2 = Math.max(0, Math.min(1, cfg.alphaEnd));
+    p.a2 = Math.max(0, Math.min(1, finite(cfg.alphaEnd, 0)));
     p.shape = cfg.shape;
     p.blendMode = cfg.blendMode;
     p.customSpriteUrl = cfg.customSpriteUrl ?? '';

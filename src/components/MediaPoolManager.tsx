@@ -238,7 +238,8 @@ export const MediaPoolManager: React.FC<MediaPoolManagerProps> = ({
   const handleReplaceAudio = (files: FileList | null) => {
     if (!files || files.length === 0 || !replacingAudioId) return;
     const file = files[0];
-    if (!file.type.startsWith('audio/')) return;
+    const isAudioExt = /\.(mp3|wav|ogg|m4a|flac|aac|webm)$/i.test(file.name);
+    if (!file.type.startsWith('audio/') && !isAudioExt) return;
     const targetId = replacingAudioId;
     setReplacingAudioId(null);
     const reader = new FileReader();
@@ -249,7 +250,7 @@ export const MediaPoolManager: React.FC<MediaPoolManagerProps> = ({
           m.id === targetId
             ? {
                 ...m,
-                mimeType: file.type,
+                mimeType: file.type || 'audio/mpeg',
                 dataUrl: reader.result as string,
               }
             : m

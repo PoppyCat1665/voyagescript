@@ -825,7 +825,7 @@ export const PartyMenuModal: React.FC<PartyMenuModalProps> = ({
                                         <div className="hp-bar-fill" style={{ width: `${hpPct}%` }} />
                                       </div>
                                       <div className="hp-bar-bg" style={{ height: 4 }}>
-                                        <div className="sp-bar-fill" style={{ width: `${spPct}%` }} />
+                                        <div className="hp-bar-fill" style={{ width: `${spPct}%`, background: '#38bdf8' }} />
                                       </div>
                                       <div className="hp-bar-bg" style={{ height: 4 }}>
                                         <div style={{ width: `${manaPct}%`, height: '100%', background: '#a855f7', borderRadius: 999 }} />

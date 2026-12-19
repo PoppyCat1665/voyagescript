@@ -119,6 +119,7 @@ export const RadialCombatToken: React.FC<RadialCombatTokenProps> = ({
         }}
       >
         <svg
+          className="radial-hud-svg"
           width={svgSize}
           height={svgSize}
           viewBox={`0 0 ${svgSize} ${svgSize}`}

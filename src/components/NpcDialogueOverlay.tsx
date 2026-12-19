@@ -387,7 +387,10 @@ export const NpcDialogueOverlay: React.FC<NpcDialogueOverlayProps> = ({
       aria-label={`Dialogue with ${speakerName}`}
       aria-hidden={!isShown}
     >
-      <div className={`npc-dialogue-shell ${isShown ? 'open' : ''}`}>
+      <div
+        className={`npc-dialogue-shell ${isShown ? 'open' : ''}`}
+        style={!rendered.view.canControl ? { pointerEvents: 'none' } : undefined}
+      >
         <NpcDialogueCard
           key={cardKey}
           view={rendered.view}

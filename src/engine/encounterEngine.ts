@@ -28,10 +28,13 @@ export const DEFAULT_WANDER_SPEED = 1.65;
  * Single source of truth for SP-weighted ambush coin-flip probability.
  * Clamped to [15, 90], or 85 when spMax <= 0.
  */
-export function computeSpHeadsChancePct(spCur: number, spMax: number): number {
-  if (!Number.isFinite(spMax) || spMax <= 0) return 85;
+export function computeSpHeadsChancePct(spCur: number, spMax: number, spMin = 0): number {
+  if (!Number.isFinite(spMax) || (spMin === 0 && spMax <= 0)) return 85;
   if (!Number.isFinite(spCur)) return 15;
-  return Math.max(15, Math.min(90, Math.round(25 + (spCur / spMax) * 60)));
+  const range = spMax - spMin;
+  if (range <= 0) return 85;
+  const ratio = (spCur - spMin) / range;
+  return Math.max(15, Math.min(90, Math.round(25 + ratio * 60)));
 }
 
 /**
@@ -194,7 +197,10 @@ function spawnEnemyCombatantsFromInstance(
       currentHp: startHp,
       maxSp: tmpl.maxSp ?? 100,
       minSp: tmpl.minSp,
-      currentSp: tmpl.startSp ?? tmpl.maxSp ?? 100,
+      currentSp: Math.max(
+        tmpl.minSp ?? 0,
+        Math.min(tmpl.maxSp ?? 100, tmpl.startSp ?? tmpl.maxSp ?? 100)
+      ),
       spRegen: tmpl.spRegen ?? 15,
       maxMana: tmpl.maxMana ?? 50,
       currentMana: tmpl.maxMana ?? 50,
@@ -1049,7 +1055,8 @@ export function drainPendingJoinersPostAction(
         // SP-weighted ambush coin flip
         const headsChancePct = computeSpHeadsChancePct(
           joiningHero.currentSp ?? 0,
-          joiningHero.maxSp ?? 0
+          joiningHero.maxSp ?? 0,
+          joiningHero.minSp ?? 0
         );
         const coinResult = tossCoin(rng, headsChancePct);
         const livingEnemies = combatants.filter((c) => c.kind === 'monster' && c.currentHp > 0);
@@ -1295,12 +1302,19 @@ export function reconnectHeroToHost(
       (j) => !(j.kind === 'hero' && j.heroId === input.heroId)
     );
 
-    nextEncounters[encId] = {
-      ...enc,
-      combatants: nextCombatants,
-      turnIndex: nextTurnIndex,
-      pendingJoiners: nextPendingJoiners,
-    };
+    const hasRemainingHero =
+      nextCombatants.some((c) => c.kind === 'hero') ||
+      nextPendingJoiners.some((j) => j.kind === 'hero');
+    if (!hasRemainingHero) {
+      delete nextEncounters[encId];
+    } else {
+      nextEncounters[encId] = {
+        ...enc,
+        combatants: nextCombatants,
+        turnIndex: nextTurnIndex,
+        pendingJoiners: nextPendingJoiners,
+      };
+    }
     encountersChanged = true;
   }
 

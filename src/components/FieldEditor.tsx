@@ -138,8 +138,23 @@ async function extractVideoFrames(
 
   try {
     await new Promise<void>((resolve, reject) => {
-      video.onloadedmetadata = () => resolve();
-      video.onerror = () => reject(new Error(`Failed to load video ${file.name}`));
+      const timeout = window.setTimeout(
+        () => reject(new Error(`Timed out loading video ${file.name}`)),
+        10000
+      );
+      const cleanup = () => {
+        window.clearTimeout(timeout);
+        video.onloadeddata = null;
+        video.onerror = null;
+      };
+      video.onloadeddata = () => {
+        cleanup();
+        resolve();
+      };
+      video.onerror = () => {
+        cleanup();
+        reject(new Error(`Failed to load video ${file.name}`));
+      };
     });
 
     const duration = Math.max(0.1, Math.min(video.duration || 5, maxFrames / Math.max(1, sampleFps)));
@@ -154,19 +169,37 @@ async function extractVideoFrames(
     const frames: string[] = [];
     const step = 1 / Math.max(1, sampleFps);
     for (let t = 0; t < duration && frames.length < maxFrames; t += step) {
-      video.currentTime = t;
-      await new Promise<void>((resolve) => {
-        const onSeeked = () => {
-          video.removeEventListener('seeked', onSeeked);
-          resolve();
-        };
-        video.addEventListener('seeked', onSeeked);
-      });
+      const alreadyAtTarget = Math.abs(video.currentTime - t) < 0.001 && video.readyState >= 2;
+      if (!alreadyAtTarget) {
+        await new Promise<void>((resolve, reject) => {
+          const timeout = window.setTimeout(() => {
+            cleanup();
+            reject(new Error(`Timed out seeking video frame at ${t.toFixed(2)}s`));
+          }, 2500);
+          const onSeeked = () => {
+            cleanup();
+            resolve();
+          };
+          const onError = () => {
+            cleanup();
+            reject(new Error(`Failed to decode video frame at ${t.toFixed(2)}s`));
+          };
+          const cleanup = () => {
+            window.clearTimeout(timeout);
+            video.removeEventListener('seeked', onSeeked);
+            video.removeEventListener('error', onError);
+          };
+          video.addEventListener('seeked', onSeeked);
+          video.addEventListener('error', onError);
+          video.currentTime = t;
+        });
+      }
       ctx.drawImage(video, 0, 0, w, h);
       frames.push(canvas.toDataURL('image/webp', 0.72));
     }
     return { frames, width: w, height: h };
   } finally {
+    video.src = '';
     URL.revokeObjectURL(objUrl);
   }
 }
@@ -578,18 +611,17 @@ export const FieldEditor: React.FC<FieldEditorProps> = ({
 
       {/* Main 3-Column Workspace */}
       <div
+        className="field-editor-workspace"
         style={{
           flex: 1,
           minHeight: 0,
-          display: 'grid',
-          gridTemplateColumns: 'minmax(240px, 270px) 1fr minmax(260px, 300px)',
           gap: 8,
           padding: 8,
         }}
       >
         {/* Left Panel: Assets & Layer Stack */}
         <aside
-          className="card"
+          className="card field-editor-panel"
           style={{
             margin: 0,
             padding: 10,
@@ -597,7 +629,6 @@ export const FieldEditor: React.FC<FieldEditorProps> = ({
             flexDirection: 'column',
             gap: 10,
             overflowY: 'auto',
-            maxHeight: 'calc(100dvh - 220px)',
           }}
         >
           <div>
@@ -906,12 +937,11 @@ export const FieldEditor: React.FC<FieldEditorProps> = ({
 
         {/* Right Panel: Layer Inspector */}
         <aside
-          className="card"
+          className="card field-editor-panel"
           style={{
             margin: 0,
             padding: 10,
             overflowY: 'auto',
-            maxHeight: 'calc(100dvh - 220px)',
             display: 'flex',
             flexDirection: 'column',
             gap: 8,

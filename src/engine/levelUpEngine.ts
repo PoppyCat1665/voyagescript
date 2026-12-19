@@ -87,9 +87,10 @@ export function applyHeroLevelUpMilestones(
     }
     if (sp !== 0) {
       const baseMaxSp = nextUnit.maxSp ?? 0;
+      const baseMinSp = nextUnit.minSp ?? 0;
       const baseCurSp = nextUnit.currentSp ?? baseMaxSp;
-      nextUnit.maxSp = Math.max(0, baseMaxSp + sp);
-      nextUnit.currentSp = Math.max(0, Math.min(nextUnit.maxSp, baseCurSp + Math.max(0, sp)));
+      nextUnit.maxSp = Math.max(baseMinSp, baseMaxSp + sp);
+      nextUnit.currentSp = Math.max(baseMinSp, Math.min(nextUnit.maxSp, baseCurSp + Math.max(0, sp)));
       summary.bonusSp += sp;
     }
     if (mana !== 0) {

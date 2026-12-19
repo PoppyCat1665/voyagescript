@@ -384,7 +384,6 @@ export class FieldRenderer {
   private frameImageCache = new Map<string, HTMLImageElement[]>();
   private sampleCanvas: HTMLCanvasElement;
   private sampleCtx: CanvasRenderingContext2D;
-  private lastTriggerTime = -1;
   private onTimeUpdate?: (time: number) => void;
   private width = 0;
   private height = 0;
@@ -403,8 +402,12 @@ export class FieldRenderer {
   }
 
   public setPreset(preset: VsfFieldPreset | null): void {
-    const changed = this.preset?.fieldId !== preset?.fieldId || this.preset !== preset;
+    const fieldIdChanged = this.preset?.fieldId !== preset?.fieldId;
+    const changed = fieldIdChanged || this.preset !== preset;
     this.preset = preset;
+    if (fieldIdChanged) {
+      this.layerRuntimes.clear();
+    }
     if (changed) {
       this.warmAssets(preset);
     }
@@ -487,6 +490,13 @@ export class FieldRenderer {
   }
 
   private warmAssets(preset: VsfFieldPreset | null): void {
+    const activeIds = new Set(preset ? Object.keys(preset.assets) : []);
+    for (const key of this.imageCache.keys()) {
+      if (!activeIds.has(key)) this.imageCache.delete(key);
+    }
+    for (const key of this.frameImageCache.keys()) {
+      if (!activeIds.has(key)) this.frameImageCache.delete(key);
+    }
     if (!preset) return;
     for (const asset of Object.values(preset.assets)) {
       if (asset.dataUrl && !this.imageCache.has(asset.id)) {
@@ -522,14 +532,13 @@ export class FieldRenderer {
   }
 
   private processTriggers(prev: number, next: number): void {
-    if (!this.preset || this.preset.triggers.length === 0) return;
+    if (!this.preset || this.preset.triggers.length === 0 || prev === next) return;
     const looped = next < prev;
     for (const trig of this.preset.triggers) {
       const hit = looped
-        ? trig.time >= prev || trig.time <= next
+        ? trig.time > prev || trig.time <= next
         : trig.time > prev && trig.time <= next;
-      if (!hit || Math.abs(this.lastTriggerTime - trig.time) < 0.01) continue;
-      this.lastTriggerTime = trig.time;
+      if (!hit) continue;
       const targets = trig.layerId
         ? this.preset.layers.filter((l) => l.id === trig.layerId)
         : this.preset.layers;
@@ -910,7 +919,7 @@ export class FieldRenderer {
     const { ctx } = this;
     const s = Math.max(1, size);
 
-    if (shape === 'sprite' && assetId) {
+    if (shape === 'sprite' && assetId && this.preset?.assets[assetId]) {
       const img = this.imageCache.get(assetId);
       if (img && img.complete && img.naturalWidth > 0) {
         ctx.drawImage(img, -s, -s, s * 2, s * 2);
@@ -1077,8 +1086,13 @@ export class FieldRenderer {
     }
 
     this.sampleCtx.clearRect(0, 0, cols, rows);
-    this.sampleCtx.drawImage(img, 0, 0, cols, rows);
-    const pixels = this.sampleCtx.getImageData(0, 0, cols, rows).data;
+    let pixels: Uint8ClampedArray;
+    try {
+      this.sampleCtx.drawImage(img, 0, 0, cols, rows);
+      pixels = this.sampleCtx.getImageData(0, 0, cols, rows).data;
+    } catch {
+      return;
+    }
 
     const { ctx, width, height } = this;
     const cx = width * 0.5 + evalState.x * width * 0.5;

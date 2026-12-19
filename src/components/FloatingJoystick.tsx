@@ -97,6 +97,8 @@ export const FloatingJoystick: React.FC<FloatingJoystickProps> = ({
   const atLimitRef = useRef(false);
   const fadeOutTimerRef = useRef<number | null>(null);
   const hintUnmountTimerRef = useRef<number | null>(null);
+  const onVectorChangeRef = useRef(onVectorChange);
+  onVectorChangeRef.current = onVectorChange;
 
   // Drive the knob with a direct transform so rapid pointer moves never wait
   // on (or force) a React render/layout pass.
@@ -105,10 +107,68 @@ export const FloatingJoystick: React.FC<FloatingJoystickProps> = ({
     if (el) el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
   };
 
+  const resetActiveDrag = (pointerId?: number) => {
+    if (
+      pointerId !== undefined &&
+      activePointerIdRef.current !== null &&
+      activePointerIdRef.current !== pointerId
+    ) {
+      return;
+    }
+    if (activePointerIdRef.current === null && pointerId !== undefined) return;
+    activePointerIdRef.current = null;
+    setActive(false);
+    setKnobVisual(0, 0);
+    atLimitRef.current = false;
+    setAtLimit(false);
+    onVectorChangeRef.current({ x: 0, y: 0, magnitude: 0 });
+    if (fadeOutTimerRef.current !== null) window.clearTimeout(fadeOutTimerRef.current);
+    fadeOutTimerRef.current = window.setTimeout(() => {
+      setRingMounted(false);
+    }, 150);
+  };
+
   useEffect(() => {
     return () => {
       if (fadeOutTimerRef.current !== null) window.clearTimeout(fadeOutTimerRef.current);
       if (hintUnmountTimerRef.current !== null) window.clearTimeout(hintUnmountTimerRef.current);
+      if (activePointerIdRef.current !== null) {
+        activePointerIdRef.current = null;
+        onVectorChangeRef.current({ x: 0, y: 0, magnitude: 0 });
+      }
+    };
+  }, []);
+
+  // Release stuck drag on window blur, visibility change, resize/orientation change, or stray window pointerup/cancel
+  useEffect(() => {
+    const handleCancelAll = () => {
+      if (activePointerIdRef.current !== null) {
+        resetActiveDrag();
+      }
+    };
+    const handleVisibility = () => {
+      if (document.hidden && activePointerIdRef.current !== null) {
+        resetActiveDrag();
+      }
+    };
+    const handlePointerEnd = (e: PointerEvent) => {
+      if (activePointerIdRef.current === e.pointerId) {
+        resetActiveDrag(e.pointerId);
+      }
+    };
+    window.addEventListener('blur', handleCancelAll);
+    window.addEventListener('resize', handleCancelAll);
+    window.addEventListener('orientationchange', handleCancelAll);
+    window.addEventListener('pointerup', handlePointerEnd);
+    window.addEventListener('pointercancel', handlePointerEnd);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('blur', handleCancelAll);
+      window.removeEventListener('resize', handleCancelAll);
+      window.removeEventListener('orientationchange', handleCancelAll);
+      window.removeEventListener('pointerup', handlePointerEnd);
+      window.removeEventListener('pointercancel', handlePointerEnd);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);
 
@@ -121,13 +181,13 @@ export const FloatingJoystick: React.FC<FloatingJoystickProps> = ({
       setKnobVisual(0, 0);
       atLimitRef.current = false;
       setAtLimit(false);
-      onVectorChange({ x: 0, y: 0, magnitude: 0 });
+      onVectorChangeRef.current({ x: 0, y: 0, magnitude: 0 });
       if (fadeOutTimerRef.current !== null) window.clearTimeout(fadeOutTimerRef.current);
       fadeOutTimerRef.current = window.setTimeout(() => {
         setRingMounted(false);
       }, 150);
     }
-  }, [disabled, enabled, active, onVectorChange]);
+  }, [disabled, enabled, active]);
 
   if (!enabled) return null;
 
@@ -141,7 +201,7 @@ export const FloatingJoystick: React.FC<FloatingJoystickProps> = ({
     setKnobVisual(0, 0);
     atLimitRef.current = false;
     setAtLimit(false);
-    onVectorChange({ x: 0, y: 0, magnitude: 0 });
+    onVectorChangeRef.current({ x: 0, y: 0, magnitude: 0 });
     if (fadeOutTimerRef.current !== null) window.clearTimeout(fadeOutTimerRef.current);
     fadeOutTimerRef.current = window.setTimeout(() => {
       setRingMounted(false);
@@ -165,8 +225,12 @@ export const FloatingJoystick: React.FC<FloatingJoystickProps> = ({
           e.stopPropagation();
 
           const rect = e.currentTarget.getBoundingClientRect();
-          const localX = e.clientX - rect.left;
-          const localY = e.clientY - rect.top;
+          const rawLocalX = e.clientX - rect.left;
+          const rawLocalY = e.clientY - rect.top;
+          const clampedX = Math.max(maxRadius, Math.min(Math.max(maxRadius, rect.width - maxRadius), rawLocalX));
+          const clampedY = Math.max(maxRadius, Math.min(Math.max(maxRadius, rect.height - maxRadius), rawLocalY));
+          const localX = rect.width > 0 ? clampedX : rawLocalX;
+          const localY = rect.height > 0 ? clampedY : rawLocalY;
 
           activePointerIdRef.current = e.pointerId;
           try {
@@ -195,19 +259,24 @@ export const FloatingJoystick: React.FC<FloatingJoystickProps> = ({
 
           const nextOrigin = { x: localX, y: localY };
           originRef.current = nextOrigin;
-          originClientRef.current = { x: e.clientX, y: e.clientY };
+          originClientRef.current = rect.width > 0
+            ? { x: rect.left + localX, y: rect.top + localY }
+            : { x: e.clientX, y: e.clientY };
           setOrigin(nextOrigin);
           setKnobVisual(0, 0);
           atLimitRef.current = false;
           setAtLimit(false);
           setRingMounted(true);
           setActive(true);
-          onVectorChange({ x: 0, y: 0, magnitude: 0 });
+          onVectorChangeRef.current({ x: 0, y: 0, magnitude: 0 });
         }}
         onPointerMove={(e) => {
           if (disabled) return;
           if (activePointerIdRef.current !== e.pointerId) return;
-          if (e.buttons === 0 && e.pointerType === 'mouse') return;
+          if (e.buttons === 0 && e.pointerType === 'mouse') {
+            releasePointer(e.pointerId);
+            return;
+          }
 
           // Use cached client-space origin instead of calling
           // getBoundingClientRect() on every move (forces layout of the map).
@@ -220,7 +289,7 @@ export const FloatingJoystick: React.FC<FloatingJoystickProps> = ({
             atLimitRef.current = computed.atLimit;
             setAtLimit(computed.atLimit);
           }
-          onVectorChange({
+          onVectorChangeRef.current({
             x: computed.x,
             y: computed.y,
             magnitude: computed.magnitude,
@@ -230,6 +299,9 @@ export const FloatingJoystick: React.FC<FloatingJoystickProps> = ({
           releasePointer(e.pointerId);
         }}
         onPointerCancel={(e) => {
+          releasePointer(e.pointerId);
+        }}
+        onLostPointerCapture={(e) => {
           releasePointer(e.pointerId);
         }}
         style={{

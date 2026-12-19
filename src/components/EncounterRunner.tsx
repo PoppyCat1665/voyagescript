@@ -26,6 +26,10 @@ export const EncounterRunner: React.FC<EncounterRunnerProps> = ({
 
   const spawnCharacter = (ch: Hero) => {
     const init = rollDice(20, 1, ch.level).total;
+    const maxSp = ch.maxSp ?? 100;
+    const minSp = ch.minSp ?? 0;
+    const startSp = Math.max(minSp, Math.min(maxSp, ch.startSp ?? maxSp));
+    const maxMana = ch.maxMana ?? 50;
     const next: CombatantState = {
       instanceId: `c_${ch.id}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 4)}`,
       sourceId: ch.id,
@@ -34,6 +38,12 @@ export const EncounterRunner: React.FC<EncounterRunnerProps> = ({
       level: ch.level,
       maxHp: ch.maxHp,
       currentHp: ch.maxHp,
+      maxSp,
+      minSp: ch.minSp,
+      currentSp: startSp,
+      spRegen: ch.spRegen ?? 15,
+      maxMana,
+      currentMana: maxMana,
       shield: 0,
       ac: ch.ac,
       initiative: init,
@@ -46,6 +56,10 @@ export const EncounterRunner: React.FC<EncounterRunnerProps> = ({
   const spawnEnemy = (en: Monster) => {
     const init = rollDice(20, 1, en.initiativeBonus).total;
     const count = combatants.filter((c) => c.sourceId === en.id).length + 1;
+    const maxSp = en.maxSp ?? 100;
+    const minSp = en.minSp ?? 0;
+    const startSp = Math.max(minSp, Math.min(maxSp, en.startSp ?? maxSp));
+    const maxMana = en.maxMana ?? 50;
     const next: CombatantState = {
       instanceId: `e_${en.id}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 4)}`,
       sourceId: en.id,
@@ -54,6 +68,12 @@ export const EncounterRunner: React.FC<EncounterRunnerProps> = ({
       level: en.level ?? 1,
       maxHp: en.maxHp,
       currentHp: en.maxHp,
+      maxSp,
+      minSp: en.minSp,
+      currentSp: startSp,
+      spRegen: en.spRegen ?? 15,
+      maxMana,
+      currentMana: maxMana,
       shield: 0,
       ac: en.ac,
       initiative: init,
@@ -66,6 +86,10 @@ export const EncounterRunner: React.FC<EncounterRunnerProps> = ({
   const loadStarterEncounter = () => {
     const list: CombatantState[] = [];
     heroes.forEach((ch) => {
+      const maxSp = ch.maxSp ?? 100;
+      const minSp = ch.minSp ?? 0;
+      const startSp = Math.max(minSp, Math.min(maxSp, ch.startSp ?? maxSp));
+      const maxMana = ch.maxMana ?? 50;
       list.push({
         instanceId: `c_${ch.id}_${Math.random().toString(36).slice(2, 5)}`,
         sourceId: ch.id,
@@ -74,6 +98,12 @@ export const EncounterRunner: React.FC<EncounterRunnerProps> = ({
         level: ch.level,
         maxHp: ch.maxHp,
         currentHp: ch.maxHp,
+        maxSp,
+        minSp: ch.minSp,
+        currentSp: startSp,
+        spRegen: ch.spRegen ?? 15,
+        maxMana,
+        currentMana: maxMana,
         shield: 0,
         ac: ch.ac,
         initiative: rollDice(20, 1, ch.level).total,
@@ -82,13 +112,24 @@ export const EncounterRunner: React.FC<EncounterRunnerProps> = ({
       });
     });
     enemies.forEach((en) => {
+      const maxSp = en.maxSp ?? 100;
+      const minSp = en.minSp ?? 0;
+      const startSp = Math.max(minSp, Math.min(maxSp, en.startSp ?? maxSp));
+      const maxMana = en.maxMana ?? 50;
       list.push({
         instanceId: `e_${en.id}_${Math.random().toString(36).slice(2, 5)}`,
         sourceId: en.id,
         kind: 'monster',
         name: en.name,
+        level: en.level ?? 1,
         maxHp: en.maxHp,
         currentHp: en.maxHp,
+        maxSp,
+        minSp: en.minSp,
+        currentSp: startSp,
+        spRegen: en.spRegen ?? 15,
+        maxMana,
+        currentMana: maxMana,
         shield: 0,
         ac: en.ac,
         initiative: rollDice(20, 1, en.initiativeBonus).total,

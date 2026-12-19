@@ -1061,6 +1061,7 @@ export function createCloudflareRelayTransportAdapterFactory(
     };
 
     const resetReadyWaiter = () => {
+      if (readyResolve !== null) return;
       readyPromise = new Promise<void>((resolve) => {
         readyResolve = resolve;
       });
