@@ -31,6 +31,7 @@ export interface ScriptExecutionResult {
   luckEvents?: LuckEvent[];
   combatMetrics?: ScriptCombatMetrics;
   campaignComplete?: CampaignCompletionTrigger;
+  revealedMinimapIds?: string[];
   npcActions?: NpcScriptAction[];
 }
 
@@ -300,6 +301,7 @@ export function executeEffectBlocks(
   const luckEvents: LuckEvent[] = [];
   const combatMetrics: ScriptCombatMetrics = { byActor: {}, byTarget: {} };
   let campaignComplete: CampaignCompletionTrigger | undefined;
+  const revealedMinimapIds: string[] = [];
   const npcActions: NpcScriptAction[] = [];
 
   const getActor = () => stateMap.get(actorInstanceId)!;
@@ -758,6 +760,14 @@ export function executeEffectBlocks(
           logs.push(`🏆 Campaign Completed: ${block.title || 'Victory!'}`);
           break;
         }
+        case 'reveal_minimap': {
+          const targetId = block.mapId?.trim() || '__current__';
+          if (!revealedMinimapIds.includes(targetId)) {
+            revealedMinimapIds.push(targetId);
+          }
+          logs.push(`🗺️ Minimap revealed${block.mapId ? `: ${block.mapId}` : ' (current area)'}`);
+          break;
+        }
         case 'move_npc': {
           npcActions.push({
             kind: 'move_npc',
@@ -864,6 +874,7 @@ export function executeEffectBlocks(
     luckEvents,
     combatMetrics,
     ...(campaignComplete ? { campaignComplete } : {}),
+    ...(revealedMinimapIds.length > 0 ? { revealedMinimapIds } : {}),
     ...(npcActions.length > 0 ? { npcActions } : {}),
   };
 }

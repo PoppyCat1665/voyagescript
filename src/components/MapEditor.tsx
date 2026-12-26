@@ -15,6 +15,8 @@ import type {
   ItemType,
   MapPlacement,
   MediaAsset,
+  MinimapConfig,
+  MinimapVisibilityMode,
   NpcDefinition,
   ParticleEmitterConfig,
   ScenarioMap,
@@ -25,6 +27,8 @@ import type {
 } from '../types/scenario';
 import { EffectBuilder } from './EffectBuilder';
 import { FieldResonancePicker } from './FieldResonancePicker';
+import { MapParticlesTab } from './MapParticlesTab';
+import { AmbientParticleCanvas } from './AmbientParticleCanvas';
 import { WorldPortalGraphModal } from './WorldPortalGraphModal';
 import { BUILTIN_TERRAINS, BUILTIN_TEXTURES, resolveTextureAsset } from '../data/builtinTextures';
 import { DialogueNodeGraphModal } from './DialogueNodeGraphModal';
@@ -107,7 +111,9 @@ export const MapEditor: React.FC<MapEditorProps> = ({
   onSaveFieldPreset,
 }) => {
   const [selectedMapId, setSelectedMapId] = useState<string>(maps[0]?.id ?? '');
-  const [paletteTab, setPaletteTab] = useState<'terrain' | 'tokens' | 'decorations'>('terrain');
+  const [paletteTab, setPaletteTab] = useState<'terrain' | 'tokens' | 'decorations' | 'particles'>('terrain');
+  const [previewAmbientParticles, setPreviewAmbientParticles] = useState(true);
+  const [pickingParticleAnchorId, setPickingParticleAnchorId] = useState<string | null>(null);
   const [decoSearch, setDecoSearch] = useState('');
   const [decoCategory, setDecoCategory] = useState<'All' | DecorationCategory>('All');
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
@@ -424,6 +430,91 @@ export const MapEditor: React.FC<MapEditorProps> = ({
               )}
             </select>
           </label>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, fontSize: '0.76rem', borderLeft: '1px solid var(--border)', paddingLeft: 8 }}>
+            <MapIcon size={13} color="var(--cyan)" />
+            <select
+              value={
+                !map.minimap
+                  ? 'default'
+                  : !map.minimap.enabled
+                    ? 'off'
+                    : map.minimap.visibilityMode
+              }
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === 'default') {
+                  updateCurrentMap({ ...map, minimap: undefined });
+                } else if (v === 'off') {
+                  updateCurrentMap({
+                    ...map,
+                    minimap: {
+                      ...(map.minimap ?? { visibilityMode: 'fog', revealRadius: 6, respectWalls: false }),
+                      enabled: false,
+                    },
+                  });
+                } else {
+                  const nextCfg: MinimapConfig = {
+                    enabled: true,
+                    visibilityMode: v as MinimapVisibilityMode,
+                    revealRadius: map.minimap?.revealRadius ?? 6,
+                    respectWalls: map.minimap?.respectWalls ?? false,
+                  };
+                  updateCurrentMap({ ...map, minimap: nextCfg });
+                }
+              }}
+              style={{ fontSize: '0.74rem' }}
+              title="Per-map Minimap override"
+            >
+              <option value="default">Minimap: Default</option>
+              <option value="off">Minimap: Disabled</option>
+              <option value="fog">Minimap: Fog of War</option>
+              <option value="revealed">Minimap: All Visible</option>
+              <option value="condition">Minimap: Reveal on Script</option>
+            </select>
+            {map.minimap?.enabled && map.minimap.visibilityMode !== 'revealed' && (
+              <>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 3, color: 'var(--muted)' }}>
+                  R:
+                  <input
+                    type="number"
+                    min={1}
+                    max={30}
+                    style={{ width: 44, fontSize: '0.72rem' }}
+                    value={map.minimap.revealRadius ?? 6}
+                    onChange={(e) =>
+                      updateCurrentMap({
+                        ...map,
+                        minimap: {
+                          ...map.minimap!,
+                          revealRadius: Math.max(1, Math.min(30, Number(e.target.value) || 6)),
+                        },
+                      })
+                    }
+                    title="Minimap reveal radius (tiles)"
+                  />
+                </label>
+                <label
+                  style={{ display: 'flex', alignItems: 'center', gap: 3, color: 'var(--muted)' }}
+                  title="Respect walls & blocksSight tiles when revealing fog (OFF by default to match top-down view)"
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(map.minimap.respectWalls)}
+                    onChange={(e) =>
+                      updateCurrentMap({
+                        ...map,
+                        minimap: {
+                          ...map.minimap!,
+                          respectWalls: e.target.checked,
+                        },
+                      })
+                    }
+                  />
+                  LoS
+                </label>
+              </>
+            )}
+          </div>
         </div>
         <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
           Tile Grid Editor (Play Mode renders seamlessly without grid lines).
@@ -432,13 +523,13 @@ export const MapEditor: React.FC<MapEditorProps> = ({
 
       <div className="split-layout-wide">
         <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: '68vh', overflowY: 'auto' }}>
-          {/* Palette Tabs: Terrain | Tokens | Decorations */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4 }}>
+          {/* Palette Tabs: Terrain | Tokens | Deco | Particles */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4 }}>
             <button
               type="button"
               className={`btn btn-sm ${paletteTab === 'terrain' ? 'btn-primary' : ''}`}
               onClick={() => setPaletteTab('terrain')}
-              style={{ justifyContent: 'center', fontSize: '0.76rem', padding: '5px 4px' }}
+              style={{ justifyContent: 'center', fontSize: '0.73rem', padding: '5px 3px' }}
             >
               Terrain
             </button>
@@ -446,7 +537,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
               type="button"
               className={`btn btn-sm ${paletteTab === 'tokens' ? 'btn-primary' : ''}`}
               onClick={() => setPaletteTab('tokens')}
-              style={{ justifyContent: 'center', fontSize: '0.76rem', padding: '5px 4px' }}
+              style={{ justifyContent: 'center', fontSize: '0.73rem', padding: '5px 3px' }}
             >
               Tokens
             </button>
@@ -454,11 +545,36 @@ export const MapEditor: React.FC<MapEditorProps> = ({
               type="button"
               className={`btn btn-sm ${paletteTab === 'decorations' ? 'btn-primary' : ''}`}
               onClick={() => setPaletteTab('decorations')}
-              style={{ justifyContent: 'center', fontSize: '0.76rem', padding: '5px 4px' }}
+              style={{ justifyContent: 'center', fontSize: '0.73rem', padding: '5px 3px' }}
             >
-              Deco ({DECORATIONS.length})
+              Deco
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${paletteTab === 'particles' ? 'btn-primary' : ''}`}
+              onClick={() => setPaletteTab('particles')}
+              style={{ justifyContent: 'center', fontSize: '0.73rem', padding: '5px 3px' }}
+            >
+              Particles
             </button>
           </div>
+
+          {paletteTab === 'particles' && (
+            <MapParticlesTab
+              mapWidth={map.width}
+              mapHeight={map.height}
+              layers={map.ambientParticles ?? []}
+              globalParticles={particles}
+              previewEnabled={previewAmbientParticles}
+              pickingLayerId={pickingParticleAnchorId}
+              onTogglePreview={() => setPreviewAmbientParticles((v) => !v)}
+              onStartPickAnchor={(layerId) => setPickingParticleAnchorId(layerId)}
+              onChangeLayers={(ambientParticles) =>
+                updateCurrentMap({ ...map, ambientParticles })
+              }
+              onOpenFullEditor={onOpenParticleEditor}
+            />
+          )}
 
           {paletteTab === 'decorations' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -985,6 +1101,7 @@ export const MapEditor: React.FC<MapEditorProps> = ({
         <div className="card" style={{ overflow: 'auto', maxHeight: '68vh' }}>
           <div
             style={{
+              position: 'relative',
               display: 'grid',
               gridTemplateColumns: `repeat(${map.width}, ${tilePx}px)`,
               gap: tilePx >= 24 ? 2 : 1,
@@ -1002,6 +1119,21 @@ export const MapEditor: React.FC<MapEditorProps> = ({
               }
             }}
           >
+            {previewAmbientParticles && (map.ambientParticles?.length ?? 0) > 0 && (() => {
+              const gap = tilePx >= 24 ? 2 : 1;
+              const gridW = map.width * tilePx + Math.max(0, map.width - 1) * gap;
+              const gridH = map.height * tilePx + Math.max(0, map.height - 1) * gap;
+              return (
+                <AmbientParticleCanvas
+                  layers={map.ambientParticles ?? []}
+                  globalParticles={particles}
+                  width={gridW}
+                  height={gridH}
+                  tilePx={tilePx + gap}
+                  style={{ zIndex: 12 }}
+                />
+              );
+            })()}
             {(() => {
               const byCoord = new Map<string, MapPlacement>();
               for (const p of map.placements) byCoord.set(`${p.x}_${p.y}`, p);
@@ -1038,6 +1170,18 @@ export const MapEditor: React.FC<MapEditorProps> = ({
                   }}
                   onPointerDown={(e) => {
                     if (e.pointerType === 'mouse' && e.button !== 0) return;
+                    if (pickingParticleAnchorId) {
+                      updateCurrentMap({
+                        ...map,
+                        ambientParticles: (map.ambientParticles ?? []).map((l) =>
+                          l.id === pickingParticleAnchorId
+                            ? { ...l, anchorX: x, anchorY: y }
+                            : l
+                        ),
+                      });
+                      setPickingParticleAnchorId(null);
+                      return;
+                    }
                     if (token && token.kind === 'npc' && brush.kind !== 'erase_token') {
                       setSelectedNpcPlacementId(token.id);
                       setSelectedDecorationId(null);

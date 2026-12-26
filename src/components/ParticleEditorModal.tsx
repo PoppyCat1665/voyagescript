@@ -7,6 +7,7 @@ import type {
   ParticleShape,
 } from '../types/scenario';
 import { createDefaultEmitter, PARTICLE_PRESETS, ParticleSystem } from '../engine/particleEngine';
+import { TrailConfigEditor } from './TrailConfigEditor';
 
 interface ParticleEditorModalProps {
   particles: Record<string, ParticleEmitterConfig>;
@@ -541,11 +542,37 @@ export const ParticleEditorModal: React.FC<ParticleEditorModalProps> = ({
                     onChange={(e) => setDraft({ ...draft, tangentialAccel: Number(e.target.value) })}
                   />
                 </div>
+                <div>
+                  <label style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>Sway Amp (px/s)</label>
+                  <input
+                    type="number"
+                    style={{ width: '100%' }}
+                    value={draft.swayAmplitude ?? 0}
+                    onChange={(e) => setDraft({ ...draft, swayAmplitude: Number(e.target.value) })}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>Sway Freq (Hz)</label>
+                  <input
+                    type="number"
+                    step={0.05}
+                    style={{ width: '100%' }}
+                    value={draft.swayFrequency ?? 0}
+                    onChange={(e) => setDraft({ ...draft, swayFrequency: Number(e.target.value) })}
+                  />
+                </div>
               </div>
             )}
 
             {tab === 'visuals' && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: 8 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <TrailConfigEditor
+                  compact
+                  label="Particle Motion Trail"
+                  value={draft.trail}
+                  onChange={(trail) => setDraft({ ...draft, trail })}
+                />
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: 8 }}>
                 <div>
                   <label style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>Shape</label>
                   <select
@@ -639,6 +666,7 @@ export const ParticleEditorModal: React.FC<ParticleEditorModalProps> = ({
                     value={draft.spinEnd}
                     onChange={(e) => setDraft({ ...draft, spinEnd: Number(e.target.value) })}
                   />
+                </div>
                 </div>
               </div>
             )}

@@ -1,6 +1,8 @@
-import type { ParticleBlendMode, ParticleEmitterConfig, ParticleShape } from '../types/scenario';
+import type { ParticleBlendMode, ParticleEmitterConfig, ParticleShape, TrailConfig } from '../types/scenario';
+import { TrailSystem } from './trailEngine';
 
 export interface PooledParticle {
+  id: number;
   active: boolean;
   x: number;
   y: number;
@@ -16,6 +18,9 @@ export interface PooledParticle {
   gravityY: number;
   radialAccel: number;
   tangentialAccel: number;
+  swayAmplitude: number;
+  swayFrequency: number;
+  swayPhase: number;
   sizeStart: number;
   sizeEnd: number;
   angle: number;
@@ -32,6 +37,8 @@ export interface PooledParticle {
   shape: ParticleShape;
   blendMode: ParticleBlendMode;
   customSpriteUrl: string;
+  trail?: TrailConfig;
+  opacityMult: number;
 }
 
 export interface ActiveContinuousEmitter {
@@ -41,6 +48,10 @@ export interface ActiveContinuousEmitter {
   y: number;
   rotation: number;
   scale: number;
+  areaWidth?: number;
+  areaHeight?: number;
+  radius?: number;
+  opacity?: number;
   accumulator: number;
 }
 
@@ -206,6 +217,189 @@ export const PARTICLE_PRESETS: ParticleEmitterConfig[] = [
   },
 ];
 
+export const AMBIENT_WEATHER_PRESETS: ParticleEmitterConfig[] = [
+  {
+    id: 'weather_snow',
+    name: 'Snow',
+    loop: true,
+    burstCount: 24,
+    emissionRate: 28,
+    lifetimeMin: 4.5,
+    lifetimeMax: 7.5,
+    angle: 96,
+    spread: 18,
+    speedStart: 42,
+    speedEnd: 34,
+    gravityX: 6,
+    gravityY: 12,
+    radialAccel: 0,
+    tangentialAccel: 0,
+    swayAmplitude: 28,
+    swayFrequency: 0.55,
+    shape: 'snowflake',
+    sizeStart: 6,
+    sizeEnd: 3.5,
+    sizeVariance: 2.5,
+    spinStart: -35,
+    spinEnd: 35,
+    blendMode: 'source-over',
+    colorStart: '#f8fafc',
+    alphaStart: 0.88,
+    colorEnd: '#bae6fd',
+    alphaEnd: 0,
+  },
+  {
+    id: 'weather_leaves',
+    name: 'Falling Leaves',
+    loop: true,
+    burstCount: 16,
+    emissionRate: 12,
+    lifetimeMin: 4.2,
+    lifetimeMax: 7.2,
+    angle: 68,
+    spread: 28,
+    speedStart: 46,
+    speedEnd: 30,
+    gravityX: 12,
+    gravityY: 10,
+    radialAccel: 0,
+    tangentialAccel: 0,
+    swayAmplitude: 42,
+    swayFrequency: 0.72,
+    shape: 'leaf',
+    sizeStart: 9,
+    sizeEnd: 7,
+    sizeVariance: 2.5,
+    spinStart: -90,
+    spinEnd: 110,
+    blendMode: 'source-over',
+    colorStart: '#fb923c',
+    alphaStart: 0.92,
+    colorEnd: '#b45309',
+    alphaEnd: 0,
+  },
+  {
+    id: 'weather_wind',
+    name: 'Wind Streaks',
+    loop: true,
+    burstCount: 14,
+    emissionRate: 18,
+    lifetimeMin: 0.9,
+    lifetimeMax: 1.8,
+    angle: 14,
+    spread: 10,
+    speedStart: 220,
+    speedEnd: 180,
+    gravityX: 0,
+    gravityY: 0,
+    radialAccel: 0,
+    tangentialAccel: 0,
+    swayAmplitude: 16,
+    swayFrequency: 1.1,
+    shape: 'streak',
+    sizeStart: 22,
+    sizeEnd: 10,
+    sizeVariance: 6,
+    spinStart: 0,
+    spinEnd: 0,
+    blendMode: 'lighter',
+    colorStart: '#e0f2fe',
+    alphaStart: 0.45,
+    colorEnd: '#7dd3fc',
+    alphaEnd: 0,
+  },
+  {
+    id: 'weather_rain',
+    name: 'Rain',
+    loop: true,
+    burstCount: 40,
+    emissionRate: 75,
+    lifetimeMin: 0.55,
+    lifetimeMax: 1.0,
+    angle: 102,
+    spread: 4,
+    speedStart: 390,
+    speedEnd: 390,
+    gravityX: 0,
+    gravityY: 80,
+    radialAccel: 0,
+    tangentialAccel: 0,
+    swayAmplitude: 0,
+    swayFrequency: 0,
+    shape: 'streak',
+    sizeStart: 18,
+    sizeEnd: 12,
+    sizeVariance: 4,
+    spinStart: 0,
+    spinEnd: 0,
+    blendMode: 'lighter',
+    colorStart: '#bae6fd',
+    alphaStart: 0.62,
+    colorEnd: '#38bdf8',
+    alphaEnd: 0,
+  },
+  {
+    id: 'weather_embers',
+    name: 'Embers / Fireflies',
+    loop: true,
+    burstCount: 20,
+    emissionRate: 16,
+    lifetimeMin: 2.5,
+    lifetimeMax: 4.8,
+    angle: -82,
+    spread: 48,
+    speedStart: 34,
+    speedEnd: 18,
+    gravityX: 0,
+    gravityY: -18,
+    radialAccel: 0,
+    tangentialAccel: 0,
+    swayAmplitude: 24,
+    swayFrequency: 0.85,
+    shape: 'dust_mote',
+    sizeStart: 7,
+    sizeEnd: 2.5,
+    sizeVariance: 2,
+    spinStart: 0,
+    spinEnd: 0,
+    blendMode: 'lighter',
+    colorStart: '#fef08a',
+    alphaStart: 0.9,
+    colorEnd: '#f97316',
+    alphaEnd: 0,
+  },
+  {
+    id: 'weather_fog',
+    name: 'Fog / Dust Motes',
+    loop: true,
+    burstCount: 16,
+    emissionRate: 12,
+    lifetimeMin: 5.0,
+    lifetimeMax: 8.5,
+    angle: 0,
+    spread: 360,
+    speedStart: 14,
+    speedEnd: 8,
+    gravityX: 4,
+    gravityY: -2,
+    radialAccel: 0,
+    tangentialAccel: 0,
+    swayAmplitude: 14,
+    swayFrequency: 0.35,
+    shape: 'smoke_puff',
+    sizeStart: 28,
+    sizeEnd: 46,
+    sizeVariance: 10,
+    spinStart: -8,
+    spinEnd: 8,
+    blendMode: 'source-over',
+    colorStart: '#cbd5e1',
+    alphaStart: 0.16,
+    colorEnd: '#94a3b8',
+    alphaEnd: 0,
+  },
+];
+
 export function createDefaultEmitter(id = `emit_${Date.now().toString(36)}`, name = 'New Emitter'): ParticleEmitterConfig {
   return {
     ...PARTICLE_PRESETS[0],
@@ -220,12 +414,14 @@ export class ParticleSystem {
   private cursor = 0;
   private continuousEmitters = new Map<string, ActiveContinuousEmitter>();
   private spriteCache = new Map<string, HTMLImageElement>();
+  private particleTrails = new TrailSystem(120);
 
   constructor(poolSize = 1200) {
     this.poolSize = poolSize;
     this.pool = new Array<PooledParticle>(poolSize);
     for (let i = 0; i < poolSize; i += 1) {
       this.pool[i] = {
+        id: i,
         active: false,
         x: 0,
         y: 0,
@@ -241,6 +437,9 @@ export class ParticleSystem {
         gravityY: 0,
         radialAccel: 0,
         tangentialAccel: 0,
+        swayAmplitude: 0,
+        swayFrequency: 0,
+        swayPhase: 0,
         sizeStart: 8,
         sizeEnd: 2,
         angle: 0,
@@ -257,6 +456,7 @@ export class ParticleSystem {
         shape: 'soft_glow',
         blendMode: 'lighter',
         customSpriteUrl: '',
+        opacityMult: 1,
       };
     }
   }
@@ -279,7 +479,8 @@ export class ParticleSystem {
     x: number,
     y: number,
     rotationDeg = 0,
-    scale = 1
+    scale = 1,
+    opacityMult = 1
   ): void {
     const finite = (v: unknown, fb: number): number =>
       typeof v === 'number' && Number.isFinite(v) ? v : fb;
@@ -315,6 +516,9 @@ export class ParticleSystem {
     p.gravityY = finite(cfg.gravityY, 0) * safeScale;
     p.radialAccel = finite(cfg.radialAccel, 0) * safeScale;
     p.tangentialAccel = finite(cfg.tangentialAccel, 0) * safeScale;
+    p.swayAmplitude = finite(cfg.swayAmplitude, 0) * safeScale;
+    p.swayFrequency = finite(cfg.swayFrequency, 0);
+    p.swayPhase = Math.random() * Math.PI * 2;
     p.sizeStart = Math.max(1, (finite(cfg.sizeStart, 6) + variance) * safeScale);
     p.sizeEnd = Math.max(0, (finite(cfg.sizeEnd, 1) + variance * 0.5) * safeScale);
     p.angle = emitRad;
@@ -331,6 +535,9 @@ export class ParticleSystem {
     p.shape = cfg.shape;
     p.blendMode = cfg.blendMode;
     p.customSpriteUrl = cfg.customSpriteUrl ?? '';
+    p.trail = cfg.trail?.enabled ? cfg.trail : undefined;
+    p.opacityMult = Math.max(0, Math.min(1, opacityMult));
+    this.particleTrails.removeTrack(`pt_${p.id}`);
 
     if (p.shape === 'custom_sprite' && p.customSpriteUrl && !this.spriteCache.has(p.customSpriteUrl)) {
       const img = new Image();
@@ -353,7 +560,18 @@ export class ParticleSystem {
   }
 
   public syncContinuousEmitters(
-    nextList: Array<{ key: string; config: ParticleEmitterConfig; x: number; y: number; rotation?: number; scale?: number }>
+    nextList: Array<{
+      key: string;
+      config: ParticleEmitterConfig;
+      x: number;
+      y: number;
+      rotation?: number;
+      scale?: number;
+      areaWidth?: number;
+      areaHeight?: number;
+      radius?: number;
+      opacity?: number;
+    }>
   ): void {
     const nextKeys = new Set<string>();
     for (const item of nextList) {
@@ -365,6 +583,10 @@ export class ParticleSystem {
         existing.y = item.y;
         existing.rotation = item.rotation ?? 0;
         existing.scale = item.scale ?? 1;
+        existing.areaWidth = item.areaWidth;
+        existing.areaHeight = item.areaHeight;
+        existing.radius = item.radius;
+        existing.opacity = item.opacity;
       } else {
         this.continuousEmitters.set(item.key, {
           key: item.key,
@@ -373,6 +595,10 @@ export class ParticleSystem {
           y: item.y,
           rotation: item.rotation ?? 0,
           scale: item.scale ?? 1,
+          areaWidth: item.areaWidth,
+          areaHeight: item.areaHeight,
+          radius: item.radius,
+          opacity: item.opacity,
           accumulator: 0,
         });
       }
@@ -386,6 +612,7 @@ export class ParticleSystem {
 
   public clearAll(): void {
     this.continuousEmitters.clear();
+    this.particleTrails.clearAll();
     for (let i = 0; i < this.poolSize; i += 1) {
       this.pool[i].active = false;
     }
@@ -403,14 +630,27 @@ export class ParticleSystem {
     const dt = Math.min(0.05, Math.max(0, dtSeconds));
     if (dt <= 0) return;
 
-    // Emit from continuous emitters
+    // Emit from continuous emitters (point or area)
     for (const em of this.continuousEmitters.values()) {
       if (!em.config.loop || em.config.emissionRate <= 0) continue;
       em.accumulator += em.config.emissionRate * dt;
       let spawned = 0;
-      while (em.accumulator >= 1 && spawned < 16) {
+      while (em.accumulator >= 1 && spawned < 18) {
         em.accumulator -= 1;
-        this.spawnOne(em.config, em.x, em.y, em.rotation, em.scale);
+        let sx = em.x;
+        let sy = em.y;
+        if (em.radius && em.radius > 0) {
+          const ang = Math.random() * Math.PI * 2;
+          const r = Math.sqrt(Math.random()) * em.radius;
+          sx += Math.cos(ang) * r;
+          sy += Math.sin(ang) * r;
+        } else if ((em.areaWidth && em.areaWidth > 0) || (em.areaHeight && em.areaHeight > 0)) {
+          const w = em.areaWidth ?? 0;
+          const h = em.areaHeight ?? 0;
+          sx += (Math.random() - 0.5) * w;
+          sy += (Math.random() - 0.5) * h;
+        }
+        this.spawnOne(em.config, sx, sy, em.rotation, em.scale, em.opacity ?? 1);
         spawned += 1;
       }
       if (em.accumulator > 4) em.accumulator = 0;
@@ -424,6 +664,7 @@ export class ParticleSystem {
       p.age += dt;
       if (p.age >= p.lifetime) {
         p.active = false;
+        this.particleTrails.removeTrack(`pt_${p.id}`);
         continue;
       }
 
@@ -462,9 +703,33 @@ export class ParticleSystem {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
 
+      if (p.swayAmplitude !== 0 && p.swayFrequency > 0) {
+        const swayOffset = Math.sin(p.age * p.swayFrequency * Math.PI * 2 + p.swayPhase) * p.swayAmplitude;
+        const speedLen = Math.hypot(p.vx, p.vy) || 1;
+        const perpX = -p.vy / speedLen;
+        const perpY = p.vx / speedLen;
+        p.x += perpX * swayOffset * dt;
+        p.y += perpY * swayOffset * dt;
+      }
+
       const spin = p.spinStart + (p.spinEnd - p.spinStart) * t;
       p.angle += spin * dt;
+
+      if (p.trail && p.trail.enabled) {
+        const size = Math.max(1, p.sizeStart + (p.sizeEnd - p.sizeStart) * t);
+        const r = Math.round(p.r1 + (p.r2 - p.r1) * t);
+        const g = Math.round(p.g1 + (p.g2 - p.g1) * t);
+        const b = Math.round(p.b1 + (p.b2 - p.b1) * t);
+        this.particleTrails.sample(`pt_${p.id}`, p.x, p.y, p.trail, dt, {
+          angle: p.angle,
+          radius: size * 0.7,
+          spriteUrl: p.customSpriteUrl || undefined,
+          baseColor: `rgb(${r},${g},${b})`,
+        });
+      }
     }
+
+    this.particleTrails.update(dt);
   }
 
   public render(
@@ -473,6 +738,8 @@ export class ParticleSystem {
     offsetY = 0,
     motionBlurIntensity = 0
   ): void {
+    this.particleTrails.render(ctx, offsetX, offsetY);
+
     let lastBlend: ParticleBlendMode | null = null;
     const blurScale = Math.max(0, Math.min(1, motionBlurIntensity / 100));
 
@@ -481,7 +748,7 @@ export class ParticleSystem {
       if (!p.active) continue;
 
       const t = p.age / p.lifetime;
-      const alpha = p.a1 + (p.a2 - p.a1) * t;
+      const alpha = (p.a1 + (p.a2 - p.a1) * t) * p.opacityMult;
       if (alpha <= 0.01) continue;
 
       const size = Math.max(0.5, p.sizeStart + (p.sizeEnd - p.sizeStart) * t);
@@ -519,10 +786,10 @@ export class ParticleSystem {
         }
       }
 
-      if (p.shape === 'soft_glow') {
+      if (p.shape === 'soft_glow' || p.shape === 'dust_mote') {
         const grad = ctx.createRadialGradient(px, py, 0, px, py, size);
         grad.addColorStop(0, rgba);
-        grad.addColorStop(0.55, `rgba(${r},${g},${b},${(alpha * 0.45).toFixed(3)})`);
+        grad.addColorStop(0.55, `rgba(${r},${g},${b},${(alpha * (p.shape === 'dust_mote' ? 0.55 : 0.45)).toFixed(3)})`);
         grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -541,6 +808,53 @@ export class ParticleSystem {
         ctx.closePath();
         ctx.fill();
         ctx.restore();
+      } else if (p.shape === 'leaf') {
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(p.angle);
+        ctx.fillStyle = rgba;
+        ctx.beginPath();
+        ctx.moveTo(-size * 1.25, 0);
+        ctx.quadraticCurveTo(0, -size * 0.8, size * 1.25, 0);
+        ctx.quadraticCurveTo(0, size * 0.8, -size * 1.25, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = `rgba(${Math.max(0, r - 40)},${Math.max(0, g - 40)},${Math.max(0, b - 40)},${(alpha * 0.55).toFixed(3)})`;
+        ctx.lineWidth = Math.max(0.7, size * 0.1);
+        ctx.beginPath();
+        ctx.moveTo(-size * 0.95, 0);
+        ctx.lineTo(size * 0.95, 0);
+        ctx.stroke();
+        ctx.restore();
+      } else if (p.shape === 'snowflake') {
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(p.angle);
+        ctx.strokeStyle = rgba;
+        ctx.lineWidth = Math.max(0.9, size * 0.22);
+        ctx.lineCap = 'round';
+        for (let k = 0; k < 3; k += 1) {
+          const ang = (k * Math.PI) / 3;
+          ctx.beginPath();
+          ctx.moveTo(-Math.cos(ang) * size, -Math.sin(ang) * size);
+          ctx.lineTo(Math.cos(ang) * size, Math.sin(ang) * size);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (p.shape === 'streak') {
+        const speed = Math.hypot(p.vx, p.vy) || 1;
+        const dx = (p.vx / speed) * size * 1.9;
+        const dy = (p.vy / speed) * size * 1.9;
+        const grad = ctx.createLinearGradient(px, py, px - dx, py - dy);
+        grad.addColorStop(0, rgba);
+        grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = Math.max(1, size * 0.13);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(px - dx, py - dy);
+        ctx.stroke();
       } else if (p.shape === 'square') {
         ctx.save();
         ctx.translate(px, py);

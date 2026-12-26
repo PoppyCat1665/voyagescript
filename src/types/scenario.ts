@@ -27,8 +27,49 @@ export interface MediaAsset {
   createdAt: string;
 }
 
-export type ParticleShape = 'soft_glow' | 'spark' | 'square' | 'ring' | 'smoke_puff' | 'custom_sprite';
+export type ParticleShape =
+  | 'soft_glow'
+  | 'spark'
+  | 'square'
+  | 'ring'
+  | 'smoke_puff'
+  | 'leaf'
+  | 'snowflake'
+  | 'streak'
+  | 'dust_mote'
+  | 'custom_sprite';
 export type ParticleBlendMode = 'source-over' | 'lighter';
+
+export type TrailStyle = 'ribbon' | 'ghost' | 'breadcrumb';
+export type TrailGhostMode = 'tinted' | 'original';
+
+export interface TrailConfig {
+  enabled: boolean;
+  style: TrailStyle;
+  /** Minimum speed in px/sec before the trail activates (0 = always while moving). */
+  minSpeed: number;
+  /** Trail point / ghost / breadcrumb lifetime in seconds. */
+  lifetime: number;
+  /** Maximum number of points/ghosts retained per target. */
+  maxPoints: number;
+  /** Sampling interval in seconds for ghosts & breadcrumbs. */
+  emitInterval: number;
+  /** Start width (px) for ribbon, scale multiplier for ghost, or size (px) for breadcrumb. */
+  widthStart: number;
+  /** End width (px) / scale multiplier / size. */
+  widthEnd: number;
+  /** Start opacity (0..1). */
+  opacityStart: number;
+  /** End opacity (0..1). */
+  opacityEnd: number;
+  colorStart: string;
+  colorEnd: string;
+  blendMode: ParticleBlendMode;
+  /** Ghost color mode: solid tinted silhouette vs translucent original color/sprite. */
+  ghostMode?: TrailGhostMode;
+  /** Shape used when style is 'breadcrumb'. */
+  breadcrumbShape?: ParticleShape;
+}
 
 export interface ParticleEmitterConfig {
   id: string;
@@ -47,6 +88,10 @@ export interface ParticleEmitterConfig {
   gravityY: number;
   radialAccel: number;
   tangentialAccel: number;
+  /** Sinusoidal cross-axis sway amplitude (px/s) for drifting snow, leaves, and dust. */
+  swayAmplitude?: number;
+  /** Sinusoidal sway frequency (Hz). */
+  swayFrequency?: number;
   // Visuals
   shape: ParticleShape;
   customSpriteUrl?: string;
@@ -61,6 +106,8 @@ export interface ParticleEmitterConfig {
   alphaStart: number;
   colorEnd: string;
   alphaEnd: number;
+  /** Optional trailing ribbon/ghost/breadcrumb attached to each emitted particle. */
+  trail?: TrailConfig;
 }
 
 export interface ParticleEmitterRef {
@@ -171,6 +218,49 @@ export interface MapPlacement {
   shopMode?: 'buy' | 'sell' | 'both';
   shopItems?: ShopItem[];
   particleRef?: ParticleEmitterRef;
+  trail?: TrailConfig;
+}
+
+export type MapParticleDepth = 'below_entities' | 'above_entities';
+export type MapParticleSpaceMode = 'screen' | 'anchored';
+
+export interface MapAmbientParticleLayer {
+  id: string;
+  name: string;
+  enabled: boolean;
+  /** Optional reference to a global scenario emitter ID; when set and inline is absent, uses library config. */
+  emitterId?: string;
+  /** Inline editable emitter config stored directly on the map. */
+  config?: ParticleEmitterConfig;
+  /** Spatial coverage: screen-wide camera weather or map-anchored region. */
+  spaceMode: MapParticleSpaceMode;
+  /** Render depth relative to overworld entities. */
+  depth: MapParticleDepth;
+  /** Overall layer opacity multiplier (0..1). */
+  opacity: number;
+  /** Anchor center X in tiles (for spaceMode: 'anchored'). */
+  anchorX?: number;
+  /** Anchor center Y in tiles (for spaceMode: 'anchored'). */
+  anchorY?: number;
+  /** Anchor width in tiles (for spaceMode: 'anchored'). */
+  areaWidth?: number;
+  /** Anchor height in tiles (for spaceMode: 'anchored'). */
+  areaHeight?: number;
+  /** Optional radial radius in tiles (for spaceMode: 'anchored'). */
+  radius?: number;
+}
+
+export type MinimapVisibilityMode = 'fog' | 'revealed' | 'condition';
+
+export interface MinimapConfig {
+  /** Whether players are allowed to view the minimap on this map/scenario. */
+  enabled: boolean;
+  /** Visibility mode: fog of war (blacked out until explored), completely visible, or reveal on script/condition. */
+  visibilityMode: MinimapVisibilityMode;
+  /** Exploration reveal radius in tiles around the player (default 6). */
+  revealRadius?: number;
+  /** Respect walls & blocksSight tiles when revealing fog (default false: matches top-down 2D visibility). */
+  respectWalls?: boolean;
 }
 
 export interface ScenarioMap {
@@ -181,6 +271,8 @@ export interface ScenarioMap {
   bgmId?: string;
   tiles: TerrainType[];
   placements: MapPlacement[];
+  ambientParticles?: MapAmbientParticleLayer[];
+  minimap?: MinimapConfig;
 }
 
 export interface VariableDef {
@@ -354,6 +446,12 @@ export type EffectBlock =
     }
   | {
       id: string;
+      type: 'reveal_minimap';
+      /** Target map ID to reveal; omit or empty to reveal the current map. */
+      mapId?: string;
+    }
+  | {
+      id: string;
       type: 'move_npc';
       npcId: string;
       mapId?: string;
@@ -397,6 +495,7 @@ export interface Skill {
   manaCost?: number;
   cooldownTurns?: number;
   particleRef?: SkillParticleRef;
+  trail?: TrailConfig;
   blocks: EffectBlock[];
 }
 
@@ -433,6 +532,7 @@ export interface Hero {
   skills: Skill[];
   maxSkillSlots?: number;
   levelUpRewards?: LevelUpReward[];
+  trail?: TrailConfig;
   onTurnStart?: EffectBlock[];
   onTurnEnd?: EffectBlock[];
   onCombatStart?: EffectBlock[];
@@ -463,6 +563,7 @@ export interface Monster {
   initiativeBonus: number;
   description: string;
   combatSkills: Skill[];
+  trail?: TrailConfig;
   onTurnStart?: EffectBlock[];
   onTurnEnd?: EffectBlock[];
   onCombatStart?: EffectBlock[];
@@ -582,6 +683,7 @@ export interface ScenarioRules {
   audioOverrides?: Record<string, string>;
   combatIntroPreset?: CombatIntroPreset;
   fieldResonance?: FieldResonanceMode;
+  minimap?: MinimapConfig;
 }
 
 export type CombatIntroPreset = 'slash' | 'classic' | 'instant';
@@ -1107,6 +1209,8 @@ export interface VoyageScriptSave {
   runTelemetry?: RunTelemetry;
   npcStates?: Record<string, NpcRuntimeState>;
   revealedEnemySkills?: Record<string, string[]>;
+  exploredMinimap?: Record<string, number[]>;
+  revealedMinimapIds?: string[];
   aiSession?: AiDmSessionData;
 }
 

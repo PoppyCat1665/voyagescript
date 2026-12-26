@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ClipboardPaste, Copy, GripVertical, Package, Plus, Skull, Sparkles, Swords, Trash2, User } from 'lucide-react';
 import type { Hero, EffectBlock, Monster, ItemRarity, ItemType, LevelUpReward, LootItem, ParticleEmitterConfig, Skill, SkillAttackType, VariableDef } from '../types/scenario';
 import { EffectBuilder } from './EffectBuilder';
+import { TrailConfigEditor } from './TrailConfigEditor';
 import { nextBlockId } from '../engine/scriptCodec';
 
 interface EntityCreatorProps {
@@ -265,6 +266,13 @@ export const EntityCreator: React.FC<EntityCreatorProps> = ({
                   onChange={(e) => updateChar({ ...activeChar, backstory: e.target.value })}
                 />
               </div>
+
+              <TrailConfigEditor
+                compact
+                label="Hero Movement & Combat Trail"
+                value={activeChar.trail}
+                onChange={(trail) => updateChar({ ...activeChar, trail })}
+              />
 
               <SkillListEditor
                 title="Hero Skills (Auto-Execute)"
@@ -1249,6 +1257,12 @@ const SkillListEditor: React.FC<{
                 placeholder="Skill description..."
               />
             </div>
+            <TrailConfigEditor
+              compact
+              label="Skill / Projectile / Strike Trail"
+              value={skill.trail}
+              onChange={(trail) => updateSkill(idx, { ...skill, trail })}
+            />
             <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
               <button
                 type="button"

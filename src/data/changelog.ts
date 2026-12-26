@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v3.8.0-dev2';
+export const APP_VERSION = 'v3.8.0-dev3';
 
 export interface ChangelogEntry {
   version: string;
@@ -10,6 +10,18 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: 'v3.8.0-dev3',
+    date: '2026-12-26',
+    type: 'mini',
+    title: 'Per-Map Ambient Particles, Unified Trail System & Fog-of-War Minimap',
+    highlights: [
+      '**Single-Row Editor Hub (`EditorHub.tsx`, `index.css`):** Placed all 4 Editor Hub cards (**Create Blank**, **From Template**, **Clone & Manage**, **Field Editor**) in a single 4-column row on desktop.',
+      '**Per-Map Ambient Particles (`MapParticlesTab.tsx`, `AmbientParticleCanvas.tsx`, `particleEngine.ts`):** Added a dedicated **Particles** tab inside Map Editor with 6 built-in weather presets (**Snow**, **Falling Leaves**, **Wind Streaks**, **Rain**, **Embers / Fireflies**, **Fog / Dust Motes**), dedicated shapes + sinusoidal sway, full-area vs anchored modes (with click-to-pick anchor), per-layer depth (*Above / Below Entities*), and live preview over the map grid.',
+      '**Unified Motion Trail System (`trailEngine.ts`, `TrailConfigEditor.tsx`, `EntityCreator.tsx`, `ParticleEditorModal.tsx`):** Added reusable Ribbon Streak, Ghost Afterimage (*tinted* / *original*), and Breadcrumb trails with `minSpeed` gating and 6 starter presets attachable to particles, heroes, monsters, and combat skills.',
+      '**Minimap & Fog of War (`minimapEngine.ts`, `MinimapWidget.tsx`, `scriptCodec.ts`, `scriptRunner.ts`, `EffectBuilder.tsx`):** Added a top-right corner minimap (`M` toggle + click-to-expand overlay) with scenario-wide & per-map settings (*Fog of War*, *All Visible*, *Reveal on Script*, radius, optional wall LoS), the `reveal_minimap()` script block, co-op teammate visibility across all tiles, and `.vsp` exploration persistence.',
+    ],
+  },
   {
     version: 'v3.8.0-dev2',
     date: '2026-12-18',

@@ -382,6 +382,11 @@ export function blocksToScript(blocks: EffectBlock[], indent = 0): string {
         lines.push(`${pad}complete_campaign(${args.join(', ')})`);
         break;
       }
+      case 'reveal_minimap': {
+        const esc = (v: string) => v.replace(/"/g, '\\"');
+        lines.push(b.mapId ? `${pad}reveal_minimap("${esc(b.mapId)}")` : `${pad}reveal_minimap()`);
+        break;
+      }
       case 'move_npc': {
         const esc = (v: string) => v.replace(/"/g, '\\"');
         if (b.mapId) {
@@ -955,6 +960,17 @@ export function scriptToBlocks(script: string): { blocks: EffectBlock[]; errors:
         ...(parsedArgs[0] ? { title: parsedArgs[0] } : {}),
         ...(parsedArgs[1] ? { epilogue: parsedArgs[1] } : {}),
         ...(parsedArgs[2] ? { victorySoundId: parsedArgs[2] } : {}),
+      });
+      continue;
+    }
+
+    // reveal_minimap() or reveal_minimap("mapId")
+    m = trimmed.match(/^reveal_minimap\(\s*(?:["'](.*?)["'])?\s*\)$/i);
+    if (m) {
+      top.blocks.push({
+        id: nextBlockId('rmm'),
+        type: 'reveal_minimap',
+        ...(m[1] ? { mapId: m[1] } : {}),
       });
       continue;
     }

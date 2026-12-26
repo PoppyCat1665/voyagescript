@@ -226,6 +226,7 @@ const BASE_PY_SUGGESTIONS: AutocompleteItem[] = [
   { label: 'for _ in range(n):', insert: 'for _ in range():\n  ', detail: 'Repeat N times', cursorBack: 5 },
   { label: 'play_sound("sfx")', insert: 'play_sound("")', detail: 'Play starter SFX or Media Pool audio', cursorBack: 2 },
   { label: 'complete_campaign("title", "epilogue")', insert: 'complete_campaign("Campaign Complete!", "The party triumphed!", "sfx_victory")', detail: 'Trigger Campaign Finished & Results Screen' },
+  { label: 'reveal_minimap("mapId")', insert: 'reveal_minimap()', detail: 'Reveal the entire minimap (current or specified map ID)', cursorBack: 1 },
   { label: 'move_npc("npcId", "mapId", x, y)', insert: 'move_npc("", "", 1, 1)', detail: 'Relocate an NPC to (x, y) on current or target map', cursorBack: 12 },
   { label: 'set_npc_dialogue("npcId", "dlgId")', insert: 'set_npc_dialogue("", "")', detail: 'Swap active dialogue tree for an NPC', cursorBack: 6 },
   { label: 'set_npc_visibility("npcId", true)', insert: 'set_npc_visibility("", true)', detail: 'Show or hide an NPC with optional particle burst', cursorBack: 8 },
@@ -340,6 +341,12 @@ function makeDefaultBlock(type: EffectBlock['type'], variableDefs: VariableDef[]
         title: 'Campaign Complete!',
         epilogue: 'Victory belongs to the party!',
         victorySoundId: 'sfx_victory',
+      };
+    case 'reveal_minimap':
+      return {
+        id: nextBlockId('rmm'),
+        type: 'reveal_minimap',
+        mapId: '',
       };
     case 'move_npc':
       return {
@@ -501,6 +508,7 @@ const AddBlockSelect: React.FC<{
       <option value="dict_mod">Dict &#123;key: val&#125;</option>
       <option value="play_sound">Play Sound / SFX</option>
       <option value="complete_campaign">Complete Campaign (Results Screen)</option>
+      <option value="reveal_minimap">Reveal Minimap</option>
       <option value="log">Log Message</option>
     </optgroup>
   </select>
@@ -783,6 +791,19 @@ const BlockListEditor: React.FC<BlockListEditorProps> = ({
                     placeholder="or Media Pool sound name/ID"
                   />
                 </>
+              )}
+
+              {block.type === 'reveal_minimap' && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', width: '100%' }}>
+                  <span className="badge badge-cyan" style={{ fontSize: '0.74rem' }}>Reveal Minimap</span>
+                  <input
+                    type="text"
+                    style={{ flex: '1 1 180px' }}
+                    value={block.mapId ?? ''}
+                    onChange={(e) => updateAt(idx, { ...block, mapId: e.target.value })}
+                    placeholder="Map ID (leave blank for current map)"
+                  />
+                </div>
               )}
 
               {block.type === 'complete_campaign' && (

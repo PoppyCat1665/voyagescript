@@ -1419,6 +1419,14 @@ textarea:focus {
   gap: 16px;
 }
 
+.editor-hub-content {
+  max-width: 1080px;
+}
+
+.editor-hub-actions {
+  grid-template-columns: 1fr 1.18fr 1fr 1fr;
+}
+
 .main-menu-btn {
   position: relative;
   overflow: hidden;

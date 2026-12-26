@@ -118,6 +118,15 @@ import {
 import { RadialCombatToken } from './RadialCombatToken';
 import { resolveFieldResonance } from '../engine/fieldResonance';
 import { FieldCanvas } from './FieldCanvas';
+import { AmbientParticleCanvas } from './AmbientParticleCanvas';
+import { MinimapWidget } from './MinimapWidget';
+import {
+  deserializeExploredMinimap,
+  resolveMinimapConfig,
+  revealTilesAround,
+  serializeExploredMinimap,
+} from '../engine/minimapEngine';
+import { TrailSystem } from '../engine/trailEngine';
 import { exportSaveVsp, importSaveVsp } from '../engine/scenarioIO';
 import { PARTICLE_PRESETS, ParticleSystem } from '../engine/particleEngine';
 import { computeWorldChecksum, validateSaveForScenario } from '../engine/worldChecksum';
@@ -1040,6 +1049,7 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   const mapParticleCanvasRef = useRef<HTMLCanvasElement>(null);
   const combatParticleCanvasRef = useRef<HTMLCanvasElement>(null);
   const mapParticleSysRef = useRef<ParticleSystem | null>(null);
+  const mapTrailSysRef = useRef<TrailSystem | null>(null);
   const combatParticleSysRef = useRef<ParticleSystem | null>(null);
   if (!mapParticleSysRef.current) mapParticleSysRef.current = new ParticleSystem(1200);
   if (!combatParticleSysRef.current) combatParticleSysRef.current = new ParticleSystem(800);
@@ -1048,6 +1058,14 @@ export const PlayAdventure: React.FC<PlayAdventureProps> = ({
   );
   const [activeHazards, setActiveHazards] = useState<ActiveParticleHazard[]>(
     () => initialSave?.activeHazards ?? []
+  );
+  const [minimapVisible, setMinimapVisible] = useState(true);
+  const [minimapExpanded, setMinimapExpanded] = useState(false);
+  const [exploredMinimapByMap, setExploredMinimapByMap] = useState<Record<string, Set<number>>>(
+    () => deserializeExploredMinimap(initialSave?.exploredMinimap)
+  );
+  const [revealedMinimapIds, setRevealedMinimapIds] = useState<string[]>(
+    () => initialSave?.revealedMinimapIds ?? []
   );
   const viewportRef = useRef<HTMLDivElement>(null);
   const [viewportSize, setViewportSize] = useState({ w: 1280, h: 720 });
@@ -1933,6 +1951,20 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     });
     if (res.npcActions && res.npcActions.length > 0) {
       applyNpcActionsFromScript(res.npcActions);
+    }
+    if (res.revealedMinimapIds && res.revealedMinimapIds.length > 0) {
+      setRevealedMinimapIds((prev) => {
+        const next = new Set(prev);
+        let changed = false;
+        for (const rawId of res.revealedMinimapIds!) {
+          const id = rawId === '__current__' ? activeMap.id : rawId;
+          if (!next.has(id)) {
+            next.add(id);
+            changed = true;
+          }
+        }
+        return changed ? Array.from(next) : prev;
+      });
     }
     return res.campaignComplete;
   };
@@ -4635,11 +4667,42 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       sys.syncContinuousEmitters(emitters);
       sys.update(dt);
 
+      if (!mapTrailSysRef.current) {
+        mapTrailSysRef.current = new TrailSystem(80);
+      }
+      const trailSys = mapTrailSysRef.current;
+      const localHeroMeta = scenario.heroes.find((h) => h.id === localHeroId) ?? scenario.heroes[0];
+      if (localHeroMeta?.trail?.enabled) {
+        trailSys.sample(
+          `hero_${localHeroMeta.id}`,
+          (partyPosRef.current.x + 0.5) * TILE_PX,
+          (partyPosRef.current.y + 0.5) * TILE_PX,
+          localHeroMeta.trail,
+          dt,
+          { radius: TILE_PX * 0.34, baseColor: '#38bdf8' }
+        );
+      }
+      for (const le of liveEnemiesRef.current) {
+        if (le.mapId !== activeMap.id) continue;
+        const foeMeta = scenario.monsters.find((m) => m.id === le.enemyIds[0]);
+        if (!foeMeta?.trail?.enabled) continue;
+        trailSys.sample(
+          `enemy_${le.id}`,
+          (le.x + 0.5) * TILE_PX,
+          (le.y + 0.5) * TILE_PX,
+          foeMeta.trail,
+          dt,
+          { radius: TILE_PX * 0.34, baseColor: '#ef4444' }
+        );
+      }
+      trailSys.update(dt);
+
       const canvas = mapParticleCanvasRef.current;
       if (canvas) {
         const ctx = canvas.getContext('2d');
         if (ctx) {
           ctx.clearRect(0, 0, canvas.width, canvas.height);
+          trailSys.render(ctx, 0, 0);
           sys.render(ctx, 0, 0, 0);
         }
       }
@@ -4649,6 +4712,74 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   });
+
+  // Update minimap explored tiles around player & co-op teammates on the active map
+  useEffect(() => {
+    const mmCfg = resolveMinimapConfig(activeMap, scenario.rules);
+    if (!mmCfg.enabled || mmCfg.visibilityMode === 'revealed') return;
+    if (revealedMinimapIds.includes(activeMap.id)) return;
+
+    const radius = mmCfg.revealRadius ?? 6;
+    const respectWalls = Boolean(mmCfg.respectWalls);
+
+    setExploredMinimapByMap((prev) => {
+      let cur = prev[activeMap.id] ?? new Set<number>();
+      let changed = false;
+
+      const localRes = revealTilesAround(
+        activeMap,
+        cur,
+        partyPos.x,
+        partyPos.y,
+        radius,
+        liveCustomTerrains,
+        respectWalls
+      );
+      if (localRes.changed) {
+        cur = localRes.next;
+        changed = true;
+      }
+
+      // Share exploration with co-op teammates on the same map
+      for (const hw of Object.values(heroWorlds)) {
+        if (hw.mapId !== activeMap.id || hw.heroId === localHeroId) continue;
+        const mateRes = revealTilesAround(
+          activeMap,
+          cur,
+          hw.x,
+          hw.y,
+          radius,
+          liveCustomTerrains,
+          respectWalls
+        );
+        if (mateRes.changed) {
+          cur = mateRes.next;
+          changed = true;
+        }
+      }
+
+      return changed ? { ...prev, [activeMap.id]: cur } : prev;
+    });
+  }, [activeMap, partyPos.x, partyPos.y, heroWorlds, localHeroId, liveCustomTerrains, scenario.rules, revealedMinimapIds]);
+
+  // Keyboard toggle (M to show/hide minimap, Escape to close expanded map)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+        return;
+      }
+      if (e.key === 'm' || e.key === 'M') {
+        if (!inCombat && !victoryResult) {
+          setMinimapVisible((v) => !v);
+        }
+      } else if (e.key === 'Escape' && minimapExpanded) {
+        setMinimapExpanded(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [inCombat, victoryResult, minimapExpanded]);
 
   useEffect(() => {
     if (!(inCombat || victoryResult)) {
@@ -8255,6 +8386,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
       setUnlockedDoorIds(checkpoint.unlockedDoorIds ?? []);
       setRevealedEnemySkills(checkpoint.revealedEnemySkills ?? {});
       setDisabledEmitterIds(checkpoint.disabledEmitterIds ?? []);
+      setExploredMinimapByMap(deserializeExploredMinimap(checkpoint.exploredMinimap));
+      setRevealedMinimapIds(checkpoint.revealedMinimapIds ?? []);
       setActiveHazards(checkpoint.activeHazards ?? []);
       const restoredNpcStates = initializeNpcStates(scenario, checkpoint.npcStates);
       npcStatesRef.current = restoredNpcStates;
@@ -8353,6 +8486,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
     setUnlockedDoorIds([]);
     setRevealedEnemySkills({});
     setDisabledEmitterIds([]);
+    setExploredMinimapByMap({});
+    setRevealedMinimapIds([]);
     setActiveHazards([]);
     const resetNpcStates = initializeNpcStates(scenario);
     npcStatesRef.current = resetNpcStates;
@@ -10755,6 +10890,26 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                 </div>
               );
             })}
+            {(activeMap.ambientParticles?.length ?? 0) > 0 && (
+              <>
+                <AmbientParticleCanvas
+                  layers={activeMap.ambientParticles ?? []}
+                  globalParticles={scenario.particles}
+                  depthFilter="below_entities"
+                  width={mapPixelW}
+                  height={mapPixelH}
+                  tilePx={TILE_PX}
+                />
+                <AmbientParticleCanvas
+                  layers={activeMap.ambientParticles ?? []}
+                  globalParticles={scenario.particles}
+                  depthFilter="above_entities"
+                  width={mapPixelW}
+                  height={mapPixelH}
+                  tilePx={TILE_PX}
+                />
+              </>
+            )}
             <canvas
               ref={mapParticleCanvasRef}
               width={mapPixelW}
@@ -10873,6 +11028,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                       setActiveDialogues({});
                       setEquippedGear(save.equippedGear ?? {});
                       setDisabledEmitterIds(save.disabledEmitterIds ?? []);
+                      setExploredMinimapByMap(deserializeExploredMinimap(save.exploredMinimap));
+                      setRevealedMinimapIds(save.revealedMinimapIds ?? []);
                       setActiveHazards(save.activeHazards ?? []);
                       staticDirtyRef.current = {
                         maps: false,
@@ -11263,6 +11420,39 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
           </div>
 
           {/* MOBILE TOUCH CONTROLS: Floating Joystick (Bottom-Left, below HUD/modals) & Action Buttons (Bottom-Right) */}
+          {!inCombat && !victoryResult && (() => {
+            const mmCfg = resolveMinimapConfig(activeMap, scenario.rules);
+            if (!mmCfg.enabled) return null;
+            const exploredSet = exploredMinimapByMap[activeMap.id] ?? new Set<number>();
+            const isRevealed = revealedMinimapIds.includes(activeMap.id);
+            const mapEnemies = liveEnemies
+              .filter((e) => e.mapId === activeMap.id)
+              .map((e) => ({ id: e.id, x: e.x, y: e.y }));
+            const mates = Object.values(heroWorlds)
+              .filter((hw) => hw.mapId === activeMap.id && hw.heroId !== localHeroId)
+              .map((hw) => ({ heroId: hw.heroId, x: hw.x, y: hw.y }));
+            return (
+              <MinimapWidget
+                map={activeMap}
+                config={mmCfg}
+                explored={exploredSet}
+                mapRevealed={isRevealed}
+                playerPos={partyPos}
+                playerFacing={playerFacing}
+                customTerrains={liveCustomTerrains}
+                liveEnemies={mapEnemies}
+                teammates={mates}
+                openedChestIds={new Set(openedChestIds)}
+                unlockedDoorIds={new Set(unlockedDoorIds)}
+                resolvedEventIds={new Set(resolvedEventIds)}
+                visible={minimapVisible}
+                expanded={minimapExpanded}
+                isCompactMobile={isCompactMobile}
+                onToggleVisible={() => setMinimapVisible((v) => !v)}
+                onSetExpanded={setMinimapExpanded}
+              />
+            );
+          })()}
           <FloatingJoystick
             enabled={showTouchControls}
             disabled={isLocalInputPaused || Boolean(campaignResults || (inCombat && (inspectedSkill || inspectedCombatantId)))}
@@ -13637,6 +13827,8 @@ function isBackstab(moveDx: number, moveDy: number, targetFacing: FacingDir): bo
                   equippedGear,
                   disabledEmitterIds,
                   activeHazards,
+                  exploredMinimap: serializeExploredMinimap(exploredMinimapByMap),
+                  revealedMinimapIds,
                   runTelemetry: snapshotLiveTelemetry(),
                   npcStates: npcStatesRef.current,
                   aiSession: {

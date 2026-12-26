@@ -1,6 +1,7 @@
 import React from 'react';
 import { Flame, Globe, Plus, Sliders, Trash2 } from 'lucide-react';
-import type { CombatIntroPreset, EffectBlock, MediaAsset, ScenarioRules, VariableDef, VsfFieldPreset } from '../types/scenario';
+import type { CombatIntroPreset, EffectBlock, MediaAsset, MinimapConfig, MinimapVisibilityMode, ScenarioRules, VariableDef, VsfFieldPreset } from '../types/scenario';
+import { DEFAULT_MINIMAP_CONFIG } from '../engine/minimapEngine';
 import { EffectBuilder } from './EffectBuilder';
 import { FieldResonancePicker } from './FieldResonancePicker';
 
@@ -342,6 +343,55 @@ export const VariablesEditor: React.FC<VariablesEditorProps> = ({
                 onChange={(next) => onChangeRules({ ...rules, fieldResonance: next ?? 'legacy' })}
                 onSaveFieldPreset={onSaveFieldPreset}
               />
+            </div>
+            <div style={{ gridColumn: '1 / -1', borderTop: '1px solid var(--border)', paddingTop: 10, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
+              {(() => {
+                const mm: MinimapConfig = rules.minimap ?? DEFAULT_MINIMAP_CONFIG;
+                const updateMm = (partial: Partial<MinimapConfig>) =>
+                  onChangeRules({ ...rules, minimap: { ...mm, ...partial } });
+                return (
+                  <>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', fontWeight: 600 }}>
+                      <input
+                        type="checkbox"
+                        checked={mm.enabled}
+                        onChange={(e) => updateMm({ enabled: e.target.checked })}
+                      />
+                      Allow Minimap (Scenario Default)
+                    </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.75rem', color: 'var(--muted)' }}>
+                      Mode:
+                      <select
+                        value={mm.visibilityMode}
+                        onChange={(e) => updateMm({ visibilityMode: e.target.value as MinimapVisibilityMode })}
+                      >
+                        <option value="fog">Fog of War (Explore to Reveal)</option>
+                        <option value="revealed">Completely Visible</option>
+                        <option value="condition">Reveal on Script (reveal_minimap)</option>
+                      </select>
+                    </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.75rem', color: 'var(--muted)' }}>
+                      Radius:
+                      <input
+                        type="number"
+                        min={1}
+                        max={30}
+                        style={{ width: 58 }}
+                        value={mm.revealRadius ?? 6}
+                        onChange={(e) => updateMm({ revealRadius: Math.max(1, Math.min(30, Number(e.target.value) || 6)) })}
+                      />
+                    </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.75rem', color: 'var(--muted)' }} title="When OFF (default), reveals through walls matching top-down 2D visibility">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(mm.respectWalls)}
+                        onChange={(e) => updateMm({ respectWalls: e.target.checked })}
+                      />
+                      Respect Walls / Line of Sight
+                    </label>
+                  </>
+                );
+              })()}
             </div>
           </div>
         </div>

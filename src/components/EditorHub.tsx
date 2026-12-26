@@ -29,7 +29,7 @@ export const EditorHub: React.FC<EditorHubProps> = ({
     <div className="main-menu-shell">
       <AnimatedBackdrop />
 
-      <main className="main-menu-content">
+      <main className="main-menu-content editor-hub-content">
         <div className="main-menu-header menu-enter-1">
           <div className="main-menu-badges">
             <button type="button" className="btn btn-sm" onClick={onBackToMenu} title="Back to Main Menu">
@@ -48,7 +48,7 @@ export const EditorHub: React.FC<EditorHubProps> = ({
           </p>
         </div>
 
-        <div className="main-menu-actions" role="navigation" aria-label="Editor Options">
+        <div className="main-menu-actions editor-hub-actions" role="navigation" aria-label="Editor Options">
           {/* Left: Create Blank */}
           <button
             type="button"
